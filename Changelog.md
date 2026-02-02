@@ -11,7 +11,7 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Executive Summary (v5.6 - v5.14)
+## Executive Summary (v5.5 - v5.14)
 
 - **Voice Input Support** - Dictate PRDs using macOS Dictation, Whisper API, or local Whisper
 - **Multi-Channel Notifications** - Real-time Slack, Discord, and webhook alerts for session events
@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Kanban Dashboard** - Web-based drag-and-drop task management with real-time updates
 - **GitHub Issue Automation** - Convert GitHub issues to PRDs and auto-start sessions
 - **VS Code Extension** - Integrated chat, logs, and session control in your IDE
+- **HTTP/SSE API Server** - Full REST API matching CLI features with TypeScript client SDK
 - **Docker Sandbox** - Secure isolated execution with seccomp profiles
 - **Docker Deployment** - Production-ready containerization with health checks
 
@@ -153,4 +154,3 @@ Consolidated fixes from 5 parallel Opus review agents analyzing all v5.14.0 chan
 - Rich formatting (Slack blocks, Discord embeds)
 - Config file support (.loki/config.yaml)
 
-#### New Files
