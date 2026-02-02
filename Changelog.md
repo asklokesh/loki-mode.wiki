@@ -26,6 +26,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [5.14.1] - 2026-02-02
+
+### Fixed - Peer Review (5 Opus Agents)
+
+Consolidated fixes from 5 parallel Opus review agents analyzing all v5.14.0 changes.
+
+#### Critical Fixes
+- **run.sh**: Fixed `date -Iseconds` to portable `date -u +%Y-%m-%dT%H:%M:%SZ` (macOS BSD compat)
+- **voice.sh**: Fixed osascript shell injection vulnerability with proper escaping
+- **api-server.js**: Added port validation (range 1-65535, handles NaN/edge cases)
+- **VS Code types**: Fixed HealthResponse to match actual server response
+
+#### Additional Fixes
+- **voice.sh**: Fixed whisper local output path with `--output_dir` flag
+- **api-server.js**: Added logs endpoint line validation (positive, capped at 10000)
+- **blog/index.html**: Removed hardcoded version range in changelog description
+
+---
+
 ## [5.14.0] - 2026-02-02
 
 ### Added - Voice Input Support
@@ -57,6 +76,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### New Files
 - `autonomy/voice.sh` - Voice input module
+
+### Fixed - API Server and VS Code Extension
+
+#### API Server (v1.2.0)
+- Fixed CORS to include DELETE method for cross-origin requests
+- Added proper `--port` and `-p` flag parsing (also accepts bare number)
+- Added body size limit (1MB default, configurable via LOKI_API_MAX_BODY)
+- Fixed SSE connection leak with proper cleanup on close/error/finish
+
+#### VS Code Extension
+- Fixed type definitions to match actual api-server.js response format
+- StatusResponse now matches flat server response (state, pid, statusText, etc.)
+- StartResponse, StopResponse, PauseResponse, ResumeResponse updated to flat format
+- Added 'stopping' state to SessionState type
+- Marked injectInput() as deprecated (/input endpoint not yet implemented)
+- Updated StatusApiResponse validator for backward compatibility
+
+#### run.sh Cross-Platform Compatibility
+- Added bash version check at script startup (warns if bash < 3.2)
+- Added explicit shell compatibility check (rejects sh/dash/zsh)
+- Improved parallel mode error message with upgrade instructions for all platforms
+- Documented bash 3.2+ requirement for standard mode, bash 4+ for parallel mode
+- Confirmed compatibility with macOS (bash 3.2), Linux, and WSL
+- Fixed `date -Iseconds` to use portable `date -u +%Y-%m-%dT%H:%M:%SZ` format (macOS compat)
+
+### Fixed - Peer Review (5 Opus agents)
+
+#### API Server
+- Added port validation (range 1-65535, handles NaN and edge cases)
+- Added logs endpoint line count validation (positive integers only, cap at 10000)
+
+#### Voice Input (voice.sh)
+- Fixed osascript shell injection vulnerability with proper escaping
+- Fixed whisper local output path by specifying `--output_dir`
+- Added fallback for older whisper versions that output to current directory
+
+#### VS Code Extension
+- Fixed HealthResponse type to match actual server response (removed uptime/timestamp)
+
+#### Documentation
+- Fixed blog/index.html changelog description (removed hardcoded version range)
 
 ---
 
@@ -94,63 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Config file support (.loki/config.yaml)
 
 #### New Files
-- `autonomy/notify.sh` - Multi-channel notification module
-- `autonomy/NOTIFY_INTEGRATION.md` - Integration guide
-
----
-
-## [5.12.0] - 2026-02-02
-
-### Added - Enterprise Features (Optional)
-
-**New opt-in enterprise features for organizations deploying Loki Mode at scale.**
-
-All enterprise features are disabled by default and can be enabled via environment variables:
-- `LOKI_ENTERPRISE_AUTH=true` - Enable token-based authentication
-- `LOKI_ENTERPRISE_AUDIT=true` - Enable audit logging
-
-#### Token-Based Authentication
-- Secure token generation with SHA256 hashing and constant-time comparison
-- Token scopes and expiration support
-- CLI: `loki enterprise token generate/list/revoke/delete`
-- API: `/api/enterprise/tokens` endpoints
-- Tokens stored in `~/.loki/dashboard/tokens.json` (0600 permissions)
-
-#### Audit Logging
-- JSONL-formatted logs with automatic rotation
-- Query and summary APIs
-- CLI: `loki enterprise audit summary/tail`
-- API: `/api/enterprise/audit` endpoints
-- Logs stored in `~/.loki/dashboard/audit/`
-
-#### Cross-Project Registry
-- Auto-discovery of projects with `.loki` directories
-- Health checks and status tracking
-- CLI: `loki projects list/add/remove/discover/sync/health`
-- API: `/api/registry/*` endpoints
-- Registry stored in `~/.loki/dashboard/projects.json`
-
-#### Docker Deployment
-- Multi-stage build (Node frontend + Python backend)
-- Non-root user for security (appuser)
-- Health checks using Python urllib
-- `docker-compose.yml` included for easy deployment
-
-### Security
-- Constant-time token comparison to prevent timing attacks
-- Input validation (empty names, negative expires, max lengths)
-- Pydantic Field constraints for API validation
-- Non-root Docker user
-
-### Fixed
-- CLI flag parsing validation (names starting with `-`)
-- Exit codes for invalid subcommands (now returns 1)
-- Enterprise mode warnings when generating tokens without auth enabled
-
-### New Files
-- `dashboard/auth.py` - Token authentication module
-- `dashboard/audit.py` - Audit logging module
-- `dashboard/registry.py` - Cross-project registry
-- `dashboard/Dockerfile` - Multi-stage Docker build
-- `dashboard/docker-compose.yml` - Docker Compose configuration
-- `dashboard/.dockerignore` - Docker build exclusions
