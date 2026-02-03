@@ -11,8 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Executive Summary (v5.5 - v5.17)
+## Executive Summary (v5.5 - v5.18)
 
+- **Security Hardening** - Fixed command injection in hooks, path traversal in MCP server
+- **Unified Memory Access** - Single interface for all tools to access memory system
+- **Importance Scoring** - Memory decay and retrieval boost for smarter context
+- **Context Optimization** - Token-aware memory retrieval with progressive disclosure
+- **VS Code Memory Panel** - Memory context sidebar in VS Code extension
+- **CLI Event Emission** - All CLI commands emit events for cross-tool coordination
+- **API Memory Context** - Status endpoint returns relevant memory patterns
+- **MCP Event Emission** - All MCP tool calls emit events
 - **Unified Event Bus** - Cross-process event propagation between CLI, API, VS Code, MCP with file-based pub/sub
 - **Synergy Roadmap** - 5-pillar architecture for unified tool integration and cross-tool learning
 - **MCP Integration** - Model Context Protocol server with task queue, memory retrieval, and state management tools
@@ -32,125 +40,117 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [5.17.0] - 2026-02-03
+## [5.18.0] - 2026-02-03
 
-### Added - Unified Event Bus and Synergy Architecture
+### Added - Security Fixes, Memory Integration, Cross-Tool Synergy
 
-**Major release: Cross-process event propagation and unified tool integration roadmap.**
+**Major release: 10 parallel Opus agents completed all synergy tasks with peer review.**
 
-#### Unified Event Bus (events/)
+#### Security Fixes (Critical)
 
-File-based pub/sub system for cross-process communication between all Loki Mode components.
+**Command Injection Fixes:**
+- `.loki/hooks/session-init.sh` - Shell variables now passed via environment variables instead of string interpolation
+- `.loki/hooks/store-episode.sh` - Same fix, prevents arbitrary code execution
+- Input validation added for paths and session IDs
 
-**Features:**
-- Cross-language support (Python, TypeScript, Bash)
-- File-based persistence (survives crashes, enables replay)
-- Event filtering by type and timestamp
-- Automatic archival of processed events
-- No external dependencies
+**Path Traversal Fix:**
+- `mcp/server.py` - Added comprehensive path validation with `validate_path()`, `safe_path_join()`, `safe_open()`
+- All file access points now validate paths are within allowed directories (.loki/, memory/)
+- Uses `os.path.realpath()` to prevent symlink escapes
 
-**Event Types:**
-- `session` - Session lifecycle (start, stop, pause, resume)
-- `task` - Task lifecycle (claim, complete, fail)
-- `state` - State changes (phase, status)
-- `memory` - Memory operations (store, retrieve)
-- `metric` - Metrics (token usage, timing)
-- `error` - Errors and failures
-- `command` - CLI command execution
-- `user` - User actions (VS Code, dashboard)
+#### Unified Memory Access Layer
 
-**Event Sources:**
-- `cli`, `api`, `vscode`, `mcp`, `skill`, `hook`, `dashboard`, `memory`, `runner`
+**New File: `memory/unified_access.py`**
+- `UnifiedMemoryAccess` class - single interface for all tools
+- `get_relevant_context(task_type, query, token_budget)` - retrieves context from all memory types
+- `record_interaction(source, action)` - records interactions to timeline
+- `get_suggestions(context)` - generates actionable suggestions
+- `MemoryContext` dataclass with episodes, patterns, skills, token budget
 
-**Files Added:**
-- `events/__init__.py` - Python package
-- `events/bus.py` - Python event bus implementation
-- `events/bus.ts` - TypeScript event bus implementation
-- `events/emit.sh` - Bash helper for emitting events
-- `tests/test-event-bus.sh` - Event bus test suite (10 tests)
+#### Importance Scoring System
 
-**Usage (Python):**
-```python
-from events import EventBus, LokiEvent, EventType, EventSource
+**Updated: `memory/schemas.py`**
+- Added `importance: float` (0.0-1.0) to EpisodeTrace, SemanticPattern, ProceduralSkill
+- Added `last_accessed: datetime` for recency tracking
+- Added `access_count: int` for frequency tracking
 
-bus = EventBus()
+**Updated: `memory/storage.py`**
+- `calculate_importance(memory, task_type)` - scores based on outcome, errors, access frequency
+- `apply_decay(memories, decay_rate, half_life_days)` - exponential time decay
+- `boost_on_retrieval(memory, boost)` - increases importance on access
 
-# Emit event
-bus.emit(LokiEvent(
-    type=EventType.SESSION,
-    source=EventSource.CLI,
-    payload={'action': 'start', 'provider': 'claude'}
-))
+**Updated: `memory/retrieval.py`**
+- Importance now factors into relevance scoring (30% weight)
+- Retrieved memories get importance boost
 
-# Subscribe to events
-for event in bus.subscribe(types=[EventType.SESSION]):
-    print(f"Got: {event.payload}")
-```
+#### Context Window Optimization
 
-**Usage (Bash):**
-```bash
-./events/emit.sh session cli start provider=claude
-./events/emit.sh task runner complete task_id=task-001
-```
+**Updated: `memory/token_economics.py`**
+- `optimize_context(memories, budget)` - selects memories within token budget
+- Scores by importance (40%), recency (30%), relevance (30%)
+- Layer preference: index (1.1x) > summaries (1.0x) > full (0.9x)
 
-#### Synergy Roadmap (docs/SYNERGY-ROADMAP.md)
+**Updated: `memory/retrieval.py`**
+- `retrieve_with_budget(query, task_type, budget)` - budget-aware retrieval
+- Progressive disclosure: Layer 1 (20%) -> Layer 2 (40%) -> Layer 3 (remaining)
 
-Comprehensive architecture document for unified tool integration:
+#### CLI Event Emission
 
-**Five Pillars:**
-1. **Unified Event Bus** - Cross-process event propagation (implemented)
-2. **Memory as Central Hub** - All tools query and contribute to memory
-3. **Smart State Synchronization** - Coordinated state with change notifications
-4. **Cross-Tool Learning** - Every interaction improves all tools
-5. **Unified Dashboard** - Same experience everywhere (web, VS Code, CLI)
+**Updated: `autonomy/loki`**
+- `cmd_start` emits `session:start` with provider, prd_path
+- `cmd_stop` emits `session:stop` with reason
+- `cmd_pause` emits `session:pause` with reason
+- `cmd_resume` emits `session:resume` with cleared_signal
+- Non-blocking (runs in background)
 
-**Implementation Phases:**
-- Phase 1 (v5.17.0): Event bus foundation
-- Phase 2 (v5.18.0): Memory integration
-- Phase 3 (v5.19.0): Smart state sync
-- Phase 4 (v5.20.0): Cross-tool learning
-- Phase 5 (v5.21.0): Unified dashboard
+#### API Memory Context
 
-**Target Metrics:**
-- Cross-tool event latency: <100ms
-- Memory utilization: 100% (all tools)
-- User task completion time: -30%
+**Updated: `api/routes/health.ts`**
+- `/api/status` now includes `memoryContext` field
+- Returns top 3 relevant patterns for current phase
+- Graceful fallback when memory unavailable
 
----
+#### MCP Event Emission
 
-## [5.16.0] - 2026-02-03
+**Updated: `mcp/server.py`**
+- All 8 MCP tools emit events on start and completion
+- Uses EventType.COMMAND and EventSource.MCP
+- Non-blocking via background threads
 
-### Added - MCP Integration and Hooks System
+#### VS Code Memory Sidebar
 
-**Major release: Full MCP server and lifecycle hooks for Claude Code integration.**
+**New File: `vscode-extension/src/views/memoryViewProvider.ts`**
+- Memory panel in VS Code sidebar
+- Shows: episodes count, patterns count, skills count
+- Lists recent patterns, episodes, and skills
+- Auto-refresh every 5 seconds
 
-#### MCP Server (mcp/)
+#### Tests Added
 
-Model Context Protocol server exposing Loki Mode capabilities to Claude Code.
+- `tests/test-unified-memory.sh` - 15 tests for unified memory access
+- `tests/test-context-optimization.sh` - 13 tests for token optimization
+- `memory/test_importance.py` - 23 tests for importance scoring
 
-**Tools (8 total):**
-- `loki_memory_retrieve` - Task-aware memory retrieval with query and task type
-- `loki_memory_store_pattern` - Store new semantic patterns with category and confidence
-- `loki_task_queue_list` - List all tasks in the queue
-- `loki_task_queue_add` - Add new tasks with title, description, priority, and phase
-- `loki_task_queue_update` - Update task status or priority
-- `loki_state_get` - Get current Loki Mode state, metrics, and memory stats
-- `loki_metrics_efficiency` - Get tool usage metrics and efficiency ratios
-- `loki_consolidate_memory` - Run episodic-to-semantic consolidation
+#### Files Added/Modified
 
-**Resources:**
-- `loki://state/continuity` - CONTINUITY.md content
-- `loki://memory/index` - Memory index (Layer 1)
-- `loki://queue/pending` - Pending tasks from the queue
+**New Files:**
+- `memory/unified_access.py`
+- `memory/test_importance.py`
+- `tests/test-unified-memory.sh`
+- `tests/test-context-optimization.sh`
+- `vscode-extension/src/views/memoryViewProvider.ts`
 
-**Prompts:**
-- `loki_start` - Initialize a Loki Mode session with optional PRD
-- `loki_phase_report` - Generate a status report for the current phase
-
-**Configuration:**
-- `.mcp.json` - MCP server configuration for Claude Code
-- Transport: STDIO (default) or HTTP mode
-- Automatic PYTHONPATH setup for memory module access
-
-#### Hooks System (.loki/hooks/)
+**Modified Files:**
+- `.loki/hooks/session-init.sh` (security fix)
+- `.loki/hooks/store-episode.sh` (security fix)
+- `mcp/server.py` (path traversal fix + event emission)
+- `memory/schemas.py` (importance fields)
+- `memory/storage.py` (importance functions)
+- `memory/retrieval.py` (importance integration + budget)
+- `memory/token_economics.py` (optimize_context)
+- `memory/__init__.py` (exports)
+- `autonomy/loki` (event emission)
+- `api/routes/health.ts` (memory context)
+- `vscode-extension/src/extension.ts` (memory view)
+- `vscode-extension/package.json` (view contribution)
 
