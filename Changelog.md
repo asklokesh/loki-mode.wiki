@@ -11,8 +11,10 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Executive Summary (v5.5 - v5.15)
+## Executive Summary (v5.5 - v5.16)
 
+- **MCP Integration** - Model Context Protocol server with task queue, memory retrieval, and state management tools
+- **Hooks System** - Lifecycle hooks for SessionStart, PreToolUse, PostToolUse, Stop, and SessionEnd events
 - **Complete Memory System** - 3-tier memory with progressive disclosure, vector search, and token economics
 - **Voice Input Support** - Dictate PRDs using macOS Dictation, Whisper API, or local Whisper
 - **Multi-Channel Notifications** - Real-time Slack, Discord, and webhook alerts for session events
@@ -25,6 +27,93 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **HTTP/SSE API Server** - Full REST API matching CLI features with TypeScript client SDK
 - **Docker Sandbox** - Secure isolated execution with seccomp profiles
 - **Docker Deployment** - Production-ready containerization with health checks
+
+---
+
+## [5.16.0] - 2026-02-03
+
+### Added - MCP Integration and Hooks System
+
+**Major release: Full MCP server and lifecycle hooks for Claude Code integration.**
+
+#### MCP Server (mcp/)
+
+Model Context Protocol server exposing Loki Mode capabilities to Claude Code.
+
+**Tools (8 total):**
+- `loki_memory_retrieve` - Task-aware memory retrieval with query and task type
+- `loki_memory_store_pattern` - Store new semantic patterns with category and confidence
+- `loki_task_queue_list` - List all tasks in the queue
+- `loki_task_queue_add` - Add new tasks with title, description, priority, and phase
+- `loki_task_queue_update` - Update task status or priority
+- `loki_state_get` - Get current Loki Mode state, metrics, and memory stats
+- `loki_metrics_efficiency` - Get tool usage metrics and efficiency ratios
+- `loki_consolidate_memory` - Run episodic-to-semantic consolidation
+
+**Resources:**
+- `loki://state/continuity` - CONTINUITY.md content
+- `loki://memory/index` - Memory index (Layer 1)
+- `loki://queue/pending` - Pending tasks from the queue
+
+**Prompts:**
+- `loki_start` - Initialize a Loki Mode session with optional PRD
+- `loki_phase_report` - Generate a status report for the current phase
+
+**Configuration:**
+- `.mcp.json` - MCP server configuration for Claude Code
+- Transport: STDIO (default) or HTTP mode
+- Automatic PYTHONPATH setup for memory module access
+
+#### Hooks System (.loki/hooks/)
+
+Lifecycle hooks that run automatically at specific points in Claude Code's workflow.
+
+**Hook Scripts:**
+- `session-init.sh` (SessionStart) - Initialize session, load memory context
+- `validate-bash.sh` (PreToolUse) - Block dangerous commands, audit logging
+- `quality-gate.sh` (Stop) - Run quality checks before completion
+- `track-metrics.sh` (PostToolUse) - Track tool usage metrics (async)
+- `store-episode.sh` (SessionEnd) - Store session as episodic memory
+
+**Security Features:**
+- Blocked command patterns: rm -rf /, fork bombs, dd to devices, curl|bash
+- Audit trail: All bash commands logged to `.loki/logs/bash-audit.jsonl`
+- Quality gates: Check for uncommitted changes, new TODOs
+
+**Configuration:**
+- `.claude/settings.json` - Hook event configuration
+- Supports matchers for tool filtering (Bash, Edit, Write, etc.)
+- Async mode for non-blocking metric collection
+
+#### Files Added
+- `mcp/__init__.py` - MCP package
+- `mcp/server.py` - Main MCP server with tools, resources, prompts
+- `mcp/tools.py` - Task queue helper functions
+- `mcp/resources.py` - Resource helper functions
+- `mcp/requirements.txt` - MCP SDK dependency
+- `.mcp.json` - MCP server configuration
+- `.loki/hooks/session-init.sh` - SessionStart hook
+- `.loki/hooks/validate-bash.sh` - PreToolUse security hook
+- `.loki/hooks/quality-gate.sh` - Stop quality gate hook
+- `.loki/hooks/track-metrics.sh` - PostToolUse metrics hook
+- `.loki/hooks/store-episode.sh` - SessionEnd episode storage
+- `.claude/settings.json` - Hook configuration
+- `tests/test-hooks.sh` - Hooks test suite (10 tests)
+- `tests/test-mcp-server.sh` - MCP server test suite (12 tests)
+
+#### Usage
+
+**Enable MCP Server:**
+```bash
+# Add to Claude Code (auto-configured via .mcp.json)
+claude mcp add loki-mode
+
+# Or manually run
+python -m mcp.server                    # STDIO mode
+python -m mcp.server --transport http   # HTTP mode
+```
+
+**Hooks are automatic** - No configuration needed. Scripts in `.loki/hooks/` run at configured lifecycle events.
 
 ---
 
@@ -65,92 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `POST /api/memory/retrieve` - Query memories
 - `POST /api/memory/consolidate` - Trigger consolidation
 - `GET /api/memory/economics` - Token economics
-
-#### RARV Integration
-- Memory context injected before each task execution
-- Episode traces stored after task completion
-- Automatic consolidation on session completion
-
-#### Files Added
-- `memory/` - Complete Python memory system package
-- `memory/layers/` - Progressive disclosure implementation
-- `api/routes/memory.ts` - Memory API endpoints
-- `api/types/memory.ts` - TypeScript types
-- `tests/test-memory-*.sh` - Comprehensive test suite (77 tests)
-
----
-
-## [5.14.1] - 2026-02-02
-
-### Fixed - Peer Review (5 Opus Agents)
-
-Consolidated fixes from 5 parallel Opus review agents analyzing all v5.14.0 changes.
-
-#### Critical Fixes
-- **run.sh**: Fixed `date -Iseconds` to portable `date -u +%Y-%m-%dT%H:%M:%SZ` (macOS BSD compat)
-- **voice.sh**: Fixed osascript shell injection vulnerability with proper escaping
-- **api-server.js**: Added port validation (range 1-65535, handles NaN/edge cases)
-- **VS Code types**: Fixed HealthResponse to match actual server response
-
-#### Additional Fixes
-- **voice.sh**: Fixed whisper local output path with `--output_dir` flag
-- **api-server.js**: Added logs endpoint line validation (positive, capped at 10000)
-- **blog/index.html**: Removed hardcoded version range in changelog description
-
----
-
-## [5.14.0] - 2026-02-02
-
-### Added - Voice Input Support
-
-**Dictate PRDs using voice instead of typing. Supports multiple transcription backends.**
-
-#### CLI Commands
-- `loki voice status` - Check voice input capabilities
-- `loki voice listen` - Listen and transcribe voice input
-- `loki voice dictate [FILE]` - Guided PRD dictation
-- `loki voice speak MESSAGE` - Text-to-speech output
-- `loki voice start [FILE]` - Dictate PRD and start Loki Mode immediately
-
-#### Supported Backends
-- **macOS Dictation** - Native system dictation (System Settings > Keyboard > Dictation)
-- **Whisper API** - OpenAI Whisper cloud transcription (requires OPENAI_API_KEY)
-- **Local Whisper** - Offline transcription (pip install openai-whisper)
-
-#### Platform Support
-- macOS: Full support (Dictation, Whisper API, local Whisper, TTS via `say`)
-- Linux: Whisper API and local Whisper (TTS via espeak/festival)
-- Windows: Not yet supported
-
-#### Features
-- Guided PRD creation with voice prompts
-- Text-to-speech feedback during dictation
-- Secure temp file handling with automatic cleanup
-- POSIX-compatible (works with bash 3.2 on macOS)
-
-#### New Files
-- `autonomy/voice.sh` - Voice input module
-
-### Fixed - API Server and VS Code Extension
-
-#### API Server (v1.2.0)
-- Fixed CORS to include DELETE method for cross-origin requests
-- Added proper `--port` and `-p` flag parsing (also accepts bare number)
-- Added body size limit (1MB default, configurable via LOKI_API_MAX_BODY)
-- Fixed SSE connection leak with proper cleanup on close/error/finish
-
-#### VS Code Extension
-- Fixed type definitions to match actual api-server.js response format
-- StatusResponse now matches flat server response (state, pid, statusText, etc.)
-- StartResponse, StopResponse, PauseResponse, ResumeResponse updated to flat format
-- Added 'stopping' state to SessionState type
-- Marked injectInput() as deprecated (/input endpoint not yet implemented)
-- Updated StatusApiResponse validator for backward compatibility
-
-#### run.sh Cross-Platform Compatibility
-- Added bash version check at script startup (warns if bash < 3.2)
-- Added explicit shell compatibility check (rejects sh/dash/zsh)
-- Improved parallel mode error message with upgrade instructions for all platforms
-- Documented bash 3.2+ requirement for standard mode, bash 4+ for parallel mode
-- Confirmed compatibility with macOS (bash 3.2), Linux, and WSL
-- Fixed `date -Iseconds` to use portable `date -u +%Y-%m-%dT%H:%M:%SZ` format (macOS compat)
