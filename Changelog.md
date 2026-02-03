@@ -11,8 +11,10 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Executive Summary (v5.5 - v5.16)
+## Executive Summary (v5.5 - v5.17)
 
+- **Unified Event Bus** - Cross-process event propagation between CLI, API, VS Code, MCP with file-based pub/sub
+- **Synergy Roadmap** - 5-pillar architecture for unified tool integration and cross-tool learning
 - **MCP Integration** - Model Context Protocol server with task queue, memory retrieval, and state management tools
 - **Hooks System** - Lifecycle hooks for SessionStart, PreToolUse, PostToolUse, Stop, and SessionEnd events
 - **Complete Memory System** - 3-tier memory with progressive disclosure, vector search, and token economics
@@ -27,6 +29,92 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **HTTP/SSE API Server** - Full REST API matching CLI features with TypeScript client SDK
 - **Docker Sandbox** - Secure isolated execution with seccomp profiles
 - **Docker Deployment** - Production-ready containerization with health checks
+
+---
+
+## [5.17.0] - 2026-02-03
+
+### Added - Unified Event Bus and Synergy Architecture
+
+**Major release: Cross-process event propagation and unified tool integration roadmap.**
+
+#### Unified Event Bus (events/)
+
+File-based pub/sub system for cross-process communication between all Loki Mode components.
+
+**Features:**
+- Cross-language support (Python, TypeScript, Bash)
+- File-based persistence (survives crashes, enables replay)
+- Event filtering by type and timestamp
+- Automatic archival of processed events
+- No external dependencies
+
+**Event Types:**
+- `session` - Session lifecycle (start, stop, pause, resume)
+- `task` - Task lifecycle (claim, complete, fail)
+- `state` - State changes (phase, status)
+- `memory` - Memory operations (store, retrieve)
+- `metric` - Metrics (token usage, timing)
+- `error` - Errors and failures
+- `command` - CLI command execution
+- `user` - User actions (VS Code, dashboard)
+
+**Event Sources:**
+- `cli`, `api`, `vscode`, `mcp`, `skill`, `hook`, `dashboard`, `memory`, `runner`
+
+**Files Added:**
+- `events/__init__.py` - Python package
+- `events/bus.py` - Python event bus implementation
+- `events/bus.ts` - TypeScript event bus implementation
+- `events/emit.sh` - Bash helper for emitting events
+- `tests/test-event-bus.sh` - Event bus test suite (10 tests)
+
+**Usage (Python):**
+```python
+from events import EventBus, LokiEvent, EventType, EventSource
+
+bus = EventBus()
+
+# Emit event
+bus.emit(LokiEvent(
+    type=EventType.SESSION,
+    source=EventSource.CLI,
+    payload={'action': 'start', 'provider': 'claude'}
+))
+
+# Subscribe to events
+for event in bus.subscribe(types=[EventType.SESSION]):
+    print(f"Got: {event.payload}")
+```
+
+**Usage (Bash):**
+```bash
+./events/emit.sh session cli start provider=claude
+./events/emit.sh task runner complete task_id=task-001
+```
+
+#### Synergy Roadmap (docs/SYNERGY-ROADMAP.md)
+
+Comprehensive architecture document for unified tool integration:
+
+**Five Pillars:**
+1. **Unified Event Bus** - Cross-process event propagation (implemented)
+2. **Memory as Central Hub** - All tools query and contribute to memory
+3. **Smart State Synchronization** - Coordinated state with change notifications
+4. **Cross-Tool Learning** - Every interaction improves all tools
+5. **Unified Dashboard** - Same experience everywhere (web, VS Code, CLI)
+
+**Implementation Phases:**
+- Phase 1 (v5.17.0): Event bus foundation
+- Phase 2 (v5.18.0): Memory integration
+- Phase 3 (v5.19.0): Smart state sync
+- Phase 4 (v5.20.0): Cross-tool learning
+- Phase 5 (v5.21.0): Unified dashboard
+
+**Target Metrics:**
+- Cross-tool event latency: <100ms
+- Memory utilization: 100% (all tools)
+- User task completion time: -30%
 
 ---
 
@@ -66,91 +154,3 @@ Model Context Protocol server exposing Loki Mode capabilities to Claude Code.
 
 #### Hooks System (.loki/hooks/)
 
-Lifecycle hooks that run automatically at specific points in Claude Code's workflow.
-
-**Hook Scripts:**
-- `session-init.sh` (SessionStart) - Initialize session, load memory context
-- `validate-bash.sh` (PreToolUse) - Block dangerous commands, audit logging
-- `quality-gate.sh` (Stop) - Run quality checks before completion
-- `track-metrics.sh` (PostToolUse) - Track tool usage metrics (async)
-- `store-episode.sh` (SessionEnd) - Store session as episodic memory
-
-**Security Features:**
-- Blocked command patterns: rm -rf /, fork bombs, dd to devices, curl|bash
-- Audit trail: All bash commands logged to `.loki/logs/bash-audit.jsonl`
-- Quality gates: Check for uncommitted changes, new TODOs
-
-**Configuration:**
-- `.claude/settings.json` - Hook event configuration
-- Supports matchers for tool filtering (Bash, Edit, Write, etc.)
-- Async mode for non-blocking metric collection
-
-#### Files Added
-- `mcp/__init__.py` - MCP package
-- `mcp/server.py` - Main MCP server with tools, resources, prompts
-- `mcp/tools.py` - Task queue helper functions
-- `mcp/resources.py` - Resource helper functions
-- `mcp/requirements.txt` - MCP SDK dependency
-- `.mcp.json` - MCP server configuration
-- `.loki/hooks/session-init.sh` - SessionStart hook
-- `.loki/hooks/validate-bash.sh` - PreToolUse security hook
-- `.loki/hooks/quality-gate.sh` - Stop quality gate hook
-- `.loki/hooks/track-metrics.sh` - PostToolUse metrics hook
-- `.loki/hooks/store-episode.sh` - SessionEnd episode storage
-- `.claude/settings.json` - Hook configuration
-- `tests/test-hooks.sh` - Hooks test suite (10 tests)
-- `tests/test-mcp-server.sh` - MCP server test suite (12 tests)
-
-#### Usage
-
-**Enable MCP Server:**
-```bash
-# Add to Claude Code (auto-configured via .mcp.json)
-claude mcp add loki-mode
-
-# Or manually run
-python -m mcp.server                    # STDIO mode
-python -m mcp.server --transport http   # HTTP mode
-```
-
-**Hooks are automatic** - No configuration needed. Scripts in `.loki/hooks/` run at configured lifecycle events.
-
----
-
-## [5.15.0] - 2026-02-02
-
-### Added - Complete Memory System Implementation
-
-**Major release: Full implementation of the 3-tier memory system documented in references/memory-system.md.**
-
-#### Memory Engine (memory/)
-- **Episodic Memory**: Store and retrieve task execution traces
-- **Semantic Memory**: Pattern extraction and anti-pattern tracking
-- **Procedural Memory**: Reusable skill templates
-- **Progressive Disclosure**: 3-layer system (index ~100 tokens, timeline ~500 tokens, full details)
-- **Token Economics**: Track discovery vs read tokens, calculate savings
-- **Vector Search**: Optional embedding-based similarity (sentence-transformers)
-- **Consolidation Pipeline**: Automatic episodic-to-semantic transformation
-- **Zettelkasten Linking**: Cross-reference patterns with relations
-
-#### CLI Commands (loki memory)
-- `loki memory index [rebuild]` - View/rebuild index layer
-- `loki memory timeline` - View timeline layer
-- `loki memory consolidate [hours]` - Run consolidation pipeline
-- `loki memory economics` - View token usage metrics
-- `loki memory retrieve <query>` - Test task-aware retrieval
-- `loki memory episode <id>` - View full episode details
-- `loki memory pattern [id]` - List/view semantic patterns
-- `loki memory skill [name]` - List/view procedural skills
-- `loki memory vectors [rebuild]` - Manage vector indices
-
-#### API Endpoints
-- `GET /api/memory` - Memory summary
-- `GET /api/memory/index` - Index layer
-- `GET /api/memory/timeline` - Timeline layer
-- `GET /api/memory/episodes` - List episodes
-- `GET /api/memory/patterns` - List patterns
-- `GET /api/memory/skills` - List skills
-- `POST /api/memory/retrieve` - Query memories
-- `POST /api/memory/consolidate` - Trigger consolidation
-- `GET /api/memory/economics` - Token economics
