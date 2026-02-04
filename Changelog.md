@@ -44,6 +44,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [5.20.1] - 2026-02-04
+
+### Fixed - CI/CD Pipeline for VS Code Extension
+
+- Fixed GitHub Actions workflow to install dashboard-ui dependencies before VS Code extension build
+- Added `npm ci` step for dashboard-ui in publish-vscode job
+- Ensures Web Components bundle is available for extension packaging
+
+---
+
 ## [5.20.0] - 2026-02-04
 
 ### Added - Dashboard Consolidation, Unified Web Components Architecture
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Atomic updates with broadcast to all subscribers
 
 #### Learning System (Phase 4)
-
-**New Files: `learning/signals.py`, `learning/signals.ts`**
-- Signal types: UserPreference, ErrorPattern, SuccessPattern, ToolEfficiency, ContextRelevance, WorkflowPattern
-- Cross-language signal definitions for Python and TypeScript
-
-**New File: `learning/aggregator.py`**
-- Aggregates signals from `.loki/learning/signals/`
-- Preference voting, error frequency tracking, success pattern promotion
-- Time-weighted aggregation with decay
-
