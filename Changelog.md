@@ -44,6 +44,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [5.20.4] - 2026-02-04
+
+### Fixed - loki issue --start Unbound Variable Error
+
+- Fixed bash unbound variable error when using `loki issue URL --start`
+- Used safe array expansion pattern for empty `start_args` array with `set -u`
+
+---
+
 ## [5.20.3] - 2026-02-04
 
 ### Fixed - Dashboard Server Missing from npm Package
@@ -145,12 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 **Updated: `dashboard/frontend/src/index.css`**
 - Complete light/dark theme CSS variables
 - Component classes using unified tokens
-
-#### Code Reduction Summary
-
-| Component | Before | After | Reduction |
-|-----------|--------|-------|-----------|
-| dashboardWebview.ts | 1,339 lines | 392 lines | 71% |
-| Static dashboard | ~2,000 lines | 262 lines | 87% |
-| Theme implementations | 4 separate | 1 unified | 75% |
-| API clients | 4 separate | 1 + bridge | 75% |
