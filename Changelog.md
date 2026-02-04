@@ -44,6 +44,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [5.20.5] - 2026-02-04
+
+### Fixed - Docker Files Missing from npm Package
+
+- Added `Dockerfile`, `Dockerfile.sandbox`, and `docker-compose.yml` to npm package
+- Fixes `loki sandbox build` failing with "Dockerfile.sandbox not found"
+- Comprehensive CLI testing verified all commands working
+
+---
+
 ## [5.20.4] - 2026-02-04
 
 ### Fixed - loki issue --start Unbound Variable Error
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Context detection (vscode, browser, cli)
 - Standardized intervals: 2s active, 5s background, 10s offline
 
-#### Theme Unification
-
-**Updated: `dashboard/frontend/tailwind.config.js`**
-- Imports design tokens from loki-unified-styles.js
-- CSS variables mapped to Tailwind utilities
-- Anthropic color palette (orange #d97757, cream #faf9f0, charcoal #131314)
-
-**Updated: `dashboard/frontend/src/index.css`**
-- Complete light/dark theme CSS variables
-- Component classes using unified tokens
