@@ -11,7 +11,7 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Executive Summary (v5.5 - v5.18)
+## Executive Summary (v5.5 - v5.20)
 
 - **Security Hardening** - Fixed command injection in hooks, path traversal in MCP server
 - **Unified Memory Access** - Single interface for all tools to access memory system
@@ -37,6 +37,94 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **HTTP/SSE API Server** - Full REST API matching CLI features with TypeScript client SDK
 - **Docker Sandbox** - Secure isolated execution with seccomp profiles
 - **Docker Deployment** - Production-ready containerization with health checks
+- **Dashboard Consolidation** - Unified 5 dashboards into Web Components architecture (71-87% code reduction)
+- **Learning System** - Cross-tool learning with signals, aggregation, and suggestions
+- **Swarm Intelligence** - Voting, consensus, delegation patterns with BFT
+- **State Management** - Centralized state with file locking and change notifications
+
+---
+
+## [5.20.0] - 2026-02-04
+
+### Added - Dashboard Consolidation, Unified Web Components Architecture
+
+**Major release: Consolidated 5 dashboard implementations into unified Web Components architecture with 71-87% code reduction.**
+
+#### Build Infrastructure
+
+**New File: `dashboard-ui/esbuild.config.cjs`**
+- ESM bundle for modern browsers and React integration
+- IIFE bundle for VS Code webview (CSP-compatible)
+- Watch mode with hot reload for development
+- Minification and sourcemaps for production
+
+**New File: `dashboard-ui/types/index.d.ts`**
+- TypeScript definitions for all 5 components
+- Event detail types for custom events
+- API client and state management types
+- JSX intrinsic element declarations
+
+**New File: `dashboard-ui/scripts/build-standalone.js`**
+- Generates self-contained HTML with inlined bundle
+- Offline support with localStorage
+- Theme switching with system preference detection
+
+#### VS Code Integration
+
+**Refactored: `vscode-extension/src/views/dashboardWebview.ts`**
+- Reduced from 1,339 lines to 392 lines (71% reduction)
+- Uses Web Components instead of inline HTML/JS
+- All 5 tabs: Tasks, Sessions, Logs, Memory, Learning
+- CSP-compliant with nonce-based script loading
+
+**Updated: `vscode-extension/esbuild.js`**
+- Copies dashboard-ui bundle to media/
+- Build order: dashboard-ui first, then extension
+
+**Deprecated: `vscode-extension/src/views/memoryViewProvider.ts`**
+- Marked deprecated (removal in v6.0.0)
+- Memory available in main dashboard Memory tab
+
+#### React Integration
+
+**New File: `dashboard/frontend/src/hooks/useWebComponent.ts`**
+- Generic hook for Web Component integration
+- Prop-to-attribute syncing with camelCase conversion
+- Event listener management with cleanup
+- Complex value serialization
+
+**New Directory: `dashboard/frontend/src/components/wrappers/`**
+- `LokiTaskBoardWrapper.tsx` - Task board with drag-drop events
+- `LokiSessionControlWrapper.tsx` - Session lifecycle control
+- `LokiMemoryBrowserWrapper.tsx` - Memory browser with selection events
+
+#### API Client Enhancements
+
+**Updated: `dashboard-ui/core/loki-api-client.js`**
+- Adaptive polling based on page visibility
+- VS Code message bridge for extension communication
+- Context detection (vscode, browser, cli)
+- Standardized intervals: 2s active, 5s background, 10s offline
+
+#### Theme Unification
+
+**Updated: `dashboard/frontend/tailwind.config.js`**
+- Imports design tokens from loki-unified-styles.js
+- CSS variables mapped to Tailwind utilities
+- Anthropic color palette (orange #d97757, cream #faf9f0, charcoal #131314)
+
+**Updated: `dashboard/frontend/src/index.css`**
+- Complete light/dark theme CSS variables
+- Component classes using unified tokens
+
+#### Code Reduction Summary
+
+| Component | Before | After | Reduction |
+|-----------|--------|-------|-----------|
+| dashboardWebview.ts | 1,339 lines | 392 lines | 71% |
+| Static dashboard | ~2,000 lines | 262 lines | 87% |
+| Theme implementations | 4 separate | 1 unified | 75% |
+| API clients | 4 separate | 1 + bridge | 75% |
 
 ---
 
@@ -65,92 +153,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Aggregates signals from `.loki/learning/signals/`
 - Preference voting, error frequency tracking, success pattern promotion
 - Time-weighted aggregation with decay
-
-**New File: `learning/suggestions.py`**
-- Context-aware suggestions based on aggregated learnings
-- Priority scoring and relevance filtering
-
-**New Files: `api/routes/learning.ts`, `api/services/learning-collector.ts`**
-- REST endpoints: GET /api/learning/metrics, /trends, /signals, /aggregation
-- Learning signal collection in API layer
-
-#### Dashboard Web Components (Phase 5)
-
-**New Directory: `dashboard-ui/`**
-- `loki-task-board.js` - Kanban board with drag-drop, ARIA labels, keyboard navigation
-- `loki-learning-dashboard.js` - Learning metrics visualization with SVG charts
-- `loki-unified-styles.js` - 5 theme variants (light, dark, high-contrast, vscode-light, vscode-dark)
-- Shadow DOM isolation, Custom Elements, focus management
-
-**New File: `vscode-extension/src/views/dashboardWebview.ts`**
-- WebviewViewProvider for embedding dashboard in VS Code
-- CSP with nonce-based scripts, HTML escaping, message passing
-
-#### Swarm Intelligence
-
-**New Directory: `swarm/`**
-- `intelligence.py` - SwarmCoordinator with voting, consensus, delegation, emergence patterns
-- `bft.py` - Byzantine Fault Tolerance with PBFT-lite consensus
-- Agent reputation tracking, fault detection, message authentication
-
-#### Memory Enhancements
-
-**New File: `memory/namespace.py`**
-- NamespaceManager for project isolation
-- Auto-detection from git repo, package.json, or directory name
-- Namespace inheritance support
-
-**Updated: `memory/embeddings.py`**
-- Multi-provider: LocalEmbeddingProvider, OpenAIEmbeddingProvider, CohereEmbeddingProvider
-- TextChunker with fixed/sentence/semantic strategies
-- Quality scoring, semantic deduplication
-
-#### Real-Time Collaboration
-
-**New Directory: `collab/`**
-- `presence.py` - User presence tracking with heartbeat
-- `sync.py` - Operational Transformation for concurrent edits
-- `websocket.py` - WebSocket broadcasting
-- `api.py` - Collaboration API endpoints
-
-#### VS Code Extension Enhancements
-
-**New File: `vscode-extension/src/services/memory-integration.ts`**
-- FileEditMemoryIntegration - tracks file edits as episodic memories
-- Debounced recording (5s window), code pattern detection
-
-#### CLI Enhancements
-
-**Updated: `autonomy/loki`**
-- `load_memory_context()` with base64 encoding for security
-- Namespace subcommand support
-- Memory context loads to `.loki/state/memory-context.json`
-
-**Updated: `autonomy/run.sh`**
-- `load_startup_learnings()` with JSON schema validation
-- Learning signal emission on RARV cycle completion
-
-#### API Security Fixes
-
-**Updated: `api/routes/memory.ts`**
-- Rate limiting (10 req/s), subprocess timeout (30s)
-- Input validation (10,000 char limit)
-- Command injection fix with proper JSON escaping
-
-#### Documentation
-
-**Updated: `docs/SYNERGY-TASKS.md`**
-- All 45 tasks marked complete
-- Progress: 100% (45/45 tasks)
-
-**Updated: `docs/loki-mode-presentation.pptx`**
-- Updated presentation file
-
----
-
-## [5.18.0] - 2026-02-03
-
-### Added - Security Fixes, Memory Integration, Cross-Tool Synergy
-
-**Major release: 10 parallel Opus agents completed all synergy tasks with peer review.**
 
