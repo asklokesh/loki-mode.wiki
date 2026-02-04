@@ -44,6 +44,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [5.20.3] - 2026-02-04
+
+### Fixed - Dashboard Server Missing from npm Package
+
+- Added `dashboard/` to npm package files array
+- Created `.npmignore` to exclude venv, pycache, node_modules
+- Fixes "No module named 'dashboard'" error when running `loki dashboard start`
+
+---
+
 ## [5.20.2] - 2026-02-04
 
 ### Fixed - CI/CD Pipeline for VS Code Extension
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 | Static dashboard | ~2,000 lines | 262 lines | 87% |
 | Theme implementations | 4 separate | 1 unified | 75% |
 | API clients | 4 separate | 1 + bridge | 75% |
-
----
-
-## [5.19.0] - 2026-02-04
-
-### Added - Complete Synergy, Learning System, Swarm Intelligence
-
-**Major release: 22 parallel Opus agents completed all 45 synergy tasks with peer review (2 reviewers per task).**
-
-#### State Management (Phase 3)
