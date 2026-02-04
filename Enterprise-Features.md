@@ -375,7 +375,7 @@ volumes:
 ### Kubernetes
 
 ```yaml
-apiVersion: 5.20.1
+apiVersion: 5.20.2
 kind: Deployment
 metadata:
   name: loki-mode

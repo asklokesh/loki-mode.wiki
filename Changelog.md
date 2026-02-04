@@ -44,6 +44,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [5.20.2] - 2026-02-04
+
+### Fixed - CI/CD Pipeline for VS Code Extension
+
+- Changed `npm ci` to `npm install` for dashboard-ui (no package-lock.json in repo)
+- Ensures Web Components bundle builds correctly in CI environment
+
+---
+
 ## [5.20.1] - 2026-02-04
 
 ### Fixed - CI/CD Pipeline for VS Code Extension
@@ -145,12 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 **Major release: 22 parallel Opus agents completed all 45 synergy tasks with peer review (2 reviewers per task).**
 
 #### State Management (Phase 3)
-
-**New Files: `state/manager.py`, `state/manager.ts`**
-- Centralized state manager with file locking and caching
-- Change notifications via file watchers
-- Conflict resolution strategies (last-write-wins, merge, fail)
-- Version vectors for distributed state tracking
-- Atomic updates with broadcast to all subscribers
-
-#### Learning System (Phase 4)
