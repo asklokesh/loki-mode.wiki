@@ -44,6 +44,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [5.20.6] - 2026-02-04
+
+### Fixed - Dockerfile.sandbox Build Error
+
+- Fixed COPY command in Dockerfile.sandbox (removed invalid bash redirection syntax)
+- Comprehensive testing plan executed with all CLI commands verified
+
+### Test Results Summary
+- Session: start, stop, pause, resume, status, reset - ALL PASS
+- Dashboard: start, stop, status, url, API endpoints - ALL PASS
+- Provider: show, list, info, set (claude/codex/gemini) - ALL PASS
+- Config: show, init, path - ALL PASS
+- Issue: parse, view, dry-run, URL/number formats - ALL PASS
+- Memory: list, stats, index, search - ALL PASS
+- Voice/Notify: status checks - ALL PASS
+- Sandbox: status, build, help - ALL PASS
+
+---
+
 ## [5.20.5] - 2026-02-04
 
 ### Fixed - Docker Files Missing from npm Package
@@ -134,23 +153,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Memory available in main dashboard Memory tab
 
 #### React Integration
-
-**New File: `dashboard/frontend/src/hooks/useWebComponent.ts`**
-- Generic hook for Web Component integration
-- Prop-to-attribute syncing with camelCase conversion
-- Event listener management with cleanup
-- Complex value serialization
-
-**New Directory: `dashboard/frontend/src/components/wrappers/`**
-- `LokiTaskBoardWrapper.tsx` - Task board with drag-drop events
-- `LokiSessionControlWrapper.tsx` - Session lifecycle control
-- `LokiMemoryBrowserWrapper.tsx` - Memory browser with selection events
-
-#### API Client Enhancements
-
-**Updated: `dashboard-ui/core/loki-api-client.js`**
-- Adaptive polling based on page visibility
-- VS Code message bridge for extension communication
-- Context detection (vscode, browser, cli)
-- Standardized intervals: 2s active, 5s background, 10s offline
 
