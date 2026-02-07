@@ -17,6 +17,7 @@
 - [[Providers]]
 - [[Notifications]]
 - [[Dashboard]]
+- [[Completion Council]]
 - [[Cross-Project Learning]]
 - [[GitHub Integration]]
 
@@ -37,6 +38,6 @@
 
 ---
 
-**Version:** 5.25.0
+**Version:** 5.26.0
 
 [GitHub](https://github.com/asklokesh/loki-mode) | [npm](https://www.npmjs.com/package/loki-mode)
