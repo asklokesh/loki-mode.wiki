@@ -11,6 +11,23 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.29.0] - 2026-02-08
+
+### Added
+- Docker Desktop Sandbox as default isolation mode for `loki sandbox`
+- 3-tier fallback: Docker Desktop microVM > Docker Container > Git Worktree
+- New `--docker-desktop` flag for explicit Docker Desktop Sandbox selection
+- 8 new sandbox functions: start, stop, status, shell, logs, prompt, run for Docker Desktop mode
+- Automatic provider CLI installation inside sandbox (codex/gemini on first use)
+- Environment variable forwarding (API keys, LOKI_* vars) into sandbox
+- GitHub Action published to GitHub Marketplace (code-review category)
+- GitHub Action usage section and Marketplace badge in README
+
+### Changed
+- `loki sandbox` auto-detects Docker Desktop Sandbox as highest priority
+- Simplified `loki` CLI sandbox delegation (removed hard Docker check, sandbox.sh handles detection)
+- Added `IS_SANDBOX=1` guard to prevent double-sandbox when running inside Docker Desktop VM
+
 ## [5.28.1] - 2026-02-08
 
 ### Fixed
@@ -137,20 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard: Agent JSON in onclick replaced with data attributes
 - Dashboard: Full DOM rebuild every 3s skipped when data unchanged
 - JS: `detach()` now uses stored function reference for removeEventListener
-- JS: `.toUpperCase()` guarded against non-string values
-- Docker: Named volume no longer shadows bind-mounted `.loki/`
-- Docker: Sandbox Dockerfile missing COPY for `memory/`, `events/` added
-- npm: `learning/` added to package.json files whitelist
-- npm: `learning/__pycache__/` excluded from npm package
-- Python: Dashboard `control.py` default port aligned to 57374
-- Python: Namespace-unaware direct path access in retrieval.py fixed
-- Python: In-place vector normalization no longer corrupts stored embeddings
-- Python: Integer division `// 1000` changed to float division for durations
-
-**Low (9)**
-- Shell: Orphaned install process PIDs now tracked and cleaned up
-- Dashboard: `evidence_file.read_text()` wrapped in try/except
-- Dashboard: `kill_agent()` returns proper HTTP 404/500 on failure
-- Dashboard: 5 components now have `customElements.get()` guard
-- Python: Lock files cleaned up after use in memory storage
-- Python: MCP version now read from VERSION file dynamically
