@@ -11,6 +11,23 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.30.0] - 2026-02-09
+
+### Added
+- Knowledge Compounding system (COMPOUND phase) - structured solution files with YAML frontmatter at `~/.loki/solutions/{category}/`
+- Deepen-Plan phase - 4 parallel research agents (repo-analyzer, dependency-researcher, edge-case-finder, security-threat-modeler) enhance architecture plans before coding
+- CLI: `loki compound` with 6 subcommands (list, show, search, run, stats, help)
+- Skill module: `skills/compound-learning.md` for knowledge compounding and deep planning
+- `compound_session_to_solutions()` function in run.sh for automated learning extraction
+- `load_solutions_context()` function in run.sh for solution retrieval during REASON phase
+
+### Changed
+- RARV cycle extended to RARV+C (Compound) - extract structured solutions after VERIFY passes
+- Phase transitions: ARCHITECTURE -> DEEPEN_PLAN -> INFRASTRUCTURE for standard/complex tiers
+- Blind review system enhanced with 5 Specialist Review Agents (security-sentinel, performance-oracle, architecture-strategist, test-coverage-auditor, dependency-analyst) - 3-slot selection from specialist pool
+- Review agent selection: architecture-strategist always included + top 2 by trigger keyword match
+- Agent dispatch patterns updated to use sonnet for all review specialists
+
 ## [5.29.0] - 2026-02-08
 
 ### Added
@@ -137,20 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shell: PRD paths with special chars properly escaped in JSON
 - Shell: Wrong Gemini package name (`@anthropic-ai` -> `@google/gemini-cli`)
 - Shell: Codex flag updated from legacy to `--full-auto`
-- Shell: Gemini flag updated from `--yolo` to `--approval-mode=yolo`
-- Shell: `shift 2` crash on missing option value guarded
-- Shell: Single quotes in user input no longer break inline Python
-- Shell: `--project` filter now passed in recursive `show all` calls
-- Shell: Unescaped user input in notification JSON properly escaped
-- Shell: `validate-bash.sh` `$` anchors removed (was bypassed by `rm -rf /*`)
-- Shell: `track-metrics.sh` TOOL_NAME properly JSON-escaped
-- Shell: `emit.sh` failed `shift 3` no longer re-processes args
-- Shell: `quality-gate.sh` TODOS no longer becomes "0\n0"
-- Shell: Council `COUNCIL_SIZE>3` now assigns "generalist" role instead of empty
-- Dashboard: `get_episode()` and `get_skill()` check directory existence
-- Dashboard: Inconsistent LOKI_DIR resolution unified via helper function
-- Dashboard: `stopPolling()` no longer kills shared singleton polling
-- Dashboard: Council polling pauses when tab hidden
-- Dashboard: Agent JSON in onclick replaced with data attributes
-- Dashboard: Full DOM rebuild every 3s skipped when data unchanged
-- JS: `detach()` now uses stored function reference for removeEventListener
