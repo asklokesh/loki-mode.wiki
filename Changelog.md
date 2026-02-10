@@ -11,6 +11,26 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.32.0] - 2026-02-10
+
+### Added
+- `loki doctor` command for system prerequisite checks (#22)
+- `--json` flag for `loki status` machine-readable output (#20)
+- Dark/light theme toggle for dashboard (#17)
+- Keyboard shortcuts for dashboard navigation (#18)
+- Stylized eye favicon for dashboard (#19)
+- JSDoc documentation for all dashboard-ui web components (#14)
+- Environment variables reference page in wiki (#15)
+- Mermaid architecture diagram in README (#16)
+- REST API with JWT authentication PRD template (#23)
+- 97 unit tests for memory/token_economics.py (#24)
+- 14 shell script tests for loki CLI commands (#25)
+
+### Fixed
+- Auto-confirm precedence: LOKI_AUTO_CONFIRM now takes priority over CI env var
+- Word-splitting safety in action.yml using bash arrays
+- Variable scope leak in memory clear command
+
 ## [5.31.0] - 2026-02-09
 
 ### Added
@@ -134,23 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard: Pause/resume/stop buttons now call backend API (were firing DOM events only)
 - Dashboard: Overview section replaced inline JS with proper `loki-overview` web component
 - Dashboard: Log stream polls `/api/logs` as fallback when WebSocket unavailable
-- Dashboard: Overview cards used wrong field names (`data.model` -> `data.provider`, etc.)
-- Backend: Log timestamps parsed from log lines instead of always returning empty string
-- Backend: Learning aggregation endpoint now reads events.jsonl (was a stub)
-- Backend: Agents endpoint falls back to dashboard-state.json when agents.json missing
-- API client: Added `pauseSession()`, `resumeSession()`, `stopSession()`, `getLogs()` methods
-- Verified cross-surface integration: CLI pause + API resume, API pause + CLI resume all work
-
-## [5.27.0] - 2026-02-07
-
-### Fixed (57 bugs from comprehensive 10-agent audit with 3-member council review)
-
-**Critical (5)**
-- Shell: PAUSE file deleted before `handle_pause()` checks it (pause never worked)
-- Shell: `LOKI_HUMAN_INPUT` never cleared after use (same directive repeated every iteration)
-- Python: Naive vs tz-aware datetime comparison crashes memory consolidation pipeline
-- Python: Episode filename mismatch (`{id}.json` vs `task-{id}.json`) breaks consolidation
-- Python: Local `mcp/` package shadows pip `mcp` SDK (circular import, MCP server can't start)
-
-**High (13)**
-- Dashboard: `time_range` parameter completely ignored in event filtering
