@@ -11,6 +11,24 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.31.0] - 2026-02-09
+
+### Added
+- Shell completion support for bash and zsh (community contribution by @jpreyesm03)
+- 28 commands with 15 subcommand groups in completions
+- `loki completions [bash|zsh]` subcommand to output completion scripts
+- Shell completions documentation in INSTALLATION.md
+- Claude Code CLI auto-installation in GitHub Action (install_claude input)
+- `--yes/-y` flag for skip-confirmation in loki start
+- `LOKI_PRD_FILE` environment variable support as fallback for PRD path
+- `LOKI_AUTO_CONFIRM` and `CI` environment variable auto-confirm in CI environments
+- `prd_file`, `auto_confirm`, `budget` (alias), `install_claude` inputs to GitHub Action
+- Comprehensive Action inputs documentation table in README
+
+### Changed
+- GitHub Action budget handling improved with proper --budget flag construction
+- GitHub Action example workflow with clearer prerequisites documentation
+
 ## [5.30.0] - 2026-02-09
 
 ### Added
@@ -136,21 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **High (13)**
 - Dashboard: `time_range` parameter completely ignored in event filtering
-- Dashboard: Default bind `0.0.0.0` changed to `127.0.0.1` for security
-- Dashboard: `agent_id` sanitization added to signal file writes
-- Dashboard: Memory browser Close/Consolidate/Refresh buttons now functional
-- Dashboard: Invalid nested CSS from `getBaseStyles()` inside `:host {}` fixed in 5 components
-- Shell: Queue format mismatch between GitHub import and init normalized
-- Shell: Force-review approval now writes COMPLETED marker, report, memory consolidation
-- Shell: `loki api start` creates logs directory before redirect
-- Shell: Completion council state now records verdict AFTER anti-sycophancy override
-- VSCode: Dashboard auto-start port changed from 9898 to 57374
-- VSCode: Session tree provider uses correct parser for `/status` response
-- Python: `id(kwargs)` timing replaced with per-tool-name stack (fixes memory leak)
-- Docker: Missing COPY for `providers/`, `memory/`, `events/` in Dockerfile
-
-**Medium (30)**
-- Shell: Non-atomic dashboard-state.json writes (now uses temp file + mv)
-- Shell: PRD paths with special chars properly escaped in JSON
-- Shell: Wrong Gemini package name (`@anthropic-ai` -> `@google/gemini-cli`)
-- Shell: Codex flag updated from legacy to `--full-auto`
