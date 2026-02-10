@@ -11,6 +11,14 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.32.2] - 2026-02-09
+
+### Changed
+- action.yml: Provider-agnostic CLI installation (supports claude, codex, gemini)
+- action.yml: Provider-aware credential verification (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY)
+- action.yml: Support Claude Max OAuth token authentication (CLAUDE_CODE_OAUTH_TOKEN)
+- action.yml: New `install_cli` input replaces `install_claude` (backward compatible)
+
 ## [5.32.1] - 2026-02-10
 
 ### Fixed
@@ -146,11 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Blog: HumanEval comment says 158 solved in 1 attempt (actual: 160)
 - Blog: Website version stale at v5.25.0
 - Version: mcp/__init__.py stuck at 5.27.0 (missed in v5.27.1 bump)
-- Version: docker-compose.yml stuck at 5.27.0
-- Packaging: `templates/` missing from npm `files` whitelist
-- Templates: static-landing-page.md references emoji usage (contradicts no-emoji rule)
-
-### Changed
-- CLI header comment updated from v5.0.0 to current
-- Budget flag help text clarified (display only, not auto-pause)
-
