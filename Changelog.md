@@ -11,6 +11,23 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.37.1] - 2026-02-12
+
+### Security
+- WebSocket /ws endpoint now requires token query param when enterprise auth or OIDC enabled (closes unauthenticated WS gap)
+- RBAC role model: admin, operator, viewer, auditor roles with scope hierarchy (* > control > write > read)
+- Removed SETUID/SETGID Docker capabilities from sandbox (unnecessary for non-root UID 1000)
+- CORS wildcard warning logged when LOKI_DASHBOARD_CORS set to *
+
+### Added
+- Syslog audit log forwarding via LOKI_AUDIT_SYSLOG_HOST/PORT/PROTO (fire-and-forget, off by default)
+- Role parameter on token generation (generate_token(role="viewer"))
+- resolve_scopes() and list_roles() functions in auth module
+
+### Fixed
+- Gemini provider PROVIDER_RATE_LIMIT_RPM changed from hardcoded 60 to configurable ${LOKI_GEMINI_RPM:-15} (free tier default)
+- Gemini model name comment updated to note preview status
+
 ## [5.37.0] - 2026-02-12
 
 ### Added
@@ -137,20 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - dashboard-ui: 5 components missing customElements.get() guard (#45)
 - mcp/server.py: Version hardcoded to 5.25.0 (#46)
 - mcp/server.py: Integer division makes durations always 0 (#47)
-- run.sh: Non-atomic writes to dashboard-state.json (#48)
-- run.sh: PRD paths with special chars break JSON (#49)
-- hooks/validate-bash.sh: Trailing newline in logged JSON (#51)
-- events/emit.sh: Key names not JSON-escaped (#52)
-- hooks/quality-gate.sh: TODOS count becomes "0\n0" (#53)
-- completion-council.sh: COUNCIL_SIZE>3 assigns empty role (#54)
-
-### Added
-- completion-council.sh: council_evaluate_member() function for test/convergence/error checks
-- completion-council.sh: council_aggregate_votes() function with 2/3 majority logic
-- completion-council.sh: council_devils_advocate_review() with 5 skeptical checks
-- completion-council.sh: council_evaluate() orchestration entry point
-- Dockerfile: Missing COPY for providers/, memory/, events/ (#18)
-- Dockerfile.sandbox: Missing COPY for memory/, events/ (#55)
-- package.json: learning/ added to npm files whitelist (#56)
-- .npmignore: Exclude __pycache__, test files, .loki/ (#57)
-
