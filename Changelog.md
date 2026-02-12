@@ -11,6 +11,32 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.37.0] - 2026-02-12
+
+### Added
+- Dashboard: TLS/HTTPS support via LOKI_TLS_CERT and LOKI_TLS_KEY environment variables
+- Dashboard: OIDC/SSO authentication support (experimental, claims-based JWT validation)
+- Dashboard: Budget and cost limit controls (/api/budget endpoint, LOKI_BUDGET_LIMIT env var)
+- Dashboard: Process supervision and watchdog (/api/health/processes endpoint)
+- Dashboard: Secret management module with Docker/K8s mount support (/api/secrets/status)
+- Dashboard: Auth info endpoint showing enabled auth methods (/api/auth/info)
+- CLI: `loki secrets` command (status, validate, help)
+- CLI: `loki watchdog` command (status, help)
+- CLI: TLS flags (--tls-cert, --tls-key) on dashboard start
+- CLI: Enterprise status shows OIDC/SSO configuration
+- Audit logging enabled by default (disable with LOKI_AUDIT_DISABLED=true)
+- OpenClaw integration skill (integrations/openclaw/) with status polling and progress formatting
+- Wiki: Environment variables documentation for all new enterprise features
+- Wiki: Updated audit logging documentation for default-on behavior
+
+### Security
+- auth.py: Runtime warning when OIDC enabled without cryptographic signature verification
+- run.sh: Fixed shell injection in budget limit check (numeric validation + sys.argv passing)
+- auth.py: Fixed Python 3.8 compatibility for OIDC JWKS cache type hint
+
+### Changed
+- Audit logging now on by default (was opt-in via LOKI_ENTERPRISE_AUDIT, now opt-out via LOKI_AUDIT_DISABLED)
+
 ## [5.36.0] - 2026-02-12
 
 ### Security
@@ -128,29 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - package.json: learning/ added to npm files whitelist (#56)
 - .npmignore: Exclude __pycache__, test files, .loki/ (#57)
 
-### Changed
-- SKILL.md: Removed unimplemented feature claims, added Planned Features section
-- SKILL.md: Honest capability documentation matching actual code
-
-## [5.32.2] - 2026-02-09
-
-### Changed
-- action.yml: Provider-agnostic CLI installation (supports claude, codex, gemini)
-- action.yml: Provider-aware credential verification (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY)
-- action.yml: Support Claude Max OAuth token authentication (CLAUDE_CODE_OAUTH_TOKEN)
-- action.yml: New `install_cli` input replaces `install_claude` (backward compatible)
-
-## [5.32.1] - 2026-02-10
-
-### Fixed
-- action.yml: Add ANTHROPIC_API_KEY verification step with clear error message
-- action.yml: Fail fast when API key is missing instead of silent failure at runtime
-
-## [5.32.0] - 2026-02-10
-
-### Added
-- `loki doctor` command for system prerequisite checks (#22)
-- `--json` flag for `loki status` machine-readable output (#20)
-- Dark/light theme toggle for dashboard (#17)
-- Keyboard shortcuts for dashboard navigation (#18)
-- Stylized eye favicon for dashboard (#19)
