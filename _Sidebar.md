@@ -28,6 +28,7 @@
 - [[Sandbox Mode]]
 - [[Security]]
 - [[Audit Logging]]
+- [[Network Security]]
 
 ### Architecture
 - [[Architecture]]
@@ -40,6 +41,6 @@
 
 ---
 
-**Version:** 5.37.1
+**Version:** 5.38.0
 
 [GitHub](https://github.com/asklokesh/loki-mode) | [npm](https://www.npmjs.com/package/loki-mode)

@@ -11,6 +11,24 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.38.0] - 2026-02-12
+
+### Added
+- Branch protection: agent sessions auto-create feature branches (LOKI_BRANCH_PROTECTION=true), PR creation via `gh`
+- Agent action audit trail: JSON lines log at .loki/logs/agent-audit.jsonl (cli_invoke, git_commit, session events)
+- `loki audit` CLI with log/count/help subcommands
+- Prometheus/OpenMetrics /metrics endpoint with 9 metrics (session_status, iterations, tasks, agents, cost, events, uptime)
+- `loki metrics` CLI to fetch metrics from dashboard
+- Log integrity chain hashing: SHA-256 tamper-evident audit entries with verify_log_integrity()
+- Network security wiki documentation (Docker isolation, Kubernetes NetworkPolicy)
+- OpenClaw bridge foundation: event schema mapping (15 event types), file watcher, CLI skeleton
+- integrations/openclaw/bridge/ package with __main__.py entry point
+
+### Fixed
+- loki_agents_total Prometheus metric type corrected from counter to gauge
+- Python 3.8 compat: removed dict|None type hints in OpenClaw bridge and Pydantic models
+- Added python3 guard in audit_agent_action() for systems without Python
+
 ## [5.37.1] - 2026-02-12
 
 ### Security
@@ -136,21 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - dashboard-ui: Agent JSON in onclick breaks with special chars (#28)
 - dashboard-ui: Full DOM rebuild every 3s disrupts interaction (#29)
 - autonomy/loki: Wrong Gemini package name @anthropic-ai -> @google (#30)
-- autonomy/loki: Codex help shows legacy flag instead of --full-auto (#31)
-- autonomy/loki: Gemini help shows --yolo instead of --approval-mode=yolo (#32)
-- autonomy/loki: shift 2 crash on missing option value (#33)
-- autonomy/loki: Single quotes in user input break inline Python (#34)
-- autonomy/loki: --project filter dropped in recursive show all (#35)
-- autonomy/loki: Unescaped user input in notification JSON (#36)
-- hooks/validate-bash.sh: $ anchors bypass dangerous patterns (#37)
-- hooks/track-metrics.sh: TOOL_NAME raw in JSON without escaping (#38)
-- events/emit.sh: Failed shift 3 re-processes args as payload (#39)
-- docker-compose.yml: Named volume shadows bind-mounted .loki/ (#41)
-
-### Fixed - Low (9)
-- memory/storage.py: Lock files never cleaned up, prevent dir removal (#42)
-- dashboard/server.py: evidence_file.read_text() unprotected by try/except (#43)
-- dashboard/server.py: kill_agent() returns HTTP 200 on failure (#44)
-- dashboard-ui: 5 components missing customElements.get() guard (#45)
-- mcp/server.py: Version hardcoded to 5.25.0 (#46)
-- mcp/server.py: Integer division makes durations always 0 (#47)
