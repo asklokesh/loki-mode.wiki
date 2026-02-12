@@ -11,6 +11,18 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.36.0] - 2026-02-12
+
+### Security
+- Dashboard: Wire auth.py to all destructive API endpoints (control/stop, agent/kill, DELETE operations)
+- Dashboard: Add rate limiting (10 req/min) on session control and agent management endpoints
+- Dashboard: Add per-token random salt to SHA-256 token hashing (backwards compatible with unsalted tokens)
+- Dashboard: Add auth scope "admin" on enterprise token revocation endpoint
+- Dockerfile: Enable non-root user execution (UID 1000, matching Dockerfile.sandbox pattern)
+- sandbox.sh: Fix shell injection in docker_desktop_sandbox_prompt via printf positional args
+- run.sh: Document check_command_allowed() security architecture (CLI permission model enforcement)
+- requirements.txt: Pin all Python dependencies to exact versions
+
 ## [5.35.0] - 2026-02-12
 
 ### Added
@@ -142,15 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dark/light theme toggle for dashboard (#17)
 - Keyboard shortcuts for dashboard navigation (#18)
 - Stylized eye favicon for dashboard (#19)
-- JSDoc documentation for all dashboard-ui web components (#14)
-- Environment variables reference page in wiki (#15)
-- Mermaid architecture diagram in README (#16)
-- REST API with JWT authentication PRD template (#23)
-- 97 unit tests for memory/token_economics.py (#24)
-- 14 shell script tests for loki CLI commands (#25)
-
-### Fixed
-- Auto-confirm precedence: LOKI_AUTO_CONFIRM now takes priority over CI env var
-- Word-splitting safety in action.yml using bash arrays
-- Variable scope leak in memory clear command
-
