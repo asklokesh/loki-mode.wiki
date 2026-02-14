@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.42.1] - 2026-02-14
+
+### Fixed
+- Orphan dashboard process: added async watchdog that checks session PID every 30s and self-terminates if session is gone (prevents dashboard surviving after SIGKILL)
+
 ## [5.42.0] - 2026-02-14
 
 ### Fixed
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Syslog audit log forwarding via LOKI_AUDIT_SYSLOG_HOST/PORT/PROTO (fire-and-forget, off by default)
-- Role parameter on token generation (generate_token(role="viewer"))
-- resolve_scopes() and list_roles() functions in auth module
-
-### Fixed
-- Gemini provider PROVIDER_RATE_LIMIT_RPM changed from hardcoded 60 to configurable ${LOKI_GEMINI_RPM:-15} (free tier default)
