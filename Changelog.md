@@ -11,6 +11,43 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.39.0] - 2026-02-12
+
+### Added
+- Anonymous usage telemetry via PostHog (opt-out: LOKI_TELEMETRY_DISABLED=true or DO_NOT_TRACK=1)
+- Telemetry tracks: installs, session starts/ends, CLI commands, dashboard starts (anonymous, no PII)
+- New files: autonomy/telemetry.sh (bash), dashboard/telemetry.py (Python)
+- Telemetry integrated in: run.sh, loki CLI, dashboard server, npm postinstall
+- Self-hosted endpoint support via LOKI_TELEMETRY_ENDPOINT env var
+
+### Security
+- Fixed JSON injection in audit_log() and save_learning() functions (run.sh) - user input now escaped via jq or sed fallback
+- Added auth protection (require_scope("control")) to 5 unprotected POST endpoints in dashboard server
+- Fixed Dockerfile: replaced curl-pipe-bash NodeSource install with GPG-verified approach matching Dockerfile.sandbox
+- Fixed budget.json written before numeric validation (could produce malformed JSON)
+- Fixed sandbox.sh md5sum/md5 pipeline fallback (empty hash on macOS)
+
+### Fixed
+- Docker: docker-compose.yml volume mounts target /home/loki/ instead of /root/ (non-root user since v5.36.0)
+- Docker: dashboard/Dockerfile and docker-compose.yml updated from stale port 8420 to unified 57374
+- Docker: dashboard/Dockerfile now copies secrets.py, control.py, run.py (was crashing on startup)
+- Docker: dashboard docker-compose.yml healthcheck uses python instead of missing curl
+- Docker: Added COPY integrations/ to both Dockerfiles and EXPOSE 57374 to main Dockerfile
+- Docker: Added --chown=loki:loki to all COPY directives in main Dockerfile
+- npm: Added mcp/ and completions/ to package.json files array (were missing from npm installs)
+- CLI: Added 4 missing subcommands to loki help (checkpoint, projects, audit, enterprise)
+- CLI: Fixed loki metrics curl crash under set -euo pipefail
+- CLI: Fixed stale port 8420 in dashboard/run.py and 13 frontend wrapper files
+- Dashboard: Fixed updateThemeLabel() -> updateThemeUI() JS runtime error on keyboard shortcut
+- Dashboard: FastAPI version now reads from __version__ instead of hardcoded 0.1.0
+- Dashboard: Audit log integrity chain now recovers last hash on server restart
+- Dashboard: dashboard-ui package.json version synced to 1.3.0
+- Release: GitHub release zip now includes events/, templates/, learning/, mcp/, completions/, integrations/
+- run.sh: Fixed unreliable $? after || chain in create_worktree
+- run.sh: Replaced useless cat|head with direct head in PRD loading
+- docker-compose.yml version comment updated from v5.32.2 to v5.39.0
+- providers/claude.sh context window comment clarified
+
 ## [5.38.0] - 2026-02-12
 
 ### Added
@@ -117,40 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wiki API-Reference: Updated CORS documentation to reflect v5.33.0 security defaults
 - Wiki API-Reference: Updated technology from Node.js to Python/FastAPI
 
-## [5.33.0] - 2026-02-11
-
-### Fixed - Critical (5)
-- run.sh: PAUSE file deleted before handle_pause() checks it (#4)
-- run.sh: LOKI_HUMAN_INPUT never cleared after use, repeats every iteration (#5)
-- memory/engine.py: Naive vs timezone-aware datetime crashes consolidation (#1)
-- memory/engine.py+storage.py: Episode filename format mismatch breaks consolidation (#2)
-- mcp/server.py: Local mcp/ package shadows pip SDK via importlib.util bypass (#3)
-
-### Fixed - High (13)
-- dashboard/server.py: time_range parameter ignored in _read_events() (#6)
-- dashboard/server.py: Default 0.0.0.0 bind with CORS * exposes control endpoints (#7)
-- dashboard/server.py: No agent_id sanitization in signal file writes (#8)
-- dashboard/control.py: Default port 8420 changed to 57374 (#58)
-- dashboard-ui: Memory browser Close/Consolidate/Refresh buttons non-functional (#9)
-- dashboard-ui: Invalid nested CSS from getBaseStyles() inside :host {} (#10)
-- vscode-extension: Dashboard auto-start polls wrong port 9898 vs 57374 (#11)
-- vscode-extension: Wrong field mapping for /status API response (#12)
-- mcp/server.py: id(kwargs) timing key never matches, memory leak (#13)
-- run.sh: Queue format mismatch between GitHub import and init (#14)
-- autonomy/loki: loki api start never creates logs directory (#15)
-- completion-council.sh: State records verdict before anti-sycophancy override (#16)
-- run.sh: Force-review approval skips COMPLETED marker and report (#17)
-
-### Fixed - Medium (22)
-- memory/retrieval.py: Namespace-unaware direct path access bypasses storage (#19)
-- memory/vector_index.py: In-place normalization corrupts stored embeddings (#20)
-- dashboard/server.py: get_episode() missing dir existence check (#21)
-- dashboard/server.py: get_skill() missing dir existence check (#22)
-- dashboard/server.py: Inconsistent LOKI_DIR resolution (#23)
-- dashboard-ui: detach() creates new function, event listener never removed (#24)
-- dashboard-ui: .toUpperCase() on potentially non-string value (#25)
-- dashboard-ui: stopPolling() kills shared singleton polling (#26)
-- dashboard-ui: Council polls every 3s ignoring tab visibility (#27)
-- dashboard-ui: Agent JSON in onclick breaks with special chars (#28)
-- dashboard-ui: Full DOM rebuild every 3s disrupts interaction (#29)
-- autonomy/loki: Wrong Gemini package name @anthropic-ai -> @google (#30)
