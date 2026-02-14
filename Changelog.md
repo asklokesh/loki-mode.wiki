@@ -11,6 +11,23 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.41.0] - 2026-02-13
+
+### Added
+- GitHub sync-back: `sync_github_status()` wired into iteration loop and session lifecycle
+- GitHub PR creation: `create_github_pr()` called on successful session end (`LOKI_GITHUB_PR=true`)
+- GitHub task export: `export_tasks_to_github()` available via CLI
+- Deduplication log at `.loki/github/synced.log` prevents duplicate issue comments
+- `sync_github_completed_tasks()` batch syncs all completed GitHub tasks after each iteration
+- `sync_github_in_progress_tasks()` notifies GitHub when imported issues are being worked on
+- `loki github` CLI command with 4 subcommands: sync, export, pr, status
+- Dashboard API: `/api/github/status`, `/api/github/tasks`, `/api/github/sync-log`
+- Comprehensive CLI reference wiki with copy-paste examples for all commands
+
+### Fixed
+- Misleading "API credits" wording in no-PRD confirmation prompt
+- GitHub integration status changed from "Planned" to "Implemented" in SKILL.md
+
 ## [5.40.1] - 2026-02-13
 
 ### Fixed
@@ -137,20 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard: Budget and cost limit controls (/api/budget endpoint, LOKI_BUDGET_LIMIT env var)
 - Dashboard: Process supervision and watchdog (/api/health/processes endpoint)
 - Dashboard: Secret management module with Docker/K8s mount support (/api/secrets/status)
-- Dashboard: Auth info endpoint showing enabled auth methods (/api/auth/info)
-- CLI: `loki secrets` command (status, validate, help)
-- CLI: `loki watchdog` command (status, help)
-- CLI: TLS flags (--tls-cert, --tls-key) on dashboard start
-- CLI: Enterprise status shows OIDC/SSO configuration
-- Audit logging enabled by default (disable with LOKI_AUDIT_DISABLED=true)
-- OpenClaw integration skill (integrations/openclaw/) with status polling and progress formatting
-- Wiki: Environment variables documentation for all new enterprise features
-- Wiki: Updated audit logging documentation for default-on behavior
-
-### Security
-- auth.py: Runtime warning when OIDC enabled without cryptographic signature verification
-- run.sh: Fixed shell injection in budget limit check (numeric validation + sys.argv passing)
-- auth.py: Fixed Python 3.8 compatibility for OIDC JWKS cache type hint
-
-### Changed
-- Audit logging now on by default (was opt-in via LOKI_ENTERPRISE_AUDIT, now opt-out via LOKI_AUDIT_DISABLED)
