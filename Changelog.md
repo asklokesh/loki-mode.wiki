@@ -11,6 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.42.0] - 2026-02-14
+
+### Fixed
+- Cost tab always showing zeros: efficiency files now include token counts from context tracker
+- Learning tab empty: success patterns and tool efficiency now read from `.loki/learning/signals/`
+- Cost API fallback reads `.loki/context/tracking.json` instead of nonexistent `state.tokens`
+- Token totals added to `dashboard-state.json` for overview display
+- `track_context_usage()` now runs BEFORE efficiency file write so token data is available
+- Learning metrics, trends, signals, aggregation all merge data from both event bus and signals directory
+
 ## [5.41.0] - 2026-02-13
 
 ### Added
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Gemini provider PROVIDER_RATE_LIMIT_RPM changed from hardcoded 60 to configurable ${LOKI_GEMINI_RPM:-15} (free tier default)
-- Gemini model name comment updated to note preview status
-
-## [5.37.0] - 2026-02-12
-
-### Added
-- Dashboard: TLS/HTTPS support via LOKI_TLS_CERT and LOKI_TLS_KEY environment variables
-- Dashboard: OIDC/SSO authentication support (experimental, claims-based JWT validation)
-- Dashboard: Budget and cost limit controls (/api/budget endpoint, LOKI_BUDGET_LIMIT env var)
-- Dashboard: Process supervision and watchdog (/api/health/processes endpoint)
-- Dashboard: Secret management module with Docker/K8s mount support (/api/secrets/status)
