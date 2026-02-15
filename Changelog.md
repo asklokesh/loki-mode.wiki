@@ -11,6 +11,26 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.43.0] - 2026-02-15
+
+### Fixed
+- CLI: Added missing `syslog` command (was documented but not implemented)
+- CLI: Added 7 missing commands to bash completions (checkpoint, watchdog, audit, metrics, secrets, github, syslog)
+- Dashboard API: session.json writes now use atomic_write_json to prevent race conditions
+- Dashboard frontend: Added 5 missing council API methods to loki-api-client.js (state, verdicts, convergence, report, force-review)
+- Dashboard frontend: Fixed event listener leak in task board component on re-setup
+- Dashboard frontend: Fixed model pricing mutation across instances (moved to instance-level state)
+- Dashboard frontend: Fixed keyboard shortcut help overlay to include Context (9) and Notifications (0)
+- GitHub Actions: Fixed base64 -w 0 portability (release.yml now uses base64 | tr -d '\n')
+- GitHub Actions: Updated deprecated model ID in wiki-sync.yml to claude-sonnet-4-5-20250929
+- npm: Fixed Python __pycache__ files leaking into package (added prepack cleanup + .npmignore patterns)
+- Versions: Fixed learning/__init__.py version (was 1.2.0, now matches release), added missing __version__ to memory/__init__.py
+- Runtime: Added provider CLI validation in completion-council.sh before council invocations
+
+### Added
+- 8 enterprise documentation files: network-security.md, authentication.md, authorization.md, metrics.md, git-workflow.md, audit-logging.md, siem-integration.md, openclaw-integration.md
+- wiki/Changelog.md linking to main CHANGELOG.md
+
 ## [5.42.2] - 2026-02-15
 
 ### Changed
@@ -134,23 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - run.sh: Replaced useless cat|head with direct head in PRD loading
 - docker-compose.yml version comment updated from v5.32.2 to v5.39.0
 - providers/claude.sh context window comment clarified
-
-## [5.38.0] - 2026-02-12
-
-### Added
-- Branch protection: agent sessions auto-create feature branches (LOKI_BRANCH_PROTECTION=true), PR creation via `gh`
-- Agent action audit trail: JSON lines log at .loki/logs/agent-audit.jsonl (cli_invoke, git_commit, session events)
-- `loki audit` CLI with log/count/help subcommands
-- Prometheus/OpenMetrics /metrics endpoint with 9 metrics (session_status, iterations, tasks, agents, cost, events, uptime)
-- `loki metrics` CLI to fetch metrics from dashboard
-- Log integrity chain hashing: SHA-256 tamper-evident audit entries with verify_log_integrity()
-- Network security wiki documentation (Docker isolation, Kubernetes NetworkPolicy)
-- OpenClaw bridge foundation: event schema mapping (15 event types), file watcher, CLI skeleton
-- integrations/openclaw/bridge/ package with __main__.py entry point
-
-### Fixed
-- loki_agents_total Prometheus metric type corrected from counter to gauge
-- Python 3.8 compat: removed dict|None type hints in OpenClaw bridge and Pydantic models
-- Added python3 guard in audit_agent_action() for systems without Python
-
-## [5.37.1] - 2026-02-12
