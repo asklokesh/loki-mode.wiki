@@ -11,6 +11,43 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.47.0] - 2026-02-16
+
+### Added
+- Council hard gate: blocks completion when critical PRD checklist items are failing
+- Waiver mechanism: add/remove/list waivers for checklist items that should not block completion
+- Re-verification: council re-runs checklist verification before every evaluation for fresh data
+- Dashboard: gate status banner (BLOCKED/PASSED) in checklist viewer
+- Dashboard: waive/unwaive buttons on failing critical/major items
+- Dashboard: Council Gate card in overview grid
+- API: 4 new endpoints (GET/POST/DELETE waivers, GET council gate status)
+- API: auth scopes and rate limiting on waiver mutation endpoints
+
+### Fixed
+- Critical: setsid not available on macOS, app runner now falls back gracefully
+- Critical: http_check rejected root path "/" as unsafe (default health check path)
+- Critical: council hard gate was dead code (council_evaluate never called from council_should_stop)
+- Critical: Dockerfile missing chmod +x for new Phase 1-3 scripts
+- High: Python dependency installation was async, causing race condition with app start
+- High: force-review path bypassed checklist hard gate
+- High: missing app_runner_cleanup on normal exit (orphaned processes)
+- High: request.client.host crash when behind proxy or Unix socket
+- High: _SAFE_PATTERN_RE rejected common regex characters (:, =, <, >, #, quotes)
+- High: overview dashboard cards only refreshed on initial load, not during polling
+- High: checklist viewer data hash only covered summary, missed item-level changes
+- Medium: md5sum without md5 fallback for macOS change detection
+- Medium: screenshot endpoint returned raw server path instead of serving file
+- Medium: duplicate waiver returned HTTP 200 instead of 409 Conflict
+- Medium: waiver reason field not validated for type or length
+- Medium: restartApp/stopApp sent undefined body with JSON content-type
+- Medium: overview rendered user-supplied strings without HTML escaping
+- Medium: app status log detection compared only array length, not content
+- Medium: gate-block.json used unguarded ITERATION_COUNT variable
+
+### Changed
+- npm test now validates all 6 shell scripts (was 3)
+- Council evaluation pipeline: council_should_stop now routes through council_evaluate
+
 ## [5.46.0] - 2026-02-16
 
 ### Added
@@ -117,40 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - API client global listener cleanup to prevent memory leaks on destroy
 - Rate limiting on token/sync/aggregate/ws read endpoints
 - Registry symlink traversal prevention
-- SHA-256 instead of MD5 for project ID hashing
-- Events.jsonl 50MB log rotation with single backup
-
-## [5.40.0] - 2026-02-14
-
-### Added
-- Context window tracking: parses Claude session JSONL to track token usage per RARV iteration
-- Context tracker dashboard component with gauge, timeline, and breakdown tabs
-- SVG circular progress ring showing context window usage percentage with color thresholds
-- Per-iteration token timeline with compaction event markers
-- Token breakdown view (input/output/cache_read/cache_creation) with cost per iteration
-- Notification trigger system with 6 built-in triggers (budget, context, sensitive files, quality gates, stagnation, compaction frequency)
-- Notification center dashboard component with feed and trigger management tabs
-- 5 new API endpoints: /api/context, /api/notifications, /api/notifications/triggers (GET+PUT), /api/notifications/{id}/acknowledge
-- Context and notification data included in dashboard-state.json
-- New files: autonomy/context-tracker.py, autonomy/notification-checker.py
-- New components: loki-context-tracker, loki-notification-center
-- Keyboard shortcuts: Cmd+9 (Context), Cmd+0 (Notifications)
-
-### Fixed
-- Docker build failure: UID 1000 conflict with NodeSource-created user (useradd now checks for existing UID)
-
-## [5.39.1] - 2026-02-13
-
-### Fixed
-- API key validation no longer blocks CLI tools (claude/codex/gemini use their own login sessions)
-- Validation only enforced inside Docker/Kubernetes where CLI login is unavailable
-
-## [5.39.0] - 2026-02-12
-
-### Added
-- Anonymous usage telemetry via PostHog (opt-out: LOKI_TELEMETRY_DISABLED=true or DO_NOT_TRACK=1)
-- Telemetry tracks: installs, session starts/ends, CLI commands, dashboard starts (anonymous, no PII)
-- New files: autonomy/telemetry.sh (bash), dashboard/telemetry.py (Python)
-- Telemetry integrated in: run.sh, loki CLI, dashboard server, npm postinstall
-- Self-hosted endpoint support via LOKI_TELEMETRY_ENDPOINT env var
-
