@@ -11,6 +11,33 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.46.0] - 2026-02-16
+
+### Added
+- PRD Checklist system: automated requirement tracking from PRD analysis (`autonomy/prd-checklist.sh`, `autonomy/checklist-verify.py`)
+- PRD Analyzer: quality scoring, gap detection, assumption tracking (`autonomy/prd-analyzer.py`)
+- App Runner: auto-detect, start, restart, and health-check user applications locally (`autonomy/app-runner.sh`)
+- App Runner: 10-method detection cascade (Docker Compose, Dockerfile, npm, Python, Go, Rust, Makefile)
+- App Runner: watchdog with circuit breaker (5 crash limit), auto-restart on code changes
+- Playwright smoke tests: page load verification, JS error detection, screenshot capture (`autonomy/playwright-verify.sh`)
+- Dashboard: PRD Checklist viewer component with category accordions, priority badges, verification dots
+- Dashboard: App Status component with live status, port/URL display, restart/stop controls
+- Dashboard: Verification card on overview showing Playwright pass/fail status
+- API: 9 new endpoints (checklist, checklist summary, PRD observations, app-runner status/logs, app restart/stop, Playwright results/screenshot)
+- API client: 8 new methods for checklist, app runner, and Playwright APIs
+- Council integration: checklist verification and Playwright results as advisory evidence
+- Sidebar navigation: PRD Checklist and App Runner pages with keyboard shortcuts
+
+### Fixed
+- GitHub Actions: removed invalid example-loki-review.yml that failed on every push (renamed to .yml.example)
+- Security: added auth scope requirement on app-runner control endpoints
+- Security: command injection prevention in app-runner via _validate_app_command()
+- Security: JSON injection prevention in app-runner via _json_escape() helper
+- Security: file handle leak in checklist-verify.py http_check
+
+### Changed
+- Version bump from 5.43.0 to 5.46.0 across all distribution files (npm, Docker, Homebrew, VSCode, wiki)
+
 ## [5.43.0] - 2026-02-15
 
 ### Fixed
@@ -127,30 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Telemetry integrated in: run.sh, loki CLI, dashboard server, npm postinstall
 - Self-hosted endpoint support via LOKI_TELEMETRY_ENDPOINT env var
 
-### Security
-- Fixed JSON injection in audit_log() and save_learning() functions (run.sh) - user input now escaped via jq or sed fallback
-- Added auth protection (require_scope("control")) to 5 unprotected POST endpoints in dashboard server
-- Fixed Dockerfile: replaced curl-pipe-bash NodeSource install with GPG-verified approach matching Dockerfile.sandbox
-- Fixed budget.json written before numeric validation (could produce malformed JSON)
-- Fixed sandbox.sh md5sum/md5 pipeline fallback (empty hash on macOS)
-
-### Fixed
-- Docker: docker-compose.yml volume mounts target /home/loki/ instead of /root/ (non-root user since v5.36.0)
-- Docker: dashboard/Dockerfile and docker-compose.yml updated from stale port 8420 to unified 57374
-- Docker: dashboard/Dockerfile now copies secrets.py, control.py, run.py (was crashing on startup)
-- Docker: dashboard docker-compose.yml healthcheck uses python instead of missing curl
-- Docker: Added COPY integrations/ to both Dockerfiles and EXPOSE 57374 to main Dockerfile
-- Docker: Added --chown=loki:loki to all COPY directives in main Dockerfile
-- npm: Added mcp/ and completions/ to package.json files array (were missing from npm installs)
-- CLI: Added 4 missing subcommands to loki help (checkpoint, projects, audit, enterprise)
-- CLI: Fixed loki metrics curl crash under set -euo pipefail
-- CLI: Fixed stale port 8420 in dashboard/run.py and 13 frontend wrapper files
-- Dashboard: Fixed updateThemeLabel() -> updateThemeUI() JS runtime error on keyboard shortcut
-- Dashboard: FastAPI version now reads from __version__ instead of hardcoded 0.1.0
-- Dashboard: Audit log integrity chain now recovers last hash on server restart
-- Dashboard: dashboard-ui package.json version synced to 1.3.0
-- Release: GitHub release zip now includes events/, templates/, learning/, mcp/, completions/, integrations/
-- run.sh: Fixed unreliable $? after || chain in create_worktree
-- run.sh: Replaced useless cat|head with direct head in PRD loading
-- docker-compose.yml version comment updated from v5.32.2 to v5.39.0
-- providers/claude.sh context window comment clarified
