@@ -11,6 +11,13 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.48.1] - 2026-02-16
+
+### Fixed
+- Dashboard server auto-installs Python dependencies (fastapi/uvicorn/pydantic/websockets) before starting
+- Fixes ModuleNotFoundError on fresh npm/Homebrew installations where FastAPI is not pre-installed
+- Applied to all entry points: run.sh start_dashboard, loki dashboard start, loki api start, loki serve
+
 ## [5.48.0] - 2026-02-16
 
 ### Fixed
@@ -147,10 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [5.41.0] - 2026-02-13
 
-### Added
-- GitHub sync-back: `sync_github_status()` wired into iteration loop and session lifecycle
-- GitHub PR creation: `create_github_pr()` called on successful session end (`LOKI_GITHUB_PR=true`)
-- GitHub task export: `export_tasks_to_github()` available via CLI
-- Deduplication log at `.loki/github/synced.log` prevents duplicate issue comments
-- `sync_github_completed_tasks()` batch syncs all completed GitHub tasks after each iteration
-- `sync_github_in_progress_tasks()` notifies GitHub when imported issues are being worked on
