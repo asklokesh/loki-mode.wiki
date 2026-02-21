@@ -11,6 +11,23 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.49.2] - 2026-02-21
+
+### Added
+- Dashboard honest process states: `_resolve_process_state()` returns 6 states (RUNNING, STALE, COMPLETED, FAILED, CRASHED, UNKNOWN) instead of simple "alive"/"dead"
+- Dashboard `/api/health/processes` now includes timestamps: `started`, `last_heartbeat`, `heartbeat_age_seconds`, `duration_seconds`, `checked_at`
+- Dashboard PID registry uses file mtime as heartbeat fallback when no explicit heartbeat field
+- Frontend `STATUS_CONFIG`: added stale (yellow), completed (muted), failed (red), unknown (muted) states
+- Gate #8 enhancement: internal vs external mock classification with ratio threshold (Pattern 6)
+- Gate #9 enhancement: assertion value mutation detection via `git diff` -- detects commits that change assertion expected values alongside implementation code (`--commit HASH` flag)
+- README "Current Limitations" section: honest table covering 9 areas (code gen, deployment, testing, business ops, multi-provider, memory, security, dashboard, benchmarks)
+- `docs/alternative-installations.md`: honest documentation of all secondary install methods with status labels and limitations
+
+### Changed
+- Quality gate count updated from 7 to 9 across all documentation (README, CLAUDE.md, DOCKER_README.md, CONSTITUTION.md, skills/00-index.md, quality-gates.md, artifacts.md, cursor-comparison.md, COMPARISON.md, COMPETITIVE-ANALYSIS.md)
+- `references/core-workflow.md`: "ZERO human intervention" replaced with "minimal human intervention"
+- Version bumped to v5.49.2 across all version files
+
 ## [5.49.1] - 2026-02-21
 
 ### Added
@@ -137,20 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Medium: screenshot endpoint returned raw server path instead of serving file
 - Medium: duplicate waiver returned HTTP 200 instead of 409 Conflict
 - Medium: waiver reason field not validated for type or length
-- Medium: restartApp/stopApp sent undefined body with JSON content-type
-- Medium: overview rendered user-supplied strings without HTML escaping
-- Medium: app status log detection compared only array length, not content
-- Medium: gate-block.json used unguarded ITERATION_COUNT variable
-
-### Changed
-- npm test now validates all 6 shell scripts (was 3)
-- Council evaluation pipeline: council_should_stop now routes through council_evaluate
-
-## [5.46.0] - 2026-02-16
-
-### Added
-- PRD Checklist system: automated requirement tracking from PRD analysis (`autonomy/prd-checklist.sh`, `autonomy/checklist-verify.py`)
-- PRD Analyzer: quality scoring, gap detection, assumption tracking (`autonomy/prd-analyzer.py`)
-- App Runner: auto-detect, start, restart, and health-check user applications locally (`autonomy/app-runner.sh`)
-- App Runner: 10-method detection cascade (Docker Compose, Dockerfile, npm, Python, Go, Rust, Makefile)
-- App Runner: watchdog with circuit breaker (5 crash limit), auto-restart on code changes
