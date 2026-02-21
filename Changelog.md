@@ -11,6 +11,21 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.49.4] - 2026-02-21
+
+### Added
+- `loki setup-skill` command: creates skill symlinks for all 3 providers (Claude, Codex, Gemini)
+- `loki doctor` now checks skill symlinks for all 3 provider directories
+- Multi-provider postinstall: `bin/postinstall.js` creates symlinks at `~/.claude/skills/`, `~/.codex/skills/`, and `~/.gemini/skills/`
+
+### Changed
+- README installation restructured: npm first, Homebrew second, Quick Start shows all 3 providers
+- Git clone moved from primary README install to `docs/alternative-installations.md`
+- `docs/INSTALLATION.md` restructured to lead with npm/Homebrew
+- `docs/alternative-installations.md` updated: git clone with multi-provider symlink instructions
+- Postinstall output shows per-provider skill status summary
+- Version bumped to v5.49.4 across all version files
+
 ## [5.49.3] - 2026-02-21
 
 ### Added
@@ -139,18 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Medium: npm test file leak prevention (*_test.ts/*_test.js patterns added to .npmignore)
 - Medium: Visibility-aware polling for cost dashboard and context tracker components
 - Medium: Memory embedding cache bounded at 10K entries with LRU eviction
-- Medium: VSCode VERSION file synced to current version
-
-## [5.47.0] - 2026-02-16
-
-### Added
-- Council hard gate: blocks completion when critical PRD checklist items are failing
-- Waiver mechanism: add/remove/list waivers for checklist items that should not block completion
-- Re-verification: council re-runs checklist verification before every evaluation for fresh data
-- Dashboard: gate status banner (BLOCKED/PASSED) in checklist viewer
-- Dashboard: waive/unwaive buttons on failing critical/major items
-- Dashboard: Council Gate card in overview grid
-- API: 4 new endpoints (GET/POST/DELETE waivers, GET council gate status)
-- API: auth scopes and rate limiting on waiver mutation endpoints
-
-### Fixed
