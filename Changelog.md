@@ -11,6 +11,21 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.49.3] - 2026-02-21
+
+### Added
+- Mandatory testing rules in `skills/testing.md`: 7 rules covering test-first, real assertions, mock restrictions, assertion protection
+- Test quality review checklist in `references/quality-control.md`: reviewers now check for assertion manipulation, excessive internal mocks, and meaningless tests
+- Gate 8/9 run documentation in `skills/quality-gates.md`: VERIFY phase execution, env var toggles (`LOKI_GATE_MOCK_DETECTOR`, `LOKI_GATE_MUTATION_DETECTOR`)
+- "What To Expect" table in README: project type vs autonomy level (Simple/Standard/Complex)
+
+### Changed
+- `docs/INSTALLATION.md`: restructured to lead with git clone as primary method; npm/Homebrew/Docker moved to "Alternative Methods" section with honest status notes and Docker TTY limitation
+- `integrations/openclaw/SKILL.md`: "zero intervention" -> "minimal human intervention"
+- `demo/voice-over-script.md`: "completely autonomous" -> "with minimal human oversight"; "without a single human intervention" -> "with minimal human intervention"
+- `docs/COMPETITIVE-ANALYSIS.md`: MetaGPT "100% task completion" qualified as "not independently verified"
+- Version bumped to v5.49.3 across all version files
+
 ## [5.49.2] - 2026-02-21
 
 ### Added
@@ -139,18 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - API: auth scopes and rate limiting on waiver mutation endpoints
 
 ### Fixed
-- Critical: setsid not available on macOS, app runner now falls back gracefully
-- Critical: http_check rejected root path "/" as unsafe (default health check path)
-- Critical: council hard gate was dead code (council_evaluate never called from council_should_stop)
-- Critical: Dockerfile missing chmod +x for new Phase 1-3 scripts
-- High: Python dependency installation was async, causing race condition with app start
-- High: force-review path bypassed checklist hard gate
-- High: missing app_runner_cleanup on normal exit (orphaned processes)
-- High: request.client.host crash when behind proxy or Unix socket
-- High: _SAFE_PATTERN_RE rejected common regex characters (:, =, <, >, #, quotes)
-- High: overview dashboard cards only refreshed on initial load, not during polling
-- High: checklist viewer data hash only covered summary, missed item-level changes
-- Medium: md5sum without md5 fallback for macOS change detection
-- Medium: screenshot endpoint returned raw server path instead of serving file
-- Medium: duplicate waiver returned HTTP 200 instead of 409 Conflict
-- Medium: waiver reason field not validated for type or length
