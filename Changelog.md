@@ -11,6 +11,39 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.50.0] - 2026-02-21
+
+### Added - Enterprise Protocol Layer (P0-1, P0-2, P0-3)
+- MCP server: JSON-RPC 2.0 over stdio/SSE with 5 enterprise tools (start-project, project-status, agent-metrics, checkpoint-restore, quality-report)
+- MCP client: consume external MCP servers with circuit breaker, connection pooling, auto-reconnect
+- A2A protocol: agent discovery via `.well-known/agent.json`, task delegation, SSE streaming, artifact management
+- OAuth validator for protocol authentication
+- Session guard: prevents concurrent project starts
+
+### Added - Enterprise Observability (P0-4, P0-5, P0-9)
+- OpenTelemetry instrumentation: RARV cycle, quality gates, agents, council (zero-overhead when disabled)
+- Policy engine: governance-as-code with YAML config, approval gates, webhook notifications
+- Audit trail: tamper-evident SHA-256 hash chain, JSONL persistence
+- Compliance reports: SOC 2 Type II, ISO 27001, GDPR
+- Data residency controller: provider/region restrictions, air-gapped mode
+
+### Added - Enterprise Integrations (P0-6, P0-7, P0-8)
+- Jira bidirectional sync: epic-to-PRD conversion, webhook handler, sub-task creation
+- Linear bidirectional sync: reusable adapter pattern, webhook support
+- GitHub Actions: enterprise trigger patterns, fork trust controls, expression injection prevention
+
+### Security
+- JQL injection prevention: strict epic key validation (`^[A-Z][A-Z0-9_]+-\d+$`)
+- Response size limits (10MB) and request timeouts (30s) on all HTTP clients
+- SSE buffer bounds and input size limits on A2A task manager
+- Shell injection prevention in GitHub Actions (env vars instead of expression interpolation)
+- Path traversal, SSRF, and fail-open fixes across policy engine
+- Metadata deep-copy in audit trail to prevent hash integrity bypass
+
+### Tests
+- 572 enterprise tests across all modules (protocols, observability, policies, audit, integrations)
+- Council-reviewed: 3 blind reviewers per module, anti-sycophancy devil's advocate pass
+
 ## [5.49.4] - 2026-02-21
 
 ### Added
@@ -121,36 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Issue #41: All dashboard startup paths (run.sh, loki dashboard start, loki api start, loki serve) use venv with fallback chain
 - Issue #42: Softened SKILL.md autonomy rules to prevent agents from ignoring test failures
 - Issue #42: Added "Tests are sacred" rule -- agents must never delete or skip failing tests
-- Issue #42: Replaced absolute "NEVER ask/wait/stop" directives with constructive guidance that preserves test integrity
-
-## [5.48.1] - 2026-02-16
-
-### Fixed
-- Dashboard server auto-installs Python dependencies (fastapi/uvicorn/pydantic/websockets) before starting
-- Fixes ModuleNotFoundError on fresh npm/Homebrew installations where FastAPI is not pre-installed
-- Applied to all entry points: run.sh start_dashboard, loki dashboard start, loki api start, loki serve
-
-## [5.48.0] - 2026-02-16
-
-### Fixed
-- Critical: VSCode extension API endpoint paths corrected (/api/control/* instead of /start, /stop, /pause, /resume)
-- Critical: VSCode health check now matches server response ("healthy" not "ok")
-- Critical: VSCode response type schemas aligned with server (success/message pattern)
-- Critical: JSON backslash escaping in run.sh emit_event and emit_event_json
-- Critical: PRD_PATH properly escaped in save_state JSON generation
-- Critical: Dashboard server safe int() env var parsing prevents crash on invalid values
-- High: Auth added to 5 unprotected write endpoints in dashboard API (projects, tasks, registry)
-- High: Convergence log parsing now resilient to malformed lines (per-line try/except)
-- High: Bounded events.jsonl read with 10MB cap in trigger_aggregation
-- High: Memory retrieval dict mutation fixed with shallow copy (prevents storage pollution)
-- High: Atomic writes for token_economics.py (temp file + rename)
-- High: Memory counter inflation fixed (only increments for new topics, not upserts)
-- High: Atomic writes for agents.json state file in run.sh
-- High: loki status --json flag now functional (was silently ignored)
-- High: PYTHONPATH added to loki api start command
-- High: VSCode apiClient recreated on host/port config change
-- Medium: Provider wrapper fails explicitly when loader.sh missing (was silent Claude fallback)
-- Medium: Docker credential mount paths corrected (/home/loki/ not /root/) in README and wiki
-- Medium: npm test file leak prevention (*_test.ts/*_test.js patterns added to .npmignore)
-- Medium: Visibility-aware polling for cost dashboard and context tracker components
-- Medium: Memory embedding cache bounded at 10K entries with LRU eviction
