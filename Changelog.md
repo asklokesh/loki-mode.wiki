@@ -11,6 +11,44 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.49.1] - 2026-02-21
+
+### Added
+- Central PID registry at `.loki/pids/` with JSON entries for all spawned processes
+- 6 registry functions: `init_pid_registry`, `register_pid`, `unregister_pid`, `kill_registered_pid`, `cleanup_orphan_pids`, `kill_all_registered`
+- `_parse_json_field` helper with python3 + shell (sed) fallback for environments without python3
+- `loki cleanup` CLI command to kill orphaned processes from crashed sessions
+- Startup orphan scan: automatically detects and kills orphans from previous sessions
+- Background mode and parallel mode PIDs now registered in PID registry
+- Quality Gate #8: Mock Detector (`tests/detect-mock-problems.sh`) - detects tests that only test inline mocks
+- Quality Gate #9: Test Mutation Detector (`tests/detect-test-mutations.sh`) - detects low assertion density
+- Process Supervisor test suite (`tests/test-process-supervisor.sh`) - 26 tests
+- Dashboard `/api/health/processes` endpoint reads PID registry for process status
+
+### Fixed
+- Dashboard fake demo logs removed (6 fabricated setTimeout log entries)
+- Dashboard `running_agents` count now verifies PID liveness via `os.kill(pid, 0)` instead of raw array length
+- Dashboard quality gates return `null` instead of fake "pending" defaults
+- `register_pid` JSON injection: full sanitization chain (backslash, double-quote, newline stripping)
+- `cleanup_orphan_pids` stdout contamination: `log_warn` now redirects to stderr
+- `cleanup_orphan_pids` missing `echo "0"` on empty registry directory path
+- `ppid_val` numeric validation before `kill -0` in both run.sh and loki CLI
+- `cmd_stop` PID cleanup wait time aligned to 2s (was 0.5s), matching `kill_registered_pid`
+- `detect-mock-problems.sh` grep backreference portability for macOS
+
+### Changed
+- "zero human intervention" replaced with "minimal human intervention" project-wide (README, SKILL.md, CLAUDE.md, DOCKER_README.md, wiki, demo, docs/COMPARISON.md)
+- "100+" agent claims replaced with accurate language across all docs (README, skills, references, docs)
+- "7 swarms" corrected to "8 swarms" across all docs (README, COMPARISON, cursor-comparison, agents, agent-types, CONSTITUTION, competitive-analysis)
+- "37 agent types" corrected to "41 agent types" in CONSTITUTION.md, thick2thin.md
+- Pipeline diagram: removed "Revenue" step (no revenue code exists)
+- Benchmark claims: added "self-reported" and "unevaluated" disclaimers in COMPETITIVE-ANALYSIS.md
+- Removed inflated marketing claims: "First Truly Autonomous", "Better Than Anything", "2-3x quality"
+- Docker tags updated from stale versions to `latest` in INSTALLATION.md
+- Fake `loki-mode-install-skill` command replaced with actual `ln -sf` symlink in INSTALLATION.md
+- Documented telemetry opt-out (LOKI_TELEMETRY_DISABLED, DO_NOT_TRACK)
+- Version bumped to v5.49.1 across all version files
+
 ## [5.49.0] - 2026-02-19
 
 ### Added
@@ -116,41 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - App Runner: auto-detect, start, restart, and health-check user applications locally (`autonomy/app-runner.sh`)
 - App Runner: 10-method detection cascade (Docker Compose, Dockerfile, npm, Python, Go, Rust, Makefile)
 - App Runner: watchdog with circuit breaker (5 crash limit), auto-restart on code changes
-- Playwright smoke tests: page load verification, JS error detection, screenshot capture (`autonomy/playwright-verify.sh`)
-- Dashboard: PRD Checklist viewer component with category accordions, priority badges, verification dots
-- Dashboard: App Status component with live status, port/URL display, restart/stop controls
-- Dashboard: Verification card on overview showing Playwright pass/fail status
-- API: 9 new endpoints (checklist, checklist summary, PRD observations, app-runner status/logs, app restart/stop, Playwright results/screenshot)
-- API client: 8 new methods for checklist, app runner, and Playwright APIs
-- Council integration: checklist verification and Playwright results as advisory evidence
-- Sidebar navigation: PRD Checklist and App Runner pages with keyboard shortcuts
-
-### Fixed
-- GitHub Actions: removed invalid example-loki-review.yml that failed on every push (renamed to .yml.example)
-- Security: added auth scope requirement on app-runner control endpoints
-- Security: command injection prevention in app-runner via _validate_app_command()
-- Security: JSON injection prevention in app-runner via _json_escape() helper
-- Security: file handle leak in checklist-verify.py http_check
-
-### Changed
-- Version bump from 5.43.0 to 5.46.0 across all distribution files (npm, Docker, Homebrew, VSCode, wiki)
-
-## [5.43.0] - 2026-02-15
-
-### Fixed
-- CLI: Added missing `syslog` command (was documented but not implemented)
-- CLI: Added 7 missing commands to bash completions (checkpoint, watchdog, audit, metrics, secrets, github, syslog)
-- Dashboard API: session.json writes now use atomic_write_json to prevent race conditions
-- Dashboard frontend: Added 5 missing council API methods to loki-api-client.js (state, verdicts, convergence, report, force-review)
-- Dashboard frontend: Fixed event listener leak in task board component on re-setup
-- Dashboard frontend: Fixed model pricing mutation across instances (moved to instance-level state)
-- Dashboard frontend: Fixed keyboard shortcut help overlay to include Context (9) and Notifications (0)
-- GitHub Actions: Fixed base64 -w 0 portability (release.yml now uses base64 | tr -d '\n')
-- GitHub Actions: Updated deprecated model ID in wiki-sync.yml to claude-sonnet-4-5-20250929
-- npm: Fixed Python __pycache__ files leaking into package (added prepack cleanup + .npmignore patterns)
-- Versions: Fixed learning/__init__.py version (was 1.2.0, now matches release), added missing __version__ to memory/__init__.py
-- Runtime: Added provider CLI validation in completion-council.sh before council invocations
-
-### Added
-- 8 enterprise documentation files: network-security.md, authentication.md, authorization.md, metrics.md, git-workflow.md, audit-logging.md, siem-integration.md, openclaw-integration.md
-- wiki/Changelog.md linking to main CHANGELOG.md
