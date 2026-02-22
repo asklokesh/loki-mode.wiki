@@ -11,6 +11,15 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.52.1] - 2026-02-21
+
+### Fixed
+- Dashboard secrets.py naming collision (renamed to app_secrets.py, unblocked 7 capabilities)
+- TypeScript SDK build step (added tsc, compiled dist/)
+- MCP server enterprise tools (added 5 enterprise tools, 15 total)
+- Shell test failures (fork bomb detection, JSON spacing, macOS grep compat)
+- pytest timezone assertion (accepts both Z and +00:00 UTC formats)
+
 ## [5.52.0] - 2026-02-21
 
 ### Added - Infrastructure Deployment (P2-1, P2-2, P2-3)
@@ -145,12 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Git clone moved from primary README install to `docs/alternative-installations.md`
 - `docs/INSTALLATION.md` restructured to lead with npm/Homebrew
 - `docs/alternative-installations.md` updated: git clone with multi-provider symlink instructions
-- Postinstall output shows per-provider skill status summary
-- Version bumped to v5.49.4 across all version files
-
-## [5.49.3] - 2026-02-21
-
-### Added
-- Mandatory testing rules in `skills/testing.md`: 7 rules covering test-first, real assertions, mock restrictions, assertion protection
-- Test quality review checklist in `references/quality-control.md`: reviewers now check for assertion manipulation, excessive internal mocks, and meaningless tests
-- Gate 8/9 run documentation in `skills/quality-gates.md`: VERIFY phase execution, env var toggles (`LOKI_GATE_MOCK_DETECTOR`, `LOKI_GATE_MUTATION_DETECTOR`)
