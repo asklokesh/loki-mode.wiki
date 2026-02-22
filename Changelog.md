@@ -11,6 +11,58 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.51.0] - 2026-02-22
+
+### Added - Enterprise Wiring (P0.5)
+- OTEL bridge: background Node.js process creates OpenTelemetry spans from RARV events
+- Policy engine wiring: pre-execution policy checks in RARV cycle (ALLOW/DENY/REQUIRE_APPROVAL)
+- Audit subscriber: event-driven hash-chained audit logging from event bus
+- Integration sync subscriber: event-driven Jira/GitHub/Linear dispatch
+- Enterprise process manager: unified lifecycle management for background services
+
+### Added - Enterprise Integrations (P1-1, P1-2)
+- Slack integration: HMAC-SHA256 webhook verification, slash commands (/loki-status, /loki-approve, /loki-stop), Block Kit messages
+- Microsoft Teams integration: shared-secret webhook auth, Adaptive Cards, webhook-only (no SDK dependency)
+- Both integrations fail-closed when secrets not configured, 1MB body size limits
+
+### Added - Knowledge Graph (P1-5)
+- Organization knowledge graph: cross-project pattern aggregation
+- Cross-project memory index: multi-project discovery and indexing
+- RAG context injection CLI for knowledge-enhanced prompts
+
+### Added - ConsensAgent v2 (P1-6)
+- Blind review protocol: isolated evidence packages per reviewer
+- Sycophancy detection: 4-signal weighted scoring (unanimity, similarity, severity, count)
+- Reviewer calibration tracking: EMA-based accuracy scoring over time
+- All reviewer failure paths default to REJECT (fail-closed)
+
+### Added - Control Plane API v2 (P1-3)
+- Multi-tenant project isolation with slug-based routing
+- Run lifecycle management: create, cancel, replay, timeline visualization
+- API key rotation with configurable grace periods
+- 21 new /api/v2/ endpoints (tenants, runs, api-keys, policies, audit)
+- Auth required on all endpoints (read=read scope, audit=audit scope, write=control/admin scope)
+
+### Added - Control Plane Web UI (P1-4)
+- 6 new web components: RARV timeline, quality gates, audit viewer, tenant switcher, run manager, API key management
+- Follows existing vanilla Web Components pattern (no framework)
+
+### Added - SDKs (P1-7, P1-8)
+- Python SDK (`autonomi`): zero-dependency, stdlib-only, Python 3.9+
+- TypeScript SDK (`@autonomi/sdk`): zero-dependency, Node.js 18+ built-in modules only
+
+### Added - Enterprise Documentation (P1-9)
+- Architecture, security, performance, integration cookbook, migration guide, SDK quickstart
+- Wiki pages: Enterprise overview and setup guide
+
+### Security
+- Webhook HMAC-SHA256 verification on Slack and Teams (fail-closed)
+- Run status transition guards: terminal states cannot be cancelled, active runs cannot be replayed
+- Policy update size limit (1MB)
+- Audit export capped at 10,000 entries
+- Python SDK: ForbiddenError (no longer shadows builtin PermissionError)
+- TokenAuth.__repr__ masks credentials
+
 ## [5.50.0] - 2026-02-21
 
 ### Added - Enterprise Protocol Layer (P0-1, P0-2, P0-3)
@@ -102,55 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Background mode and parallel mode PIDs now registered in PID registry
 - Quality Gate #8: Mock Detector (`tests/detect-mock-problems.sh`) - detects tests that only test inline mocks
 - Quality Gate #9: Test Mutation Detector (`tests/detect-test-mutations.sh`) - detects low assertion density
-- Process Supervisor test suite (`tests/test-process-supervisor.sh`) - 26 tests
-- Dashboard `/api/health/processes` endpoint reads PID registry for process status
-
-### Fixed
-- Dashboard fake demo logs removed (6 fabricated setTimeout log entries)
-- Dashboard `running_agents` count now verifies PID liveness via `os.kill(pid, 0)` instead of raw array length
-- Dashboard quality gates return `null` instead of fake "pending" defaults
-- `register_pid` JSON injection: full sanitization chain (backslash, double-quote, newline stripping)
-- `cleanup_orphan_pids` stdout contamination: `log_warn` now redirects to stderr
-- `cleanup_orphan_pids` missing `echo "0"` on empty registry directory path
-- `ppid_val` numeric validation before `kill -0` in both run.sh and loki CLI
-- `cmd_stop` PID cleanup wait time aligned to 2s (was 0.5s), matching `kill_registered_pid`
-- `detect-mock-problems.sh` grep backreference portability for macOS
-
-### Changed
-- "zero human intervention" replaced with "minimal human intervention" project-wide (README, SKILL.md, CLAUDE.md, DOCKER_README.md, wiki, demo, docs/COMPARISON.md)
-- "100+" agent claims replaced with accurate language across all docs (README, skills, references, docs)
-- "7 swarms" corrected to "8 swarms" across all docs (README, COMPARISON, cursor-comparison, agents, agent-types, CONSTITUTION, competitive-analysis)
-- "37 agent types" corrected to "41 agent types" in CONSTITUTION.md, thick2thin.md
-- Pipeline diagram: removed "Revenue" step (no revenue code exists)
-- Benchmark claims: added "self-reported" and "unevaluated" disclaimers in COMPETITIVE-ANALYSIS.md
-- Removed inflated marketing claims: "First Truly Autonomous", "Better Than Anything", "2-3x quality"
-- Docker tags updated from stale versions to `latest` in INSTALLATION.md
-- Fake `loki-mode-install-skill` command replaced with actual `ln -sf` symlink in INSTALLATION.md
-- Documented telemetry opt-out (LOKI_TELEMETRY_DISABLED, DO_NOT_TRACK)
-- Version bumped to v5.49.1 across all version files
-
-## [5.49.0] - 2026-02-19
-
-### Added
-- Config self-protection: validate-bash.sh now blocks deletion/overwrite of .loki/council/, .loki/config.yaml, .loki/logs/bash-audit, .loki/session.lock
-- Config self-protection: Docker sandbox mounts .loki/council/ and .loki/config.yaml as read-only
-- Council severity-aware error budget: LOKI_COUNCIL_SEVERITY_THRESHOLD (critical/high/medium/low) and LOKI_COUNCIL_ERROR_BUDGET env vars
-- Council members now categorize issues by severity (CRITICAL/HIGH/MEDIUM/LOW) in their review output
-- Severity-based vote override: REJECT votes on sub-threshold issues automatically converted to APPROVE
-- Structured handoff documents: write_structured_handoff() produces JSON schema v1.0.0 alongside markdown
-- Handoff JSON includes: schema_version, timestamp, reason, iteration, files_modified, recent_commits, task_status, open_questions, key_decisions, blockers
-- load_handoff_context() now prefers JSON handoffs over markdown with graceful fallback
-- Structured handoff automatically written at session end
-
-### Changed
-- Council dashboard state now includes severity_threshold and error_budget fields
-- All defaults are backwards-compatible (severity=low, budget=0.0 = strictest = same as before)
-
-## [5.48.2] - 2026-02-18
-
-### Fixed
-- Issue #41: Changed all shell script shebangs from `#!/bin/bash` to `#!/usr/bin/env bash` for macOS Homebrew bash 5.x compatibility
-- Issue #41: Dashboard now creates a Python virtualenv at `dashboard/.venv` for PEP 668 compliance (externally-managed-environment)
-- Issue #41: All dashboard startup paths (run.sh, loki dashboard start, loki api start, loki serve) use venv with fallback chain
-- Issue #42: Softened SKILL.md autonomy rules to prevent agents from ignoring test failures
-- Issue #42: Added "Tests are sacred" rule -- agents must never delete or skip failing tests
