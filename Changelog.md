@@ -11,6 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.53.0] - 2026-02-23
+
+### Changed
+- Dashboard redesign: glassmorphism effects, translucent sidebar with backdrop-filter
+- Navigation: sidebar now shows/hides sections instead of scrolling (page-based)
+- Branding: "Loki Mode / powered by Autonomi" replaces "Autonomi Dashboard"
+- Combined Overview + Tasks into single page, Logs + Memory + Learning into Insights
+- Keyboard shortcuts updated for 9-section layout
+- Refined colors, typography, and border-radius across all 19 dashboard components
+
 ## [5.52.4] - 2026-02-23
 
 ### Fixed
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added - Enterprise Observability (P0-4, P0-5, P0-9)
 - OpenTelemetry instrumentation: RARV cycle, quality gates, agents, council (zero-overhead when disabled)
-- Policy engine: governance-as-code with YAML config, approval gates, webhook notifications
-- Audit trail: tamper-evident SHA-256 hash chain, JSONL persistence
-- Compliance reports: SOC 2 Type II, ISO 27001, GDPR
-- Data residency controller: provider/region restrictions, air-gapped mode
-
-### Added - Enterprise Integrations (P0-6, P0-7, P0-8)
-- Jira bidirectional sync: epic-to-PRD conversion, webhook handler, sub-task creation
-- Linear bidirectional sync: reusable adapter pattern, webhook support
-- GitHub Actions: enterprise trigger patterns, fork trust controls, expression injection prevention
-
