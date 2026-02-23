@@ -11,6 +11,12 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.52.3] - 2026-02-23
+
+### Fixed
+- Python SDK build backend: use `setuptools.build_meta` (compat with Python 3.10-3.13)
+- Python SDK license field: SPDX string format (removes setuptools deprecation warning)
+
 ## [5.52.2] - 2026-02-23
 
 ### Fixed
@@ -148,9 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Response size limits (10MB) and request timeouts (30s) on all HTTP clients
 - SSE buffer bounds and input size limits on A2A task manager
 - Shell injection prevention in GitHub Actions (env vars instead of expression interpolation)
-- Path traversal, SSRF, and fail-open fixes across policy engine
-- Metadata deep-copy in audit trail to prevent hash integrity bypass
-
-### Tests
-- 572 enterprise tests across all modules (protocols, observability, policies, audit, integrations)
-- Council-reviewed: 3 blind reviewers per module, anti-sycophancy devil's advocate pass
