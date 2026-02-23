@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.52.4] - 2026-02-23
+
+### Fixed
+- Python SDK: remove deprecated license classifier (setuptools 77+ compat)
+
 ## [5.52.3] - 2026-02-23
 
 ### Fixed
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Linear bidirectional sync: reusable adapter pattern, webhook support
 - GitHub Actions: enterprise trigger patterns, fork trust controls, expression injection prevention
 
-### Security
-- JQL injection prevention: strict epic key validation (`^[A-Z][A-Z0-9_]+-\d+$`)
-- Response size limits (10MB) and request timeouts (30s) on all HTTP clients
-- SSE buffer bounds and input size limits on A2A task manager
-- Shell injection prevention in GitHub Actions (env vars instead of expression interpolation)
