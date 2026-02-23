@@ -11,6 +11,19 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.52.2] - 2026-02-23
+
+### Fixed
+- SDK package name collision: renamed Python SDK from `autonomi` to `loki-mode-sdk` (PyPI), TypeScript SDK from `@autonomi/sdk` to `loki-mode-sdk` (npm)
+- Release workflow now auto-syncs SDK versions from root VERSION file
+
+### Added
+- CI test matrix workflow (Node 18/20/22, Python 3.10-3.13, shell tests, Helm lint, dashboard build)
+- Weekly integrity audit workflow with auto-issue on failure
+- PyPI and npm SDK publishing jobs in release workflow
+- Enterprise issue template, discussion templates (Show & Tell, Q&A)
+- Show HN draft
+
 ## [5.52.1] - 2026-02-21
 
 ### Fixed
@@ -141,16 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Tests
 - 572 enterprise tests across all modules (protocols, observability, policies, audit, integrations)
 - Council-reviewed: 3 blind reviewers per module, anti-sycophancy devil's advocate pass
-
-## [5.49.4] - 2026-02-21
-
-### Added
-- `loki setup-skill` command: creates skill symlinks for all 3 providers (Claude, Codex, Gemini)
-- `loki doctor` now checks skill symlinks for all 3 provider directories
-- Multi-provider postinstall: `bin/postinstall.js` creates symlinks at `~/.claude/skills/`, `~/.codex/skills/`, and `~/.gemini/skills/`
-
-### Changed
-- README installation restructured: npm first, Homebrew second, Quick Start shows all 3 providers
-- Git clone moved from primary README install to `docs/alternative-installations.md`
-- `docs/INSTALLATION.md` restructured to lead with npm/Homebrew
-- `docs/alternative-installations.md` updated: git clone with multi-provider symlink instructions
