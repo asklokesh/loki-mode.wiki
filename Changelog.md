@@ -11,6 +11,20 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.55.0] - 2026-02-24
+
+### Added
+- `loki migrate` command - enterprise code transformation engine
+- 4-phase migration pipeline: Understand > Guardrail > Migrate > Verify
+- MigrationPipeline with phase gates, thread-safe state management, atomic writes
+- 5 migration-specific agent definitions (archaeologist, characterization tester, seam detector, planner, reviewer)
+- 8 REST API endpoints under /api/migration/ with auth and rate limiting
+- Dashboard migration view with phase progress and feature tracking
+- Migration manifest, feature list, migration plan, and seams as JSON artifacts
+
+### Fixed
+- Weekly integrity audit workflow skipping all checks (#45)
+
 ## [5.54.0] - 2026-02-24
 
 ### Added
@@ -140,17 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - All reviewer failure paths default to REJECT (fail-closed)
 
 ### Added - Control Plane API v2 (P1-3)
-- Multi-tenant project isolation with slug-based routing
-- Run lifecycle management: create, cancel, replay, timeline visualization
-- API key rotation with configurable grace periods
-- 21 new /api/v2/ endpoints (tenants, runs, api-keys, policies, audit)
-- Auth required on all endpoints (read=read scope, audit=audit scope, write=control/admin scope)
-
-### Added - Control Plane Web UI (P1-4)
-- 6 new web components: RARV timeline, quality gates, audit viewer, tenant switcher, run manager, API key management
-- Follows existing vanilla Web Components pattern (no framework)
-
-### Added - SDKs (P1-7, P1-8)
-- Python SDK (`loki-mode-sdk`): zero-dependency, stdlib-only, Python 3.9+
-- TypeScript SDK (`loki-mode-sdk`): zero-dependency, Node.js 18+ built-in modules only
-
