@@ -11,6 +11,14 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.56.1] - 2026-02-24
+
+### Fixed
+- App Runner: port detection broken on macOS BSD sed, replaced with grep/cut pipeline
+- App Runner: docker compose up -d PID tracking fundamentally broken, added container-aware health checks
+- App Runner: port field in detection.json/state.json could contain raw YAML garbage, added numeric validation
+- Dashboard: uptime showed stale values when app status was stopped/failed
+
 ## [5.56.0] - 2026-02-24
 
 ### Added
@@ -146,11 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [5.51.0] - 2026-02-22
 
-### Added - Enterprise Wiring (P0.5)
-- OTEL bridge: background Node.js process creates OpenTelemetry spans from RARV events
-- Policy engine wiring: pre-execution policy checks in RARV cycle (ALLOW/DENY/REQUIRE_APPROVAL)
-- Audit subscriber: event-driven hash-chained audit logging from event bus
-- Integration sync subscriber: event-driven Jira/GitHub/Linear dispatch
-- Enterprise process manager: unified lifecycle management for background services
-
-### Added - Enterprise Integrations (P1-1, P1-2)
