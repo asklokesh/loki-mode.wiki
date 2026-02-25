@@ -11,6 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.57.0] - 2026-02-24
+
+### Added
+- Remote Control: `loki remote` command starts Claude Code Remote Control sessions
+- Connect from phone, tablet, or browser via claude.ai/code with Loki Mode pre-loaded
+- Supports --verbose, --sandbox, --no-sandbox flags and optional PRD file
+- Claude Pro/Max plan required; automatic provider validation
+- Dashboard auto-starts in background for remote access
+- Alias `loki rc` for quick access
+
 ## [5.56.2] - 2026-02-24
 
 ### Fixed
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker Compose production stack with optional OTEL Collector and Jaeger profiles
 - Terraform modules: AWS (EKS/S3/IRSA/ALB), Azure (AKS/Blob/Managed Identity), GCP (GKE/GCS/Workload Identity)
 - Cloud deployment examples for all 3 providers with tfvars templates
-
-### Added - Adaptive Agent Composition (P2-4)
-- PRD classifier: rule-based keyword matching across 7 feature categories, 4 complexity tiers
-- Swarm composer: feature-driven agent team assembly from registry, priority-based cap
-- Mid-project adjuster: quality signal monitoring with 4 decision rules (gate failures, coverage, review rate, trimming)
-- Agent performance tracker: running averages, trend computation, atomic JSON persistence
-
-### Added - Plugin Architecture (P2-5)
-- YAML/JSON plugin schemas for 4 types: agent, quality gate, integration, MCP tool
-- Schema validator with security checks (shell injection, template injection, HTTPS enforcement)
