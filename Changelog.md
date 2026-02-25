@@ -11,6 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.58.2] - 2026-02-25
+
+### Fixed
+- Migrate: all dataclass constructors now filter unknown JSON keys (Feature, MigrationPlan, MigrationStep, SeamInfo)
+- Migrate: handle wrapped JSON formats (e.g. {"features": [...]}, {"seams": [...]})
+- Migrate: made Feature.category, MigrationStep.description/type, and SeamInfo fields optional with defaults
+- Migrate: expanded SeamInfo to accept agent-produced fields (name, priority, files, dependencies, complexity)
+- Migrate: updated seams.json and migration-plan.json prompts to match dataclass field names
+- Migrate: aligned features.json prompt schema with Feature dataclass (category, characterization_test vs name, test_command)
+
 ## [5.58.1] - 2026-02-24
 
 ### Fixed
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Prompt Optimizer: versioned prompt storage with atomic writes, hot-reload support
 - `loki optimize` CLI command for prompt optimization from failure analysis
 - Rigour Quality Gate Integration: optional OWASP-compliant scanning in RARV Verify step
-- Industry compliance presets: `loki start --compliance healthcare|fintech|government`
-- `loki audit scan` CLI command with `--preset` and `--export` flags
-- Quality Score dashboard page with sparkline trend, category breakdown, and grade badge
-- Prompt Optimizer dashboard component with version tracking
-- 10 new API endpoints: activity, session-diff, failures, prompt-versions, prompt-optimize, quality-score, quality-score/history, quality-scan, quality-report
-
-### Fixed
-- 50 bugs found and fixed via council review across all new files
-- Thread safety: atomic file writes, lock coverage for read/write cycles
-- Server stability: lazy-init imports, sync/async correctness, rate limiting on all routes
