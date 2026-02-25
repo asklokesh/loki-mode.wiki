@@ -11,6 +11,27 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.56.2] - 2026-02-24
+
+### Fixed
+- Analytics: CSS shadow fallback for undefined --loki-glass-shadow variable
+- Analytics: race condition guard (_loading flag) on concurrent _loadData() calls
+- Analytics: time range filter scoped to Velocity tab only (was misleading on Tools tab)
+- Analytics: iterPerHour formula corrected to (N-1)/span for accurate rate calculation
+- Analytics: heatmap uses local timezone dates instead of UTC (fixes day-shift for non-UTC users)
+- Analytics: heatmap month label column alignment (weekCol off-by-one)
+- Analytics: _fetchActivity() timeout via AbortController (prevents indefinite hangs)
+- App Runner: host-bound port parsing for 127.0.0.1:port:port format
+- App Runner: macOS process cleanup via pkill fallback (setsid unavailable)
+- App Runner: IS_DOCKER flag reset on re-init prevents stale Docker detection
+- App Runner: docker compose fallback filters running containers only
+- App Runner: health.json validation before embedding in state.json
+- App Runner: status parameter JSON-escaped in _write_app_state
+- Build: analytics added to bare-key keyboard shortcut sections array
+
+### Improved
+- Docker Hub documentation rewritten with accurate defaults and complete reference
+
 ## [5.56.1] - 2026-02-24
 
 ### Fixed
@@ -133,24 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added - Plugin Architecture (P2-5)
 - YAML/JSON plugin schemas for 4 types: agent, quality gate, integration, MCP tool
 - Schema validator with security checks (shell injection, template injection, HTTPS enforcement)
-- Plugin loader with zero-dependency YAML parser, file discovery, hot-reload via fs.watch
-- Gate plugin: subprocess execution with timeout, exit code pass/fail mapping
-- MCP plugin: POSIX single-quote parameter escaping, tool definition generation
-- Integration plugin: template rendering with JSON-safe escaping, webhook dispatch
-
-### Added - Certification Program (P2-6)
-- 5 training modules: core concepts, enterprise features, advanced patterns, production deployment, troubleshooting
-- Each module includes lesson, quiz, and hands-on lab
-- 3 sample PRDs (todo app, SaaS dashboard, microservices platform) for lab exercises
-- 50-question certification exam with balanced answer distribution
-
-### Security
-- Helm: PodDisruptionBudget for zero-downtime upgrades, automountServiceAccountToken disabled by default
-- Helm: scoped ALB controller IAM policy (replaces ElasticLoadBalancingFullAccess)
-- Plugins: shell injection regex catches redirection operators and newlines
-- Plugins: MCP parameter sanitization uses POSIX single-quote escaping instead of character stripping
-- Plugins: hot-reload validates new config before unregistering old (fail-safe)
-- Plugins: IntegrationPlugin JSON-escapes template values to prevent payload corruption
-
-## [5.51.0] - 2026-02-22
-
