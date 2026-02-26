@@ -11,6 +11,13 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.3.1] - 2026-02-26
+
+### Fixed
+- Rebuild dashboard frontend (missed in v6.3.0 release workflow)
+- Ran Opus feedback loop to verify all 17 v6.3.0 feature claims (all verified)
+- Ran Playwright E2E tests (9 passed)
+
 ## [6.3.0] - 2026-02-26
 
 ### Added
@@ -147,10 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Spawns adversarial agent that tries to break the implementation
   - Blocks on critical attack vectors; configurable via `LOKI_ADVERSARIAL_TESTING`
 - Provider spawn timeout with retry logic (`invoke_with_timeout()` in run.sh)
-  - Default: 120s timeout, 2 retries
-  - Configurable via `LOKI_SPAWN_TIMEOUT` and `LOKI_SPAWN_RETRIES`
-- Knowledge graph integration in run.sh
-  - `enrich_from_knowledge_graph()` adds cross-project patterns to prompt context
-  - `store_to_knowledge_graph()` saves patterns after successful iterations
-- CANNOT_VALIDATE vote option in completion council
-  - Validators can explicitly signal insufficient evidence
