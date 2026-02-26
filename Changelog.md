@@ -11,6 +11,52 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.3.0] - 2026-02-26
+
+### Added
+
+#### Track A: Migration Engine V2 Hardening
+- **Deterministic migration hooks engine** (`autonomy/hooks/migration-hooks.sh`)
+  - `hook_post_file_edit`: runs tests after every file change, blocks and rolls back on failure
+  - `hook_post_step`: validates step completion claims mechanically
+  - `hook_pre_phase_gate`: blocks phase transitions if requirements not met
+  - `hook_on_agent_stop`: prevents premature victory if features still failing
+  - Hooks are shell scripts. Agent cannot override them.
+  - YAML config via `.loki/migration-hooks.yaml` (safe read/declare, no eval)
+- **JSON schema validation** for migration artifacts (`schemas/`)
+  - Structural fallback when jsonschema library not installed
+  - Validates features.json, migration-plan.json, seams.json, manifest.json
+  - Catches: missing fields, duplicate IDs, out-of-range values, dangling refs
+- **MIGRATION.md index file** (OpenAI AGENTS.md pattern adapted for migrations)
+- **progress.md context window bridging** (Anthropic long-running agent pattern)
+- **Test fixture**: `tests/fixtures/legacy-checkout-app/`
+  - 4 known edge-case behaviors for characterization testing
+  - Sparse test coverage (realistic legacy codebase scenario)
+- **14 migration engine tests** (`tests/test-migration-v2.sh`)
+
+#### Track B: Platform Infrastructure
+- **Cluster lifecycle hooks** (`ClusterLifecycleHooks` in swarm/patterns.py)
+  - 5 hook points: pre_run, post_validation, on_rejection, on_completion, on_failure
+  - Shell command and Python callable support
+  - Configurable per cluster template via `hooks` key
+  - LOKI_CLUSTER_* env vars passed to shell hooks
+- **Dynamic agent spawning** (`SwarmCoordinator.spawn_agent/despawn_agent`)
+  - Topology validation before spawn
+  - Hard cap enforcement (max_agents, default 20)
+  - Only dynamically spawned agents can be despawned
+- **SQLite queryable state layer** (`state/sqlite_backend.py`)
+  - Secondary mirror of file-based state (file state remains authoritative)
+  - events, messages, checkpoints tables with indexes
+  - Wildcard topic queries (GLOB matching)
+  - File permissions set to 0o600
+- **`loki state` CLI** for debugging and inspection
+  - `loki state db` - print SQLite database path
+  - `loki state query events/messages/checkpoints` with filters
+- **Crash recovery with named cluster IDs**
+  - `loki cluster run <name> --cluster-id <id> --resume`
+  - State checkpointed to SQLite for recovery
+- **14 platform infrastructure tests** (`tests/test-platform-infra.sh`)
+
 ## [6.2.1] - 2026-02-26
 
 ### Fixed
@@ -108,49 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `store_to_knowledge_graph()` saves patterns after successful iterations
 - CANNOT_VALIDATE vote option in completion council
   - Validators can explicitly signal insufficient evidence
-  - Treated as REJECT (conservative default)
-- 64-test v6 feature test suite (`tests/test-v6-features.sh`)
-
-### Changed
-- `get_provider_tier_param()` now delegates to `resolve_model_for_tier()` when available
-- Completion council evidence strips convergence data in blind mode (prevents bias)
-- Help text updated with v6.0.0 commands and examples
-- Config show now displays v6.0.0 settings (maxTier, blind_validation, adversarial_testing, etc.)
-
-## [5.59.0] - 2026-02-25
-
-### Added
-- Migrate: dashboard auto-launches during migration with real-time progress monitoring
-- Migrate: new `--no-dashboard` flag to disable dashboard during migration
-- Migrate: post-migration `migration_docs/` generation with 8 comprehensive documentation files
-- Migrate: new `--no-docs` flag to skip documentation generation
-- Migrate: seam statistics (high/medium/low breakdown) now returned by `get_progress()` API
-
-### Fixed
-- Migrate: `--resume` no longer creates a new migration, correctly loads existing migration directory
-- Migrate: dashboard PID cleanup via RETURN trap prevents orphaned processes on error paths
-- Migrate: port-finding loop no longer kills unrelated Python processes on occupied ports
-- Migrate: `get_progress()` no longer reports "completed" when only some phases are done
-- Migrate: `list_migrations()` correctly handles "failed" phase status
-- Migrate: `source` and `target` fields now return flat strings instead of dicts (fixes `[object Object]` in UI)
-- Migrate: `start_phase()` now allows restarting completed/failed phases for `--resume --phase` use case
-- Migrate: `advance_phase()` defensively initializes missing phase keys in manifest
-- Migrate: `check_phase_gate()` refactored to single implementation (eliminates duplicate logic drift)
-- Migrate: `_atomic_write()` uses `os.replace()` instead of `os.rename()` for cross-filesystem safety
-- Migrate: added `status`, `progress_pct`, `updated_at`, `source_path` fields to MigrationManifest dataclass
-- Migrate: fixed duplicate step number in understand phase prompt
-- Migrate: dashboard log directory creation checks for write permission before launch
-
-## [5.58.2] - 2026-02-25
-
-### Fixed
-- Migrate: all dataclass constructors now filter unknown JSON keys (Feature, MigrationPlan, MigrationStep, SeamInfo)
-- Migrate: handle wrapped JSON formats (e.g. {"features": [...]}, {"seams": [...]})
-- Migrate: made Feature.category, MigrationStep.description/type, and SeamInfo fields optional with defaults
-- Migrate: expanded SeamInfo to accept agent-produced fields (name, priority, files, dependencies, complexity)
-- Migrate: updated seams.json and migration-plan.json prompts to match dataclass field names
-- Migrate: aligned features.json prompt schema with Feature dataclass (category, characterization_test vs name, test_command)
-
-## [5.58.1] - 2026-02-24
-
-### Fixed
