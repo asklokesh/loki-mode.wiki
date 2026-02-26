@@ -11,6 +11,18 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.2.0] - 2026-02-25
+
+### Added
+- Progressive Isolation flags for `loki run`: `--worktree`, `--pr`, `--ship`, `--detach` with cascade logic
+- Docker credential mount presets (9 presets: gh, git, ssh, aws, azure, kube, terraform, gcloud, npm)
+- `resolve_docker_mounts()` function with env var passthrough and wildcard support
+- `--mount` and `--no-mounts` flags for `loki sandbox`
+- `PubSubMessageBus` class with wildcard topic matching for custom agent topologies
+- `TopologyValidator` class with 5 validation checks (orphans, dead publishers, self-loops, missing start/terminal)
+- 4 cluster workflow templates: security-review, code-review, performance-audit, refactoring
+- `loki cluster` CLI command with list, validate, info, and run subcommands
+
 ## [6.1.0] - 2026-02-25
 
 ### Added
@@ -142,15 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Per-iteration checkpoints: state snapshots after every successful and failed iteration
 - Session checkpoint count logged at session end
-- Codebase Knowledge Graph: peer-reviewed architecture reference in CLAUDE.md and memory
-- Dashboard crash handler with silent auto-restart (max 3 attempts per session)
-- PAUSE auto-clear notification in perpetual mode
-
-### Fixed
-- Autonomous pause bug: perpetual mode no longer pauses and waits for Enter on dashboard crash
-- Checkpoint mode defers pause to next checkpoint boundary instead of blocking immediately
-- Double-Ctrl+C escape now works correctly in perpetual/checkpoint modes (INTERRUPT_COUNT preserved)
-- Child process signals (dashboard exit) no longer trigger interrupt handler
-
-## [5.57.1] - 2026-02-25
-
