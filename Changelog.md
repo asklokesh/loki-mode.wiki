@@ -11,6 +11,37 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.2.1] - 2026-02-26
+
+### Fixed
+- **CRITICAL**: Remove `eval echo` command injection on user-supplied `--mount` paths in sandbox.sh
+- **CRITICAL**: Fix `PROJECT_DIR` injection into inline Python string in sandbox.sh
+- Restrict SSH Docker preset to `known_hosts` only (was mounting entire `~/.ssh` with private keys)
+- Add thread safety (`threading.Lock`) to `PubSubMessageBus` for concurrent agent use
+- Fix `--ship -d` combination silently skipping PR creation and auto-merge
+- Fix `gh issue close` running unconditionally even when PR merge fails
+- Fix ChromaDB stale connection cached permanently with no reconnection
+- Add deduplication to BMAD task queue to prevent duplicates on crash-restart
+- Replace `head -c` JSON truncation with valid-JSON-boundary truncation for BMAD tasks
+- Fix `PubSubMessageBus` double delivery when publishing to wildcard topic patterns
+- Fix subscription ID collisions after unsubscribe + resubscribe cycles
+- Fix `inputDocuments` string values joined char-by-char instead of as single item
+- Fix PRD analyzer feature count including all bullets globally (not just feature section)
+- Remove duplicate `Non-Functional Requirements` heading pattern inflating deployment + security scores
+- Fix BMAD error message showing empty path after failed directory resolution
+- Fix PRD generated twice in detach mode (wasted LLM call)
+- Fix `cluster run` conflating Python import errors with template validation failures
+- Remove redundant `sys.path.insert` in cluster validate
+- Add `branch_name` guard for detach mode without explicit `--worktree`
+- Add wildcard env var logging when passing `TF_VAR_*` into Docker containers
+- Fix word splitting on Docker mount paths containing spaces
+- Remove stderr suppression in `populate_bmad_queue` for better error visibility
+- Update README.md version from v5.52.4 to current
+- Update docker-compose.yml version comment to v6.2.1
+- Update INSTALLATION.md "What's New" section from v5.49.1 to v6.2.x
+- Correct `parse_frontmatter()` docstring to say flow-style lists only (not block)
+- Remove redundant `int()` on CHROMA_PORT in MCP server
+
 ## [6.2.0] - 2026-02-25
 
 ### Added
@@ -123,34 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [5.58.1] - 2026-02-24
 
 ### Fixed
-- XSS: escape HTML in dashboard event log, memory browser, task board, and session control
-- Signal handler: timestamp-based detection to distinguish Ctrl+C from dashboard crash
-- Budget limit: perpetual mode PAUSE auto-clear now respects BUDGET_EXCEEDED signals
-- Completion council: severity threshold off-by-one and threshold_reached persistence fix
-- Council check interval: guard against zero/negative values (division by zero)
-- Memory retrieval: copy dicts before adding _score/_source to prevent state mutation
-- Memory schemas: centralized UTC datetime helpers to prevent double-suffix timestamps
-- Memory consolidation: deduplicate episodes per error type, fix variable shadowing
-- Memory engine: proper ErrorFix deserialization from dict
-- Memory namespace: file locking for concurrent registry access
-- Memory vector_index: lazy numpy import to avoid hard crash when unavailable
-- Memory storage: corrected return type annotations (dict, not object)
-- MCP server: thread-safe tool call timing, monotonic task IDs, safe_path_join
-- MCP server: fix in-progress vs in_progress status string mismatch
-- Dashboard migration engine: JSON decode error handling, safe dict in gate validation
-- Dashboard control: atomic write for session status, bounded log line count
-- Loki CLI: array-based uvicorn args (fixes TLS cert path quoting)
-- Loki CLI: improved path traversal check, find -exec replacing xargs
-- Loki CLI: unknown provider fallthrough with error message
-- Gemini provider: separate stderr capture to avoid polluting stdout
-- App runner: handle IP-bound port formats in Docker Compose detection
-- PRD checklist: adjusted failing count to exclude waived items
-- WebSocket reconnect: exponential backoff with max 20 attempts
-- Event bus (TypeScript): file-based locking for concurrent writes
-- CLAUDE.md: updated line numbers, SKILL.md count, KG path
-
-## [5.58.0] - 2026-02-25
-
-### Added
-- Per-iteration checkpoints: state snapshots after every successful and failed iteration
-- Session checkpoint count logged at session end
