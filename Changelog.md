@@ -11,6 +11,30 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.4.0] - 2026-02-27
+
+### Added
+- **Concurrent sessions** - Multiple `loki run` commands can execute in parallel
+  - Per-session PID/lock files under `.loki/sessions/<issue-id>/`
+  - `loki run 52 --ship -d` and `loki run 54 --ship -d` no longer block each other
+  - `LOKI_SESSION_ID` environment variable propagated through detached mode
+- **`loki stop <session-id>`** - Stop a specific session without affecting others
+  - `loki stop 52` stops only session #52
+  - `loki stop` (no args) stops all running sessions
+  - `loki stop --help` for usage
+- **`loki status` shows all active sessions** - Displays count, session IDs, and PIDs when multiple sessions are running
+- **`list_running_sessions()` helper** - Enumerates global, per-session, and legacy PID files
+- **Dashboard concurrent session support** - `GET /api/status` returns `sessions` array with `SessionInfo` objects (session_id, pid, status, log_file)
+- **`SessionInfo` model** in dashboard for per-session metadata
+- **18 concurrent session tests** (`tests/test-concurrent-sessions.sh`)
+
+### Changed
+- `run.sh` session lock is now session-scoped when `LOKI_SESSION_ID` is set
+- `init_loki_dir()` cleanup is session-aware (only cleans own session's stale files)
+- All 3 cleanup paths (STOP signal, double Ctrl+C, normal exit) clean per-session PID
+- Background mode writes PID to session-scoped file
+- `_kill_pid()` and `_stop_session_by_id()` extracted as reusable helpers
+
 ## [6.3.1] - 2026-02-26
 
 ### Fixed
@@ -130,27 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed inline Python injection risk in test scripts (use sys.argv instead of string interpolation)
 
 ## [6.0.0] - 2026-02-25
-
-### BREAKING
-- `loki issue` is now deprecated in favor of `loki run` (still works with deprecation warning)
-- Blind validation enabled by default in completion council (validators no longer see iteration/convergence context)
-
-### Added
-- `loki run <issue>` - New primary entry point for issue-driven engineering
-  - Supports GitHub, GitLab, Jira, and Azure DevOps issues
-  - Auto-detects issue provider from URL/reference format
-  - Generates PRD and starts execution in one command
-- Dynamic model resolution via `resolve_model_for_tier()` in all providers
-  - Capability aliases: "best", "balanced", "cheap" map to planning/development/fast
-  - `LOKI_MAX_TIER` config caps model cost (e.g., maxTier=sonnet prevents opus usage)
-- Issue provider abstraction (`autonomy/issue-providers.sh`)
-  - GitHub (gh CLI), GitLab (glab CLI), Jira (REST API), Azure DevOps (az CLI)
-  - Normalized JSON output across all providers
-- `loki watch [interval]` - Live TUI session monitor with real-time status
-- `loki export <format>` - Export session data in json, markdown, csv, or timeline formats
-- `loki config set/get` - Programmatic configuration management
-  - Settable keys: maxTier, model.*, provider, issue.provider, blind_validation, adversarial_testing, spawn_timeout, spawn_retries, notify.*, budget
-  - JSON config store at `.loki/config/settings.json`
-- Adversarial testing for Standard+ complexity tiers (`run_adversarial_testing()` in run.sh)
-  - Spawns adversarial agent that tries to break the implementation
-  - Blocks on critical attack vectors; configurable via `LOKI_ADVERSARIAL_TESTING`
