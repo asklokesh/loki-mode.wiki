@@ -11,6 +11,13 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.6.1] - 2026-03-01
+
+### Fixed
+- Degraded providers (aider/codex/gemini) now get simplified prompts that small models can process
+- Completion council integer expression error from grep -c output handling
+- Aider stdin blocking risk (added < /dev/null to invocation helpers)
+
 ## [6.6.0] - 2026-03-01
 
 ### Added
@@ -147,10 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **CRITICAL**: Remove `eval echo` command injection on user-supplied `--mount` paths in sandbox.sh
 - **CRITICAL**: Fix `PROJECT_DIR` injection into inline Python string in sandbox.sh
-- Restrict SSH Docker preset to `known_hosts` only (was mounting entire `~/.ssh` with private keys)
-- Add thread safety (`threading.Lock`) to `PubSubMessageBus` for concurrent agent use
-- Fix `--ship -d` combination silently skipping PR creation and auto-merge
-- Fix `gh issue close` running unconditionally even when PR merge fails
-- Fix ChromaDB stale connection cached permanently with no reconnection
-- Add deduplication to BMAD task queue to prevent duplicates on crash-restart
-- Replace `head -c` JSON truncation with valid-JSON-boundary truncation for BMAD tasks
