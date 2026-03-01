@@ -11,6 +11,20 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.6.0] - 2026-03-01
+
+### Added
+- Cline CLI provider (Tier 2 - near-full capabilities with subagents and MCP)
+- Aider provider (Tier 3 - 18+ model provider support via OpenRouter, Ollama, etc.)
+- `--cline-model`, `--aider-model`, `--aider-flags` CLI options
+- Provider support in dashboard, sandbox, council-v2, and doctor commands
+
+### Fixed
+- Doctor command no longer aborts on first warning (set -e safety)
+- Duplicate --parallel flag in `loki run` command
+- `loki provider show` now accepts positional argument
+- Provider list, doctor JSON, and skill setup include all 5 providers
+
 ## [6.5.0] - 2026-02-28
 
 ### Security Fixes
@@ -140,17 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix ChromaDB stale connection cached permanently with no reconnection
 - Add deduplication to BMAD task queue to prevent duplicates on crash-restart
 - Replace `head -c` JSON truncation with valid-JSON-boundary truncation for BMAD tasks
-- Fix `PubSubMessageBus` double delivery when publishing to wildcard topic patterns
-- Fix subscription ID collisions after unsubscribe + resubscribe cycles
-- Fix `inputDocuments` string values joined char-by-char instead of as single item
-- Fix PRD analyzer feature count including all bullets globally (not just feature section)
-- Remove duplicate `Non-Functional Requirements` heading pattern inflating deployment + security scores
-- Fix BMAD error message showing empty path after failed directory resolution
-- Fix PRD generated twice in detach mode (wasted LLM call)
-- Fix `cluster run` conflating Python import errors with template validation failures
-- Remove redundant `sys.path.insert` in cluster validate
-- Add `branch_name` guard for detach mode without explicit `--worktree`
-- Add wildcard env var logging when passing `TF_VAR_*` into Docker containers
-- Fix word splitting on Docker mount paths containing spaces
-- Remove stderr suppression in `populate_bmad_queue` for better error visibility
-- Update README.md version from v5.52.4 to current
