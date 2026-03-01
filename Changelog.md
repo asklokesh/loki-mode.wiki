@@ -11,6 +11,45 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.5.0] - 2026-02-28
+
+### Security Fixes
+- **CRITICAL: Command injection in swarm hooks** - `swarm/patterns.py` used `shell=True` with untrusted hook strings; replaced with `shlex.split()` + `shell=False`
+- **HIGH: Shell injection via issue title** - `loki run` nohup detached mode interpolated `$title` inside `bash -c` string; replaced with temp script file + environment variables
+- **HIGH: Path traversal in dashboard** - `get_episode`/`get_skill` endpoints lacked path validation; added `realpath()` + prefix check
+- **CRITICAL: bash 3.2 incompatibility** - `declare -A` in `sandbox.sh` and `declare -g` in `migration-hooks.sh` required bash 4+; replaced with function lookups and `printf -v`
+
+### Fixed
+- **Duplicate session launch** - `loki run 52 -d` called twice now detects and rejects if session already running
+- **Status display threshold** - `loki status` now shows session info when 1+ sessions are running (was >1)
+- **Triple --parallel flag** - `loki run --ship -d` no longer passes `--parallel` three times
+- **PIPESTATUS capture** - Both `autonomy/loki` and `autonomy/run.sh` now correctly capture pipeline exit codes under `set -e`
+- **Hardcoded .loki/ paths** - `run.sh` double-interrupt handler and `main()` cleanup now use `$TARGET_DIR`
+- **Migration verify gate** - No longer passes when `migration-plan.json` is missing (was `-1 > 0 = false`)
+- **Migration hook guard** - `hook_on_agent_stop` now blocks when `LOKI_FEATURES_PATH` is unset
+- **Memory deserialization** - `_dict_to_episode/pattern/skill` now preserves `importance`, `last_accessed`, `access_count` fields
+- **Memory chunk_fixed** - No longer infinite loops when `overlap >= max_size`
+- **Memory embed_batch** - No longer returns all zeros when caching disabled
+- **Memory storage** - `_load_json` no longer crashes on corrupted JSON files
+- **Token economics ratio** - `get_ratio()` returns sentinel 999.99 (not 0.0) when reads=0 with discoveries>0
+- **UTC conversion** - `_to_utc_isoformat` now actually converts non-UTC timezone-aware datetimes
+- **MCP server** - `loki_start_project` PRD path validation no longer rejects valid paths
+- **MCP server** - `MemoryEngine` no longer receives string as `storage` parameter
+- **MCP server** - Pattern IDs now include UUID suffix to prevent sub-second collisions
+- **Swarm scoring** - `_score_candidate` load_factor uses diminishing returns (never reaches zero)
+- **Swarm voting** - `VotingPattern` no longer reports `unanimous=True` with zero votes
+- **Message bus** - `PubSubMessageBus.publish` releases lock before invoking handlers (prevents deadlock)
+- **Dashboard** - `get_status()` handles corrupted PID files without ValueError
+- **Dashboard** - `update_progress()` preserves `## Session:` prefix when truncating to 50 entries
+- **Dashboard** - Unbounded limit parameters capped at 1000 across 9 endpoints
+- **JSON escaping** - `events/emit.sh` now escapes newlines instead of deleting them
+- **Telemetry** - Payload built with Python `json.dumps()` instead of string interpolation
+- **Arithmetic** - `((channels_notified++))` replaced with `$((... + 1))` to avoid `set -e` crash
+
+### Changed
+- **Documentation accuracy** - Updated all 15 function line numbers, 10 file line counts, command count (74), tool count (15), reference count (20), template count (13) in CLAUDE.md
+- **Version sync** - README.md and docker-compose.yml updated from stale v6.2.1
+
 ## [6.4.0] - 2026-02-27
 
 ### Added
@@ -115,42 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix word splitting on Docker mount paths containing spaces
 - Remove stderr suppression in `populate_bmad_queue` for better error visibility
 - Update README.md version from v5.52.4 to current
-- Update docker-compose.yml version comment to v6.2.1
-- Update INSTALLATION.md "What's New" section from v5.49.1 to v6.2.x
-- Correct `parse_frontmatter()` docstring to say flow-style lists only (not block)
-- Remove redundant `int()` on CHROMA_PORT in MCP server
-
-## [6.2.0] - 2026-02-25
-
-### Added
-- Progressive Isolation flags for `loki run`: `--worktree`, `--pr`, `--ship`, `--detach` with cascade logic
-- Docker credential mount presets (9 presets: gh, git, ssh, aws, azure, kube, terraform, gcloud, npm)
-- `resolve_docker_mounts()` function with env var passthrough and wildcard support
-- `--mount` and `--no-mounts` flags for `loki sandbox`
-- `PubSubMessageBus` class with wildcard topic matching for custom agent topologies
-- `TopologyValidator` class with 5 validation checks (orphans, dead publishers, self-loops, missing start/terminal)
-- 4 cluster workflow templates: security-review, code-review, performance-audit, refactoring
-- `loki cluster` CLI command with list, validate, info, and run subcommands
-
-## [6.1.0] - 2026-02-25
-
-### Added
-- BMAD Method integration for structured requirements pipeline
-  - `autonomy/bmad-adapter.py` -- discovers and normalizes BMAD output artifacts (PRD, architecture, epics)
-  - `--bmad-project <path>` flag for `loki start` -- loads BMAD artifacts as structured input
-  - Enhanced `prd-analyzer.py` with BMAD-specific heading/content patterns and `--architecture` flag
-  - BMAD artifact chain validation (FR coverage, workflow completeness, missing artifact detection)
-  - BMAD context injection into `build_prompt()` (architecture decisions, epic/story tasks)
-  - Automatic task queue population from BMAD epic/story breakdown
-- BMAD integration test suite (`tests/test-bmad-integration.sh` -- 25 tests)
-- Test fixtures for complete, incomplete, and non-BMAD projects (`tests/fixtures/bmad*/`)
-- Architecture documentation: validation report, epic breakdown, council analysis, adversarial review
-
-### Security
-- Path traversal protection for BMAD config.json outputDir
-- Atomic file writes in BMAD adapter (tempfile + os.replace pattern)
-- Safe file reading with size limits (10MB) and encoding safety (errors="replace")
-- Size-limited BMAD context injection in build_prompt() (prevents context window overflow)
-- Fixed inline Python injection risk in test scripts (use sys.argv instead of string interpolation)
-
-## [6.0.0] - 2026-02-25
