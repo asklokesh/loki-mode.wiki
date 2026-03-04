@@ -11,6 +11,32 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.7.0] - 2026-03-04
+
+### Added
+- Hard quality gates: `enforce_static_analysis()` and `enforce_test_coverage()` in orchestrator, controlled by `LOKI_HARD_GATES` env var
+- `loki audit lint` and `loki audit test` CLI commands for on-demand quality checks
+- Gate failure injection into `build_prompt()` so LLM self-corrects on next iteration
+- `loki worktree list|merge|clean|status` for parallel worktree management
+- Worktree completion signaling (`MERGE_REQUESTED_*` signals) and `merge_worktree()`/`process_pending_merges()` functions
+- `loki agent list|info|run|start|review` for 41 agent type dispatch across 8 swarms
+- `agents/types.json` with structured agent definitions (engineering, operations, business, data, product, growth, review, orchestration)
+- Agent types wired into `run_code_review()` specialist selection via `LOKI_AGENTS_TYPES_FILE`
+- `loki memory vectors setup` with Python 3.12 auto-detection for ML package compatibility
+- `loki memory search` for keyword-based memory retrieval
+- `loki telemetry status|enable|disable` for OpenTelemetry management
+- OTEL real SDK integration (`@opentelemetry/sdk-trace-node`) with graceful fallback to custom OTLP exporter
+- Doctor integrations section: MCP SDK, numpy, sentence-transformers, ChromaDB, OTEL checks
+- Comprehensive E2E test suite: 67 tests across 10 sections (tests/test-e2e-features.sh)
+
+### Fixed
+- `loki provider show <name>` now correctly forwards arguments (was ignoring provider name)
+- Aider default model updated from deprecated `claude-3.7-sonnet` to `claude-sonnet-4-5-20250929`
+- Worktree clean command: fixed subshell variable scope bug (pipeline counter)
+- Agent info Python injection concern: switched to env var passing
+- Removed duplicate function definitions (enforce_static_analysis, enforce_test_coverage) that created dead code
+- Test suite fixes: removed tautological env var tests, fixed subshell counter bugs
+
 ## [6.6.1] - 2026-03-01
 
 ### Fixed
@@ -128,29 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Track B: Platform Infrastructure
 - **Cluster lifecycle hooks** (`ClusterLifecycleHooks` in swarm/patterns.py)
-  - 5 hook points: pre_run, post_validation, on_rejection, on_completion, on_failure
-  - Shell command and Python callable support
-  - Configurable per cluster template via `hooks` key
-  - LOKI_CLUSTER_* env vars passed to shell hooks
-- **Dynamic agent spawning** (`SwarmCoordinator.spawn_agent/despawn_agent`)
-  - Topology validation before spawn
-  - Hard cap enforcement (max_agents, default 20)
-  - Only dynamically spawned agents can be despawned
-- **SQLite queryable state layer** (`state/sqlite_backend.py`)
-  - Secondary mirror of file-based state (file state remains authoritative)
-  - events, messages, checkpoints tables with indexes
-  - Wildcard topic queries (GLOB matching)
-  - File permissions set to 0o600
-- **`loki state` CLI** for debugging and inspection
-  - `loki state db` - print SQLite database path
-  - `loki state query events/messages/checkpoints` with filters
-- **Crash recovery with named cluster IDs**
-  - `loki cluster run <name> --cluster-id <id> --resume`
-  - State checkpointed to SQLite for recovery
-- **14 platform infrastructure tests** (`tests/test-platform-infra.sh`)
-
-## [6.2.1] - 2026-02-26
-
-### Fixed
-- **CRITICAL**: Remove `eval echo` command injection on user-supplied `--mount` paths in sandbox.sh
-- **CRITICAL**: Fix `PROJECT_DIR` injection into inline Python string in sandbox.sh
