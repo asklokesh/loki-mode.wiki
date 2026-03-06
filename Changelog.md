@@ -11,6 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.10.0] - 2026-03-06
+
+### Fixed
+- Done signals safety valve: agent signaling "done" repeatedly now force-stops after 10 total signals (env: `LOKI_COUNCIL_DONE_SIGNAL_LIMIT`)
+- Arithmetic error in completion council: sanitize `grep -ciE` output before arithmetic to prevent bash errors
+- PRD scope misclassification: expanded header regex to match 16 section types (module, component, epic, etc.) plus word-count fallback for large PRDs
+- Monorepo test runner detection: scan workspace packages for vitest/jest when root package.json has no test runner
+- Auto-derive completion promise from PRD: sets promise and switches perpetual->checkpoint mode for PRD-driven work (env: `LOKI_AUTO_COMPLETION_PROMISE`, `LOKI_FORCE_PERPETUAL`)
+- Code review gate escalation ladder: auto-clear at 3 failures, escalate at 5, PAUSE at 10 consecutive failures (env: `LOKI_GATE_CLEAR_LIMIT`, `LOKI_GATE_ESCALATE_LIMIT`, `LOKI_GATE_PAUSE_LIMIT`)
+
 ## [6.9.0] - 2026-03-06
 
 ### Added
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Documentation accuracy** - Updated all 15 function line numbers, 10 file line counts, command count (74), tool count (15), reference count (20), template count (13) in CLAUDE.md
 - **Version sync** - README.md and docker-compose.yml updated from stale v6.2.1
 
-## [6.4.0] - 2026-02-27
-
-### Added
-- **Concurrent sessions** - Multiple `loki run` commands can execute in parallel
-  - Per-session PID/lock files under `.loki/sessions/<issue-id>/`
-  - `loki run 52 --ship -d` and `loki run 54 --ship -d` no longer block each other
-  - `LOKI_SESSION_ID` environment variable propagated through detached mode
-- **`loki stop <session-id>`** - Stop a specific session without affecting others
-  - `loki stop 52` stops only session #52
-  - `loki stop` (no args) stops all running sessions
