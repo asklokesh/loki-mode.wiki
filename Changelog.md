@@ -11,6 +11,23 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.8.0] - 2026-03-05
+
+### Added
+- Dynamic model configuration: all providers use env var override chains instead of hardcoded model strings
+- Claude provider uses aliases (`opus`/`sonnet`/`haiku`) that auto-resolve to latest versions via Claude CLI
+- 3-tier env var precedence: provider-specific (`LOKI_CLAUDE_MODEL_PLANNING`) > generic (`LOKI_MODEL_PLANNING`) > default
+- `loki provider models` diagnostic command showing resolved model config with source attribution
+- `parse_simple_yaml()` now supports `model.planning`, `model.development`, `model.fast` config keys
+- Codex/Gemini/Aider/Cline providers support env var overrides (`LOKI_CODEX_MODEL`, `LOKI_GEMINI_MODEL_*`, etc.)
+
+### Changed
+- Claude provider stores aliases instead of full model IDs (e.g., `opus` not `claude-opus-4-6`)
+- Pricing labels use generic names (`Opus (latest)` instead of `Opus 4.6`)
+- Removed all `sed` model-string extraction from `get_provider_tier_param()` and `provider_invoke_with_tier()`
+- Aider/Cline providers keep full model strings as last-resort defaults (litellm/own routing needs them)
+- All hardcoded model references in `autonomy/run.sh` now chain through provider config variables
+
 ## [6.7.1] - 2026-03-04
 
 ### Fixed
@@ -137,20 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ran Opus feedback loop to verify all 17 v6.3.0 feature claims (all verified)
 - Ran Playwright E2E tests (9 passed)
 - Add conftest.py to legacy-checkout-app fixture to exclude from root pytest collection
-
-## [6.3.0] - 2026-02-26
-
-### Added
-
-#### Track A: Migration Engine V2 Hardening
-- **Deterministic migration hooks engine** (`autonomy/hooks/migration-hooks.sh`)
-  - `hook_post_file_edit`: runs tests after every file change, blocks and rolls back on failure
-  - `hook_post_step`: validates step completion claims mechanically
-  - `hook_pre_phase_gate`: blocks phase transitions if requirements not met
-  - `hook_on_agent_stop`: prevents premature victory if features still failing
-  - Hooks are shell scripts. Agent cannot override them.
-  - YAML config via `.loki/migration-hooks.yaml` (safe read/declare, no eval)
-- **JSON schema validation** for migration artifacts (`schemas/`)
-  - Structural fallback when jsonschema library not installed
-  - Validates features.json, migration-plan.json, seams.json, manifest.json
-  - Catches: missing fields, duplicate IDs, out-of-range values, dangling refs
