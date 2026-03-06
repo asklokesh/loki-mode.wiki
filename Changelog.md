@@ -11,6 +11,12 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.8.1] - 2026-03-06
+
+### Fixed
+- OTEL spans: use custom Span class directly in spans.js instead of tracer (real SDK returns incompatible span objects breaking parent-child hierarchy, status codes, and unique spanId generation)
+- `loki provider models` source attribution: single-model providers (aider, cline) no longer falsely report generic tier env vars as source
+
 ## [6.8.0] - 2026-03-05
 
 ### Added
@@ -148,9 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `_kill_pid()` and `_stop_session_by_id()` extracted as reusable helpers
 
 ## [6.3.1] - 2026-02-26
-
-### Fixed
-- Rebuild dashboard frontend (missed in v6.3.0 release workflow)
-- Ran Opus feedback loop to verify all 17 v6.3.0 feature claims (all verified)
-- Ran Playwright E2E tests (9 passed)
-- Add conftest.py to legacy-checkout-app fixture to exclude from root pytest collection
