@@ -11,6 +11,30 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v6.12.0 - OpenSpec Bridge + Remote Control Improvements
+
+### New Features
+- **OpenSpec Bridge** (`loki start --openspec PATH`): Spec-driven development input pathway
+  - Reads OpenSpec change directories (proposal.md, specs/, tasks.md, design.md)
+  - Normalizes to Loki-native formats (PRD, task queue, delta context)
+  - Supports ADDED/MODIFIED/REMOVED delta specs for brownfield development
+  - Complexity classification (simple/standard/complex/enterprise)
+  - Scenario-based verification mapping (GIVEN/WHEN/THEN)
+  - Mutual exclusivity with --bmad-project flag
+  - Warning on all-completed task lists
+  - Delta context injection in agent prompts
+
+### Bug Fixes
+- **`loki remote` auto-trust**: Automatically trusts workspace via `claude -p` before launching remote-control, eliminating manual trust step
+- **OpenSpec adapter parser**: Fixed "Previously" annotation extraction for inline format, fixed "Deprecated" reason extraction for narrative descriptions
+- **CLI adapter invocation**: Fixed adapter running with --validate only (never generating output files)
+
+### New Files
+- `autonomy/openspec-adapter.py` -- Stdlib-only Python adapter (~480 lines)
+- `skills/openspec-integration.md` -- Delta-aware development skill module
+- `tests/test_openspec_adapter.py` -- 28 unit tests
+- `examples/openspec/` -- 6 test fixtures
+
 ## v6.11.3 - Remote Control Auto-Trust with Auto-Recovery
 
 ### Bug Fixes
@@ -130,27 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [6.6.1] - 2026-03-01
 
 ### Fixed
-- Degraded providers (aider/codex/gemini) now get simplified prompts that small models can process
-- Completion council integer expression error from grep -c output handling
-- Aider stdin blocking risk (added < /dev/null to invocation helpers)
-
-## [6.6.0] - 2026-03-01
-
-### Added
-- Cline CLI provider (Tier 2 - near-full capabilities with subagents and MCP)
-- Aider provider (Tier 3 - 18+ model provider support via OpenRouter, Ollama, etc.)
-- `--cline-model`, `--aider-model`, `--aider-flags` CLI options
-- Provider support in dashboard, sandbox, council-v2, and doctor commands
-
-### Fixed
-- Doctor command no longer aborts on first warning (set -e safety)
-- Duplicate --parallel flag in `loki run` command
-- `loki provider show` now accepts positional argument
-- Provider list, doctor JSON, and skill setup include all 5 providers
-
-## [6.5.0] - 2026-02-28
-
-### Security Fixes
-- **CRITICAL: Command injection in swarm hooks** - `swarm/patterns.py` used `shell=True` with untrusted hook strings; replaced with `shlex.split()` + `shell=False`
-- **HIGH: Shell injection via issue title** - `loki run` nohup detached mode interpolated `$title` inside `bash -c` string; replaced with temp script file + environment variables
-- **HIGH: Path traversal in dashboard** - `get_episode`/`get_skill` endpoints lacked path validation; added `realpath()` + prefix check
