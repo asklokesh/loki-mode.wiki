@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v6.12.2 - Remote Control Trust Fix (set -e)
+
+### Bug Fixes
+- **`loki remote` trust auto-recovery**: Fixed `set -euo pipefail` causing script to exit before auto-recovery could trigger on workspace trust errors. Now uses `|| rc_exit=$?` pattern to capture exit code safely.
+
 ## v6.12.1 - Remote Control Trust Auto-Recovery
 
 ### Bug Fixes
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Comprehensive E2E test suite: 67 tests across 10 sections (tests/test-e2e-features.sh)
 
 ### Fixed
-- `loki provider show <name>` now correctly forwards arguments (was ignoring provider name)
-- Aider default model updated from deprecated `claude-3.7-sonnet` to `claude-sonnet-4-5-20250929`
-- Worktree clean command: fixed subshell variable scope bug (pipeline counter)
-- Agent info Python injection concern: switched to env var passing
-- Removed duplicate function definitions (enforce_static_analysis, enforce_test_coverage) that created dead code
