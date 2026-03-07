@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v6.12.5 - Remote Control Autonomous Permissions
+
+### Bug Fixes
+- **`loki remote` bypass permissions**: Added `--permission-mode bypassPermissions` to `claude remote-control` invocations so spawned remote sessions can actually use Read, Write, and Bash tools. Without this, Loki Mode was blocked from operating in remote sessions.
+
 ## v6.12.4 - Remote Control Trust Fix (Direct Config Write)
 
 ### Bug Fixes
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Hard quality gates: `enforce_static_analysis()` and `enforce_test_coverage()` in orchestrator, controlled by `LOKI_HARD_GATES` env var
-- `loki audit lint` and `loki audit test` CLI commands for on-demand quality checks
-- Gate failure injection into `build_prompt()` so LLM self-corrects on next iteration
-- `loki worktree list|merge|clean|status` for parallel worktree management
-- Worktree completion signaling (`MERGE_REQUESTED_*` signals) and `merge_worktree()`/`process_pending_merges()` functions
-- `loki agent list|info|run|start|review` for 41 agent type dispatch across 8 swarms
