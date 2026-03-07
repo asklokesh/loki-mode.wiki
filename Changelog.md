@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.11.1] - 2026-03-07
+
+### Bug Fixes
+- **`loki remote` workspace trust error**: Replaced `exec` with normal invocation so troubleshooting guidance is shown when `claude remote-control` fails (e.g., untrusted workspace, not logged in)
+
 ## [6.11.0] - 2026-03-07
 
 ### New Features
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Duplicate session launch** - `loki run 52 -d` called twice now detects and rejects if session already running
 - **Status display threshold** - `loki status` now shows session info when 1+ sessions are running (was >1)
-- **Triple --parallel flag** - `loki run --ship -d` no longer passes `--parallel` three times
-- **PIPESTATUS capture** - Both `autonomy/loki` and `autonomy/run.sh` now correctly capture pipeline exit codes under `set -e`
-- **Hardcoded .loki/ paths** - `run.sh` double-interrupt handler and `main()` cleanup now use `$TARGET_DIR`
-- **Migration verify gate** - No longer passes when `migration-plan.json` is missing (was `-1 > 0 = false`)
-- **Migration hook guard** - `hook_on_agent_stop` now blocks when `LOKI_FEATURES_PATH` is unset
