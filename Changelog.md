@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v6.11.2 - Remote Control Auto-Trust
+
+### Bug Fixes
+- **`loki remote` auto-trust**: Automatically trusts the workspace via `claude -p` before launching remote-control, eliminating the need for users to manually run `claude` first
+
 ## [6.11.1] - 2026-03-07
 
 ### Bug Fixes
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CRITICAL: Command injection in swarm hooks** - `swarm/patterns.py` used `shell=True` with untrusted hook strings; replaced with `shlex.split()` + `shell=False`
 - **HIGH: Shell injection via issue title** - `loki run` nohup detached mode interpolated `$title` inside `bash -c` string; replaced with temp script file + environment variables
 - **HIGH: Path traversal in dashboard** - `get_episode`/`get_skill` endpoints lacked path validation; added `realpath()` + prefix check
-- **CRITICAL: bash 3.2 incompatibility** - `declare -A` in `sandbox.sh` and `declare -g` in `migration-hooks.sh` required bash 4+; replaced with function lookups and `printf -v`
-
-### Fixed
-- **Duplicate session launch** - `loki run 52 -d` called twice now detects and rejects if session already running
-- **Status display threshold** - `loki status` now shows session info when 1+ sessions are running (was >1)
