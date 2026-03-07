@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v6.12.1 - Remote Control Trust Auto-Recovery
+
+### Bug Fixes
+- **`loki remote` trust auto-recovery**: On workspace trust failure, automatically opens interactive Claude for trust acceptance, then retries remote-control seamlessly
+
 ## v6.12.0 - OpenSpec Bridge + Remote Control Improvements
 
 ### New Features
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Worktree clean command: fixed subshell variable scope bug (pipeline counter)
 - Agent info Python injection concern: switched to env var passing
 - Removed duplicate function definitions (enforce_static_analysis, enforce_test_coverage) that created dead code
-- Test suite fixes: removed tautological env var tests, fixed subshell counter bugs
-
-## [6.6.1] - 2026-03-01
-
-### Fixed
