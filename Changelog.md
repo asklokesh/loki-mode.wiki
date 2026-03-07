@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v6.12.3 - Remote Control Zero-Friction Trust
+
+### Bug Fixes
+- **`loki remote` zero-friction trust**: Auto-trust workspace by piping `/exit` to `claude` instead of requiring manual interaction. Fully automatic recovery from untrusted workspace errors.
+
 ## v6.12.2 - Remote Control Trust Fix (set -e)
 
 ### Bug Fixes
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `loki memory vectors setup` with Python 3.12 auto-detection for ML package compatibility
 - `loki memory search` for keyword-based memory retrieval
 - `loki telemetry status|enable|disable` for OpenTelemetry management
-- OTEL real SDK integration (`@opentelemetry/sdk-trace-node`) with graceful fallback to custom OTLP exporter
-- Doctor integrations section: MCP SDK, numpy, sentence-transformers, ChromaDB, OTEL checks
-- Comprehensive E2E test suite: 67 tests across 10 sections (tests/test-e2e-features.sh)
-
-### Fixed
