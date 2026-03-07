@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v6.12.4 - Remote Control Trust Fix (Direct Config Write)
+
+### Bug Fixes
+- **`loki remote` auto-trust via config**: Previous approach (piping `/exit` to `claude`) could not interact with the TUI trust dialog. Now writes `hasTrustDialogAccepted: true` directly to `~/.claude.json` projects config, which is the actual trust storage used by Claude Code. Uses `os.path.realpath()` to handle macOS symlinks (`/tmp` -> `/private/tmp`).
+
 ## v6.12.3 - Remote Control Zero-Friction Trust
 
 ### Bug Fixes
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `loki worktree list|merge|clean|status` for parallel worktree management
 - Worktree completion signaling (`MERGE_REQUESTED_*` signals) and `merge_worktree()`/`process_pending_merges()` functions
 - `loki agent list|info|run|start|review` for 41 agent type dispatch across 8 swarms
-- `agents/types.json` with structured agent definitions (engineering, operations, business, data, product, growth, review, orchestration)
-- Agent types wired into `run_code_review()` specialist selection via `LOKI_AGENTS_TYPES_FILE`
-- `loki memory vectors setup` with Python 3.12 auto-detection for ML package compatibility
-- `loki memory search` for keyword-based memory retrieval
-- `loki telemetry status|enable|disable` for OpenTelemetry management
