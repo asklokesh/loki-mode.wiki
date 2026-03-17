@@ -11,6 +11,14 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v6.15.0 - SQLite Memory Backend and MCP Memory Tools
+
+### Features
+- **SQLite + FTS5 memory storage**: New primary storage backend with full-text search. Factory auto-selects SQLite when available, falls back to JSON storage. Located in `memory/sqlite_storage.py`.
+- **Auto RARV capture**: Cleaned up duplicate `store_episode_trace` calls in the autonomous loop for cleaner episode recording.
+- **3 MCP memory tools**: Added `mem_search`, `mem_timeline`, and `mem_get` tools to `mcp/server.py` for programmatic memory access.
+- **Dashboard memory endpoints**: New `/api/memory/search` and `/api/memory/stats` endpoints plus 5 existing endpoints upgraded to use SQLite backend.
+
 ## v6.14.0 - Standalone Quality Review
 
 ### Features
@@ -146,11 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [6.8.0] - 2026-03-05
 
 ### Added
-- Dynamic model configuration: all providers use env var override chains instead of hardcoded model strings
-- Claude provider uses aliases (`opus`/`sonnet`/`haiku`) that auto-resolve to latest versions via Claude CLI
-- 3-tier env var precedence: provider-specific (`LOKI_CLAUDE_MODEL_PLANNING`) > generic (`LOKI_MODEL_PLANNING`) > default
-- `loki provider models` diagnostic command showing resolved model config with source attribution
-- `parse_simple_yaml()` now supports `model.planning`, `model.development`, `model.fast` config keys
-- Codex/Gemini/Aider/Cline providers support env var overrides (`LOKI_CODEX_MODEL`, `LOKI_GEMINI_MODEL_*`, etc.)
-
-### Changed
