@@ -11,6 +11,12 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v6.14.0 - Standalone Quality Review
+
+### Features
+- **`loki review <dir>` command**: Standalone quality gate runner for any project directory. Runs 6 gates: project-type detection, lint, tests, security, dependencies, and structure. Supports `--json` and `--verbose` flags. No AI provider needed. Works as a CI/CD step.
+- **GitHub Action (`review`)**: New reusable action at `.github/actions/review/action.yml` -- enables `loki review` in any GitHub Actions workflow.
+
 ## v6.13.1 - PRD Template Quality Fixes
 
 ### Bug Fixes
@@ -148,9 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Codex/Gemini/Aider/Cline providers support env var overrides (`LOKI_CODEX_MODEL`, `LOKI_GEMINI_MODEL_*`, etc.)
 
 ### Changed
-- Claude provider stores aliases instead of full model IDs (e.g., `opus` not `claude-opus-4-6`)
-- Pricing labels use generic names (`Opus (latest)` instead of `Opus 4.6`)
-- Removed all `sed` model-string extraction from `get_provider_tier_param()` and `provider_invoke_with_tier()`
-- Aider/Cline providers keep full model strings as last-resort defaults (litellm/own routing needs them)
-- All hardcoded model references in `autonomy/run.sh` now chain through provider config variables
-
