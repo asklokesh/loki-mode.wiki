@@ -11,6 +11,22 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.21.0] - 2026-03-18
+
+### Added
+- `loki onboard` command: instant project analysis and CLAUDE.md generation
+- Scans directory structure, package files, README, CI configs to detect project type
+- Language detection: JavaScript/TypeScript, Python, Rust, Go, Ruby, Java/Kotlin, C/C++, Bash
+- Framework detection: React, Next.js, Vue, Svelte, Express, Fastify, Django, Flask, FastAPI, Rails
+- Build/run/test command extraction from package.json scripts, Makefile, Cargo.toml, go.mod
+- CI/CD detection: GitHub Actions, GitLab CI, Jenkins, CircleCI, Travis CI
+- Depth levels: 1 (surface), 2 (exports/functions/classes), 3 (import dependency graph)
+- Output formats: markdown (default), json, yaml
+- Flags: --depth, --format, --output, --stdout, --update
+- Default output: .claude/CLAUDE.md with project overview, structure, commands, key files
+- Shell completions for bash and zsh
+- Test suite: `tests/test-onboard-command.sh` with 9 tests
+
 ## [6.20.0] - 2026-03-18
 
 ### Added
@@ -138,19 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## v6.12.2 - Remote Control Trust Fix (set -e)
 
-### Bug Fixes
-- **`loki remote` trust auto-recovery**: Fixed `set -euo pipefail` causing script to exit before auto-recovery could trigger on workspace trust errors. Now uses `|| rc_exit=$?` pattern to capture exit code safely.
-
-## v6.12.1 - Remote Control Trust Auto-Recovery
-
-### Bug Fixes
-- **`loki remote` trust auto-recovery**: On workspace trust failure, automatically opens interactive Claude for trust acceptance, then retries remote-control seamlessly
-
-## v6.12.0 - OpenSpec Bridge + Remote Control Improvements
-
-### New Features
-- **OpenSpec Bridge** (`loki start --openspec PATH`): Spec-driven development input pathway
-  - Reads OpenSpec change directories (proposal.md, specs/, tasks.md, design.md)
-  - Normalizes to Loki-native formats (PRD, task queue, delta context)
-  - Supports ADDED/MODIFIED/REMOVED delta specs for brownfield development
-  - Complexity classification (simple/standard/complex/enterprise)
