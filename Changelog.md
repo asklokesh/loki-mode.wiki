@@ -11,6 +11,10 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.26.6] - 2026-03-18
+
+### Fixed
+- web-app/dist/ now committed to git and included in npm package -- root .gitignore had `dist/` which excluded it from the repo, so CI never had the built files to publish
 ## [6.26.5] - 2026-03-18
 
 ### Fixed
@@ -150,7 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - JSON output (--format json) for CI/CD integration
 - Severity filtering (--severity level) to show only findings at or above a threshold
 - Exit codes: 0 (clean), 1 (HIGH findings), 2 (CRITICAL findings)
-- Test suite: `tests/test-review-command.sh` with 6 tests
-
-## [6.19.0] - 2026-03-18
-
