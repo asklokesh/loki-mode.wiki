@@ -4,6 +4,17 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## v6.31.0 (2026-03-18)
+
+### New Features
+- `loki explain [path]` command: analyze any codebase and generate a plain-English architectural explanation
+  - Executive summary, architecture overview, technology stack, key patterns, getting started, and contributor guide
+  - Auto-detects language, framework, build system, test framework, CI/CD, and architecture patterns
+  - Supports --json for machine-readable output, --brief for condensed one-pager, --save to write EXPLAIN.md
+  - Works on any repository (JS/TS, Python, Go, Rust, Ruby, Java/Kotlin, C/C++)
+  - Detects monorepos (Lerna, Turborepo, Nx, pnpm/npm workspaces)
+  - Identifies patterns: REST, GraphQL, gRPC, tRPC, WebSocket, MVC, event-driven, middleware, and more
+
 ## [6.30.3] - 2026-03-18
 
 ### Fixed
@@ -143,14 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `loki web` CLI command: serves the web app, auto-starts dashboard API, opens browser
   - Subcommands: start (default), stop, status. Options: --port, --no-open, --no-api
-- Web App: File Browser with recursive tree view, expand/collapse, file content preview
-- Web App: Memory Viewer with episodic/semantic/skills stat cards, token usage progress bar
-- Web App: Quality Gates Panel with 9-gate status display, progress bar, expandable details
-- API client: `/api/files` and `/api/files/content` endpoints for file tree browsing
-- App layout: 4-section dashboard with bottom row for File Browser and Memory Viewer
-- Production build: 223KB JS (68KB gzipped) + 16KB CSS (4KB gzipped) -- 10 components total
-
-## [6.25.1] - 2026-03-18
-
-### Fixed
-- Dashboard: graceful empty state handling for short/sequential sessions (#54)
