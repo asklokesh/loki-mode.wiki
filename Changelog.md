@@ -11,6 +11,22 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.17.0] - 2026-03-18
+
+### Added
+- `loki trigger` command: event-driven autonomous execution (analogous to Cursor Automations)
+- `autonomy/trigger-server.py`: GitHub webhook receiver (issues, pull_request, workflow_run events)
+  - HMAC-SHA256 signature validation (X-Hub-Signature-256)
+  - issues.opened -> `loki run <issue> --pr --detach`
+  - pull_request.synchronize -> `loki run <pr> --detach`
+  - workflow_run.failure -> `loki run --detach`
+  - Configurable port (default 7373), dry-run mode, event logging to `.loki/triggers/events.log`
+- `autonomy/trigger-schedule.py`: cron-based schedule daemon
+  - Reads `.loki/triggers/schedules.json` for schedule entries
+  - Actions: `run`, `status`, `quality-review`
+  - Called via `loki trigger daemon` (invoke from system cron)
+- `tests/test_trigger.py`: 40 unit tests covering signature validation, event routing, schedule parsing, dry-run mode
+
 ## [6.16.1] - 2026-03-18
 
 ### Fixed
@@ -138,19 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Warning when all OpenSpec tasks are already completed
 - Delta context injection in agent prompts (ADDED/MODIFIED/REMOVED awareness)
 - OpenSpec task queue bridge (parallel to BMAD queue bridge)
-
-## [6.10.0] - 2026-03-06
-
-### Fixed
-- Done signals safety valve: agent signaling "done" repeatedly now force-stops after 10 total signals (env: `LOKI_COUNCIL_DONE_SIGNAL_LIMIT`)
-- Arithmetic error in completion council: sanitize `grep -ciE` output before arithmetic to prevent bash errors
-- PRD scope misclassification: expanded header regex to match 16 section types (module, component, epic, etc.) plus word-count fallback for large PRDs
-- Monorepo test runner detection: scan workspace packages for vitest/jest when root package.json has no test runner
-- Auto-derive completion promise from PRD: sets promise and switches perpetual->checkpoint mode for PRD-driven work (env: `LOKI_AUTO_COMPLETION_PROMISE`, `LOKI_FORCE_PERPETUAL`)
-- Code review gate escalation ladder: auto-clear at 3 failures, escalate at 5, PAUSE at 10 consecutive failures (env: `LOKI_GATE_CLEAR_LIMIT`, `LOKI_GATE_ESCALATE_LIMIT`, `LOKI_GATE_PAUSE_LIMIT`)
-
-## [6.9.0] - 2026-03-06
-
-### Added
-- Dashboard task detail modal: click any task to view story, acceptance criteria, context files, and full specification
-- Dashboard checkpoint enrichment: checkpoints now show iteration number, provider, phase, git branch, and file count
