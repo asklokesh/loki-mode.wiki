@@ -4,6 +4,13 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## v6.32.1 (2026-03-18)
+
+### Fixed
+- postinstall: detect when npm global bin dir is not in PATH and print clear fix instructions
+- Fixes "command not found: loki" for users with Homebrew-managed Node.js (affects npm prefix pointing to keg dir)
+- Also suggests Homebrew tap as alternative install method
+
 ## v6.32.0 (2026-03-18)
 
 ### New Features
@@ -147,10 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Security: path traversal vulnerability in SPA catch-all route -- now uses realpath() + containment check (found by review council)
-- Dashboard empty states: quality gates and PRD checklist panels now show clear actionable messages instead of appearing broken when no session has run
-## [6.26.2] - 2026-03-18
-
-### Fixed
-- Dashboard no longer stops when loki session finishes -- persists for post-session analysis, metrics, and browsing
-- Dashboard no longer crashes when idle -- removed orphan watchdog that killed the server when no active session was detected
-- Dashboard returns clean "idle" status when no .loki/ directory exists instead of crashing
