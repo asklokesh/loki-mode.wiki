@@ -4,6 +4,11 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## [6.30.1] - 2026-03-18
+
+### Fixed
+- Purple Lab: stop polling all API endpoints when idle -- status now polls every 30s (was 2s) when no session running; agents/logs/memory/checklist/files polling pauses entirely until session starts. Eliminates 57+ unnecessary network requests visible in browser devtools.
+
 ## v6.30.0 (2026-03-18)
 
 ### New Features
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - WebSocket + REST API integration with auto-reconnect and polling hooks
 - Vite + React 19 + TypeScript + Tailwind, matches autonomi.dev design system exactly
 - Production build: 214KB JS (66KB gzipped) + 15KB CSS (4KB gzipped)
-
-## [6.24.0] - 2026-03-18
-
-### Added
-- `loki test` command: AI-powered test generation for any language/framework
