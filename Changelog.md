@@ -11,6 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.25.1] - 2026-03-18
+
+### Fixed
+- Dashboard: graceful empty state handling for short/sequential sessions (#54)
+- Overview cards show context-aware messages (Waiting/Pending/Not started) based on session status
+- RARV timeline shows placeholder visualization instead of bare "no data" message
+- Quality gates display all 9 planned gates in pending state before first review
+- Timeline API returns empty response instead of 404 for missing runs
+- Sequential sessions show "Sequential" for agents and "Inline" for tasks
+
 ## [6.25.0] - 2026-03-18
 
 ### Added
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Reads `.loki/triggers/schedules.json` for schedule entries
   - Actions: `run`, `status`, `quality-review`
   - Called via `loki trigger daemon` (invoke from system cron)
-- `tests/test_trigger.py`: 40 unit tests covering signature validation, event routing, schedule parsing, dry-run mode
-
-## [6.16.1] - 2026-03-18
-
-### Fixed
-- Dashboard Python compatibility: added `from __future__ import annotations` to 14 dashboard files that used Python 3.10+ type union syntax (`X | None`) and Python 3.9+ built-in generics (`dict[str, Any]`). Dashboard now works on Python 3.8+ as documented.
-
-## [6.16.0] - 2026-03-17
-
-### Added
