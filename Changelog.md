@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [6.27.0] - 2026-03-18
 
+### Added
+- `loki report` command -- session report generator with text, markdown, and HTML output formats
+- Report reads .loki/ session data (autonomy state, quality gates, agents, queue, council, events)
+- Flags: `--format text|markdown|html`, `--output <file>`, `--no-gates`, `--no-agents`, `--no-timeline`
+- HTML output uses dark theme with inline CSS (no external deps), highlights pass/fail status
+- Graceful empty state when .loki/ directory has no data
+- 10 tests in tests/test-report-command.sh
+
 ### Changed
 - Separated Purple Lab (web-app/) from Loki Dashboard (dashboard/) -- they are now fully independent products
 - Dashboard server (port 57374) no longer serves web-app files; only serves dashboard-ui/dist/ and dashboard/static/
@@ -146,11 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Scans directory structure, package files, README, CI configs to detect project type
 - Language detection: JavaScript/TypeScript, Python, Rust, Go, Ruby, Java/Kotlin, C/C++, Bash
 - Framework detection: React, Next.js, Vue, Svelte, Express, Fastify, Django, Flask, FastAPI, Rails
-- Build/run/test command extraction from package.json scripts, Makefile, Cargo.toml, go.mod
-- CI/CD detection: GitHub Actions, GitLab CI, Jenkins, CircleCI, Travis CI
-- Depth levels: 1 (surface), 2 (exports/functions/classes), 3 (import dependency graph)
-- Output formats: markdown (default), json, yaml
-- Flags: --depth, --format, --output, --stdout, --update
-- Default output: .claude/CLAUDE.md with project overview, structure, commands, key files
-- Shell completions for bash and zsh
-- Test suite: `tests/test-onboard-command.sh` with 9 tests
