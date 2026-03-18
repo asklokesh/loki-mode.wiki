@@ -4,6 +4,14 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## v6.28.0 (2026-03-18)
+
+### New Features
+- `loki init` project scaffolding: creates project directory, prd.md from template, .loki/ config, README.md, and git init
+- Expanded template gallery from 13 to 22 templates (added ai-chatbot, api-only, blog-platform, e-commerce, full-stack-demo, rest-api-auth, saas-starter, simple-todo-app, static-landing-page)
+- New flags: --template/-t TYPE, --no-git, --stdout, --dry-run
+- Template categories: Simple, Standard, Complex
+
 ## [6.27.2] - 2026-03-18
 
 ### Fixed
@@ -146,11 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [6.22.0] - 2026-03-18
 
-### Added
-- `loki ci` command: CI/CD quality gate integration for GitHub Actions, GitLab CI, Jenkins, CircleCI
-- Auto-detects CI environment from standard env vars (GITHUB_ACTIONS, GITLAB_CI, JENKINS_URL, CIRCLECI)
-- PR diff review with static analysis, security scanning, and anti-pattern detection
-- Test suggestions for changed files (--test-suggest) with language-aware test path generation
-- Output formats: json (machine-parseable), markdown (terminal), github (PR comments)
-- GitHub PR comment posting via --github-comment (requires GITHUB_TOKEN)
-- Configurable failure thresholds via --fail-on (critical, high, medium, low)
