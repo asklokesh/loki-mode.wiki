@@ -4,6 +4,12 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## [6.27.1] - 2026-03-18
+
+### Fixed
+- Purple Lab (loki web): web-app/server.py was missing from npm package -- loki web failed with "server not found" error on any npm install
+- Added web-app/server.py to package.json files array
+
 # Changelog
 
 All notable changes to Loki Mode will be documented in this file.
@@ -148,9 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reuses quality gate logic from loki review (shellcheck, eslint, security patterns)
 
 ## [6.21.0] - 2026-03-18
-
-### Added
-- `loki onboard` command: instant project analysis and CLAUDE.md generation
-- Scans directory structure, package files, README, CI configs to detect project type
-- Language detection: JavaScript/TypeScript, Python, Rust, Go, Ruby, Java/Kotlin, C/C++, Bash
-- Framework detection: React, Next.js, Vue, Svelte, Express, Fastify, Django, Flask, FastAPI, Rails
