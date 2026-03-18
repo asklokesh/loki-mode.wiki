@@ -4,6 +4,19 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## v6.29.0 (2026-03-18)
+
+### New Features
+- BMAD story priority ordering by MVP/phase label: stories from MVP epics are queued first, then Phase 2, then Phase 3
+- Auto-write-back to sprint-status.yml and epics.md checkboxes when stories are completed
+- New CLI flags: --write-back, --completed-story, --completed-stories-file for bmad-adapter.py
+- Priority fields (priority, priority_weight) added to parsed epic and story data
+
+### Changed
+- parse_epics() now extracts phase labels from Epic List section and headings
+- run.sh BMAD queue population sorts stories by priority_weight before queuing
+- track_iteration_complete() triggers bmad_write_back() after successful iterations
+
 ## v6.28.0 (2026-03-18)
 
 ### New Features
@@ -141,16 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Works without API keys -- generates templates/skeletons locally
 - Exit codes: 0=success, 1=no testable files, 2=error
 - Test suite: tests/test-test-command.sh with 15 tests
-
-## [6.23.0] - 2026-03-18
-
-### Added
-- VSCode extension: added 4 new commands to command palette and quick pick menu
-  - "Analyze PRD Complexity (loki plan)" -- opens file picker for PRD, runs loki plan
-  - "Review Code Quality (loki review)" -- runs loki review on current workspace
-  - "Onboard Project (loki onboard)" -- runs loki onboard in terminal
-  - "Run CI Quality Gates (loki ci)" -- runs loki ci on current changes
-- All new commands available via Command Palette (Ctrl+Shift+P) and the Loki quick pick menu
-
-## [6.22.0] - 2026-03-18
-
