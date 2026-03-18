@@ -11,6 +11,10 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.26.4] - 2026-03-18
+
+### Fixed
+- npm package now actually includes web-app/dist/ -- .npmignore had `**/dist/` which excluded it despite package.json files array including it
 ## [6.26.3] - 2026-03-18
 
 ### Fixed
@@ -150,7 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cross-provider auto-failover: automatic provider switching on rate limit (429/529) detection
 - `loki failover` command: status, --enable, --disable, --chain, --test, --reset
 - Failover state persistence in `.loki/state/failover.json`
-- Health checking: API key + CLI version validation per provider
-- Primary recovery: automatic switch-back when primary provider recovers
-- `LOKI_FAILOVER=true` and `LOKI_FAILOVER_CHAIN=X,Y,Z` environment variables
-- Failover event emission for dashboard and telemetry tracking
