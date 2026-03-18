@@ -4,6 +4,17 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## [6.30.3] - 2026-03-18
+
+### Fixed
+- Purple Lab: eliminated network connection explosion (was 27+ unique TCP connections per session)
+  - Server: added timeout_keep_alive=30 to uvicorn so connections are reused
+  - Server: WebSocket now pushes state_update bundles (status + agents + logs) every 2s when running, 30s when idle -- eliminates 3 of 6 polling loops entirely
+  - Frontend: removed usePolling for status, agents, logs -- these now come from WebSocket push
+  - Frontend: kept 30s HTTP fallback for status (safety net when WS is down)
+  - Frontend: memory, checklist, files still poll at 30s (rarely change, not worth pushing)
+- Net result: idle = 1 WS connection + 0 HTTP polls; running = 1 WS connection + 3 slow HTTP polls every 30s
+
 ## [6.30.2] - 2026-03-18
 
 ### Fixed
@@ -143,14 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Dashboard: graceful empty state handling for short/sequential sessions (#54)
-- Overview cards show context-aware messages (Waiting/Pending/Not started) based on session status
-- RARV timeline shows placeholder visualization instead of bare "no data" message
-- Quality gates display all 9 planned gates in pending state before first review
-- Timeline API returns empty response instead of 404 for missing runs
-- Sequential sessions show "Sequential" for agents and "Inline" for tasks
-
-## [6.25.0] - 2026-03-18
-
-### Added
-- Loki Web App: Replit-like web UI for visual PRD-to-code workflow
-- PRD Input panel with template selector (13 templates) and provider picker
