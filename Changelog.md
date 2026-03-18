@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.17.1] - 2026-03-18
+
+### Fixed
+- Added visibility into inter-iteration gap: users now see log messages during quality gates (static analysis, test coverage, code review) and completion council check between RARV iterations. Previously the terminal was silent for minutes between "[Session complete]" and the next iteration start, causing confusion about whether execution was stuck.
+
 ## [6.17.0] - 2026-03-18
 
 ### Added
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tests/test_openspec_adapter.py` - 28 unit tests for adapter
 - `examples/openspec/` - 6 test fixtures (simple, standard, complex, brownfield, partial, malformed)
 
-### Improvements
-- Mutual exclusivity check for `--openspec` and `--bmad-project` flags
-- Warning when all OpenSpec tasks are already completed
-- Delta context injection in agent prompts (ADDED/MODIFIED/REMOVED awareness)
-- OpenSpec task queue bridge (parallel to BMAD queue bridge)
