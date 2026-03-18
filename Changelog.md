@@ -4,6 +4,12 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## [6.27.2] - 2026-03-18
+
+### Fixed
+- Purple Lab: tighten CORS from wildcard (*) to localhost only (127.0.0.1:57375 and localhost:57375)
+- Added full Docker Compose E2E test harness (tests/docker/, docker-compose.test.yml) -- 20/20 tests pass
+
 ## [6.27.1] - 2026-03-18
 
 ### Fixed
@@ -148,9 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Output formats: json (machine-parseable), markdown (terminal), github (PR comments)
 - GitHub PR comment posting via --github-comment (requires GITHUB_TOKEN)
 - Configurable failure thresholds via --fail-on (critical, high, medium, low)
-- Exit codes: 0=pass, 1=threshold exceeded, 2=error
-- Example GitHub Actions workflow: .github/workflows/loki-ci-example.yml
-- Test suite: tests/test-ci-command.sh with 14 tests
-- Reuses quality gate logic from loki review (shellcheck, eslint, security patterns)
-
-## [6.21.0] - 2026-03-18
