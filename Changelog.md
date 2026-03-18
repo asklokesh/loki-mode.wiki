@@ -4,6 +4,18 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## v6.30.0 (2026-03-18)
+
+### New Features
+- `loki share` command: upload session reports as shareable GitHub Gists in one command
+- Supports `--private` flag for secret gists (default: public)
+- Supports `--format text|markdown|html` flag (default: markdown)
+- Graceful fallback when gh CLI is missing or not authenticated
+- Shell completions updated for bash and zsh
+
+### Tests
+- New test suite: tests/test-share-command.sh (8 tests)
+
 ## v6.29.0 (2026-03-18)
 
 ### New Features
@@ -142,15 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `loki test` command: AI-powered test generation for any language/framework
-- Auto-detects language (JavaScript, TypeScript, Python, Go, Rust, Java, Ruby, Shell)
-- Auto-detects test framework (jest, vitest, mocha, pytest, go-test, cargo-test, junit, rspec, bats)
-- Extracts testable constructs (functions, classes, exports) and generates test skeletons
-- Source selection: --file (single file), --dir (directory), --changed (git diff, default)
-- Test framework override: --format (force specific framework)
-- Coverage targeting: --coverage (default 80%)
-- Dry-run mode: --dry-run (preview without writing)
-- JSON output: --json (machine-readable for CI integration)
-- Custom output directory: --output
-- Works without API keys -- generates templates/skeletons locally
-- Exit codes: 0=success, 1=no testable files, 2=error
-- Test suite: tests/test-test-command.sh with 15 tests
