@@ -11,6 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.23.0] - 2026-03-18
+
+### Added
+- VSCode extension: added 4 new commands to command palette and quick pick menu
+  - "Analyze PRD Complexity (loki plan)" -- opens file picker for PRD, runs loki plan
+  - "Review Code Quality (loki review)" -- runs loki review on current workspace
+  - "Onboard Project (loki onboard)" -- runs loki onboard in terminal
+  - "Run CI Quality Gates (loki ci)" -- runs loki ci on current changes
+- All new commands available via Command Palette (Ctrl+Shift+P) and the Loki quick pick menu
+
 ## [6.22.0] - 2026-03-18
 
 ### Added
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Bug Fixes
 - **simple-todo-app.md**: Added project structure, database schema, API endpoints, testing section, and success criteria to pass quality audit
 - **api-only.md**: Added project structure, data model, expanded testing section, and added success criteria
-- **e-commerce.md**: Removed undocumented 'reviews' from features (no schema/API supported it)
-- **full-stack-demo.md**: Expanded project structure, made tests required instead of optional, added acceptance criteria
-
-## v6.13.0 - Real Demo Execution
-
-### Features
-- **`loki demo` rewrite**: Replaced simulated/fake demo with real execution that runs `loki start` on a bundled template. Supports `--dir`, `--provider`, `--dry-run` flags. Shows project summary and offers to open result in browser.
-
-## v6.12.5 - Remote Control Autonomous Permissions
-
