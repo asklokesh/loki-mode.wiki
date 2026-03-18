@@ -4,6 +4,12 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## v6.33.1 (2026-03-18)
+
+### Bug Fixes
+- Fix `loki metrics` version display (was hardcoded to v6.32.0 instead of reading runtime version)
+- Pass `LOKI_SKILL_DIR` env var to metrics Python heredoc for proper version detection
+
 ## v6.33.0 (2026-03-18)
 
 ### New Features
@@ -148,9 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Separated Purple Lab (web-app/) from Loki Dashboard (dashboard/) -- they are now fully independent products
 - Dashboard server (port 57374) no longer serves web-app files; only serves dashboard-ui/dist/ and dashboard/static/
 - Purple Lab server (port 57375) runs standalone via web-app/server.py with no dashboard dependency
-- `loki web` starts web-app/server.py directly (not dashboard/server.py)
-- PRD Input is the landing hero -- full-width on first load, dashboard panels shown only after session starts
-- Start Build actually POSTs to /api/session/start and launches a real loki subprocess
-- Stop button wired to /api/session/stop
-- Branding updated to Purple Lab throughout (title, header, copy)
-- Fixed asyncio.iscoroutinefunction deprecation in server.py
