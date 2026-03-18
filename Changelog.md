@@ -11,6 +11,21 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.22.0] - 2026-03-18
+
+### Added
+- `loki ci` command: CI/CD quality gate integration for GitHub Actions, GitLab CI, Jenkins, CircleCI
+- Auto-detects CI environment from standard env vars (GITHUB_ACTIONS, GITLAB_CI, JENKINS_URL, CIRCLECI)
+- PR diff review with static analysis, security scanning, and anti-pattern detection
+- Test suggestions for changed files (--test-suggest) with language-aware test path generation
+- Output formats: json (machine-parseable), markdown (terminal), github (PR comments)
+- GitHub PR comment posting via --github-comment (requires GITHUB_TOKEN)
+- Configurable failure thresholds via --fail-on (critical, high, medium, low)
+- Exit codes: 0=pass, 1=threshold exceeded, 2=error
+- Example GitHub Actions workflow: .github/workflows/loki-ci-example.yml
+- Test suite: tests/test-ci-command.sh with 14 tests
+- Reuses quality gate logic from loki review (shellcheck, eslint, security patterns)
+
 ## [6.21.0] - 2026-03-18
 
 ### Added
@@ -138,19 +153,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`loki demo` rewrite**: Replaced simulated/fake demo with real execution that runs `loki start` on a bundled template. Supports `--dir`, `--provider`, `--dry-run` flags. Shows project summary and offers to open result in browser.
 
 ## v6.12.5 - Remote Control Autonomous Permissions
-
-### Bug Fixes
-- **`loki remote` bypass permissions**: Added `--permission-mode bypassPermissions` to `claude remote-control` invocations so spawned remote sessions can actually use Read, Write, and Bash tools. Without this, Loki Mode was blocked from operating in remote sessions.
-
-## v6.12.4 - Remote Control Trust Fix (Direct Config Write)
-
-### Bug Fixes
-- **`loki remote` auto-trust via config**: Previous approach (piping `/exit` to `claude`) could not interact with the TUI trust dialog. Now writes `hasTrustDialogAccepted: true` directly to `~/.claude.json` projects config, which is the actual trust storage used by Claude Code. Uses `os.path.realpath()` to handle macOS symlinks (`/tmp` -> `/private/tmp`).
-
-## v6.12.3 - Remote Control Zero-Friction Trust
-
-### Bug Fixes
-- **`loki remote` zero-friction trust**: Auto-trust workspace by piping `/exit` to `claude` instead of requiring manual interaction. Fully automatic recovery from untrusted workspace errors.
-
-## v6.12.2 - Remote Control Trust Fix (set -e)
 
