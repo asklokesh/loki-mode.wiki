@@ -4,6 +4,25 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## v6.32.0 (2026-03-18)
+
+### New Features
+- `loki metrics` command: session productivity reporter that analyzes past Loki Mode sessions
+  - Reads `.loki/` session data (orchestrator state, queue, efficiency metrics, memory)
+  - Aggregates stats: iterations completed, agents deployed, tasks completed, success rate
+  - Git integration: lines added/removed, commits, files changed, tests written
+  - Time saved estimate: total_iterations x 15min per iteration
+  - ASCII stats card output -- screenshot-worthy formatted report
+  - `--json` flag for machine-readable output
+  - `--last N` flag to analyze only the last N sessions
+  - `--save` flag writes METRICS.md to project root
+  - `--share` flag uploads report as GitHub Gist
+  - `prometheus` subcommand preserves legacy Prometheus/OpenMetrics dashboard fetch
+  - Shell completions updated for bash and zsh
+
+### Tests
+- New test suite: tests/test-metrics-command.sh (12 tests)
+
 ## v6.31.0 (2026-03-18)
 
 ### New Features
@@ -135,22 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard no longer stops when loki session finishes -- persists for post-session analysis, metrics, and browsing
 - Dashboard no longer crashes when idle -- removed orphan watchdog that killed the server when no active session was detected
 - Dashboard returns clean "idle" status when no .loki/ directory exists instead of crashing
-
-## [6.26.1] - 2026-03-18
-
-### Fixed
-- `loki web` now works correctly: web app is served by the dashboard FastAPI server on port 57374 instead of a separate static file server that could not proxy API calls
-- Added web-app/dist/ to npm package files so the web app is included in global installs
-- Web app SPA catch-all route serves index.html for client-side routing
-
-## [6.25.2] - 2026-03-18
-
-### Fixed
-- Added missing `loki web` CLI command -- v6.25.0 shipped the web app but the CLI command to launch it was not included
-- `loki web` serves the built web app, auto-starts the dashboard API, opens browser
-- Subcommands: start (default), stop, status. Options: --port, --no-open, --no-api
-## [6.26.0] - 2026-03-18
-
-### Added
-- `loki web` CLI command: serves the web app, auto-starts dashboard API, opens browser
-  - Subcommands: start (default), stop, status. Options: --port, --no-open, --no-api
