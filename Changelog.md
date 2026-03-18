@@ -11,6 +11,14 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.17.2] - 2026-03-18
+
+### Added
+- `loki stats` command: comprehensive session statistics (token usage, quality gates, efficiency, budget tracking)
+- `--json` flag for programmatic JSON output
+- `--efficiency` flag for per-iteration token and cost breakdown
+- Graceful handling of missing data files (shows N/A for unavailable metrics)
+
 ## [6.17.1] - 2026-03-18
 
 ### Fixed
@@ -146,11 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Supports ADDED/MODIFIED/REMOVED delta specs for brownfield development
   - Complexity classification (simple/standard/complex/enterprise)
   - Scenario-based verification mapping (GIVEN/WHEN/THEN)
-  - Follows BMAD adapter pattern (CLI flag -> validation -> adapter -> queue bridge)
-
-### New Files
-- `autonomy/openspec-adapter.py` - Stdlib-only Python adapter (~480 lines)
-- `skills/openspec-integration.md` - Delta-aware development skill module
-- `tests/test_openspec_adapter.py` - 28 unit tests for adapter
-- `examples/openspec/` - 6 test fixtures (simple, standard, complex, brownfield, partial, malformed)
-
