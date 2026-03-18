@@ -11,6 +11,19 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.25.0] - 2026-03-18
+
+### Added
+- Loki Web App: Replit-like web UI for visual PRD-to-code workflow
+- PRD Input panel with template selector (13 templates) and provider picker
+- Agent Dashboard with live status, color-coded agent cards, phase indicators
+- RARV Phase Visualizer with SVG circular animation and iteration counter
+- Terminal Output with color-coded log levels, auto-scroll, timestamp formatting
+- Control Bar with phase, complexity, model tier, task count, uptime display
+- WebSocket + REST API integration with auto-reconnect and polling hooks
+- Vite + React 19 + TypeScript + Tailwind, matches autonomi.dev design system exactly
+- Production build: 214KB JS (66KB gzipped) + 15KB CSS (4KB gzipped)
+
 ## [6.24.0] - 2026-03-18
 
 ### Added
@@ -141,16 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [6.16.0] - 2026-03-17
 
 ### Added
-- Dashboard memory browser: FTS5 full-text search with collection filtering and result display
-- Dashboard memory browser: storage backend stats showing backend type, entry counts, database size, FTS5 status
-- Dashboard: quality gates and RARV timeline components now wired into standalone dashboard pages
-- Dashboard bundle: 6 previously unexported components now registered and available (quality-gates, rarv-timeline, run-manager, audit-viewer, api-keys, tenant-switcher)
-
-## v6.15.1 - BMAD Adapter Path Resolution and Sprint-Status Integration
-
-### Fixed
-- BMAD adapter path resolution broken for global npm installs -- resolve_script_path now used instead of dirname "$0" fallback which resolved to bin/ symlink directory
-- BMAD sprint-status.yml now read and parsed -- completed/done stories are skipped when populating the task queue, preventing re-implementation of already-completed work
-
-## v6.15.0 - SQLite Memory Backend and MCP Memory Tools
-
