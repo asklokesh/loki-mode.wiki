@@ -4,6 +4,24 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## v6.33.0 (2026-03-18)
+
+### New Features
+- `loki watch [prd-path]` command: auto-rerun on PRD file changes
+  - Monitors a PRD file and automatically re-runs `loki start` when the file is saved
+  - Enables a tight edit-PRD-see-results development loop
+  - Auto-detects PRD files: prd.md, PRD.md, or first *.md in current directory
+  - Native filesystem watching: fswatch (macOS), inotifywait (Linux), stat polling fallback
+  - `--once` flag: run once immediately then exit
+  - `--interval N` flag: poll interval in seconds for fallback watcher (default: 2)
+  - `--no-auto-start` flag: watch but do not auto-start, just print change timestamps
+  - `--debounce N` flag: wait N seconds after change before triggering (default: 3)
+  - Graceful shutdown: Ctrl+C stops any running loki session and exits cleanly
+  - Shell completions updated for bash
+
+### Tests
+- New test suite: tests/test-watch-command.sh (12 tests)
+
 ## v6.32.1 (2026-03-18)
 
 ### Fixed
@@ -136,21 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stop button wired to /api/session/stop
 - Branding updated to Purple Lab throughout (title, header, copy)
 - Fixed asyncio.iscoroutinefunction deprecation in server.py
-- Validated: security review APPROVED, E2E tests 9/9 PASS, path traversal blocked
-
-## [6.26.6] - 2026-03-18
-
-### Fixed
-- web-app/dist/ now committed to git and included in npm package -- root .gitignore had `dist/` which excluded it from the repo, so CI never had the built files to publish
-## [6.26.5] - 2026-03-18
-
-### Fixed
-- npm package actually includes web-app/dist/ now -- replaced `**/dist/` npmignore pattern (which blocked all dist dirs including web-app) with specific exclusions for dashboard-ui/dist/ and vscode-extension/dist/ only
-## [6.26.4] - 2026-03-18
-
-### Fixed
-- npm package now actually includes web-app/dist/ -- .npmignore had `**/dist/` which excluded it despite package.json files array including it
-## [6.26.3] - 2026-03-18
-
-### Fixed
-- Security: path traversal vulnerability in SPA catch-all route -- now uses realpath() + containment check (found by review council)
