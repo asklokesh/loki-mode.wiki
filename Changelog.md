@@ -11,6 +11,21 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.20.0] - 2026-03-18
+
+### Added
+- `loki review` standalone code review command with diff-based quality gates
+- Review sources: uncommitted changes, staged (--staged), GitHub PR (--pr), files/dirs, since commit (--since)
+- Security scanning: hardcoded secrets, SQL injection, eval/exec, unsafe deserialization, disabled SSL
+- Static analysis integration: shellcheck, eslint detection and execution
+- Code style checks: file length, line length, TODO/FIXME markers
+- Anti-pattern detection: console.log artifacts, bare except clauses, hardcoded IPs
+- Structured output with severity ratings (CRITICAL/HIGH/MEDIUM/LOW/INFO)
+- JSON output (--format json) for CI/CD integration
+- Severity filtering (--severity level) to show only findings at or above a threshold
+- Exit codes: 0 (clean), 1 (HIGH findings), 2 (CRITICAL findings)
+- Test suite: `tests/test-review-command.sh` with 6 tests
+
 ## [6.19.0] - 2026-03-18
 
 ### Added
@@ -139,18 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Normalizes to Loki-native formats (PRD, task queue, delta context)
   - Supports ADDED/MODIFIED/REMOVED delta specs for brownfield development
   - Complexity classification (simple/standard/complex/enterprise)
-  - Scenario-based verification mapping (GIVEN/WHEN/THEN)
-  - Mutual exclusivity with --bmad-project flag
-  - Warning on all-completed task lists
-  - Delta context injection in agent prompts
-
-### Bug Fixes
-- **`loki remote` auto-trust**: Automatically trusts workspace via `claude -p` before launching remote-control, eliminating manual trust step
-- **OpenSpec adapter parser**: Fixed "Previously" annotation extraction for inline format, fixed "Deprecated" reason extraction for narrative descriptions
-- **CLI adapter invocation**: Fixed adapter running with --validate only (never generating output files)
-
-### New Files
-- `autonomy/openspec-adapter.py` -- Stdlib-only Python adapter (~480 lines)
-- `skills/openspec-integration.md` -- Delta-aware development skill module
-- `tests/test_openspec_adapter.py` -- 28 unit tests
-- `examples/openspec/` -- 6 test fixtures
