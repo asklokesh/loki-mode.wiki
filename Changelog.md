@@ -4,6 +4,13 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## [6.30.2] - 2026-03-18
+
+### Fixed
+- Purple Lab: Start Build button appeared to do nothing after click -- POST /api/session/start returned 200 but UI stayed on PRD screen because isRunning state only updated on next poll cycle (up to 30s in idle). Now immediately transitions to running view on successful start response.
+- Stop button now immediately transitions back to PRD/idle view on success.
+- PRDInput onSubmit prop typed as Promise<void> to ensure await works correctly in component.
+
 ## [6.30.1] - 2026-03-18
 
 ### Fixed
@@ -147,10 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Loki Web App: Replit-like web UI for visual PRD-to-code workflow
 - PRD Input panel with template selector (13 templates) and provider picker
-- Agent Dashboard with live status, color-coded agent cards, phase indicators
-- RARV Phase Visualizer with SVG circular animation and iteration counter
-- Terminal Output with color-coded log levels, auto-scroll, timestamp formatting
-- Control Bar with phase, complexity, model tier, task count, uptime display
-- WebSocket + REST API integration with auto-reconnect and polling hooks
-- Vite + React 19 + TypeScript + Tailwind, matches autonomi.dev design system exactly
-- Production build: 214KB JS (66KB gzipped) + 15KB CSS (4KB gzipped)
