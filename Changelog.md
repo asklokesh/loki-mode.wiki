@@ -11,6 +11,21 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.38.4] - 2026-03-19
+
+### Fixed
+- Purple Lab: file content viewer now works for past sessions -- new `GET /api/sessions/{id}/file?path=` endpoint reads files from completed project directories with path traversal protection (previously only worked during active sessions, returning 400 for past builds)
+- Purple Lab: ProjectWorkspace uses session-scoped file endpoint so clicking files in the file tree actually loads content
+- Purple Lab: terminal output contained in fixed-height scrollable window (was growing infinitely, pushing page content down)
+- Purple Lab: error boundaries wrap all monitoring panels -- component crashes show retry button instead of blanking entire app
+- Purple Lab: session state persisted to sessionStorage -- page refresh during active build no longer flashes landing page
+- Purple Lab: null guards on agent type and phase toLowerCase calls (fixes TypeError crash when agents have undefined type)
+
+### Added
+- ProjectWorkspace component: full IDE-like view with file tree sidebar, code viewer, and HTML preview iframe
+- "View Project" primary CTA button after build completes -- opens ProjectWorkspace with file browser
+- ErrorBoundary component with retry button for graceful crash recovery
+
 ## [6.38.3] - 2026-03-19
 
 ### Added
@@ -139,18 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added Contributor License Agreement (CLA.md) requirement for all external contributions
 - Added CLA Assistant GitHub Action workflow (.github/workflows/cla.yml) for automated CLA checking on PRs
 - Updated PR template with CLA acknowledgment checkbox
-- Tracked pending CLA signatures for 2 external contributors (@ziadsawalha PR #11, @jpreyesm03 commit 6b677c3)
-
-### Security
-- Dashboard: OIDC JWT authentication, PID race condition fix, WebSocket broadcast hardening (#144)
-
-### Fixed
-- CLI: `loki export json` and `loki export timeline` now check for jq upfront with a helpful install message instead of silently failing (#138)
-- Events: `EventBus` now cleans up background threads on destruction via `__del__`, `close()`, and context manager support (#133)
-- Events: processed event ID set is now pruned before disk write, preventing unbounded growth when disk writes fail (#132)
-- Purple Lab: session detail regex now accepts project names with dots (e.g., `project-1.0`) (#136)
-- Memory: `evaluate_thresholds()` now logs a warning when a threshold metric is missing instead of silently skipping it (#128)
-- Purple Lab: API URLs no longer hardcoded to localhost -- derived from `window.location.origin` for remote deployments (#114)
-- Purple Lab: WebSocket disconnect now clears stale state, forcing fallback to HTTP polling (#113)
-- MCP: `validate_path()` now checks intermediate symlink targets in chain to prevent escapes through multi-hop symlinks (#131)
-- MCP: `loki_start_project` PRD path now validated with `validate_path()` to prevent path traversal (#131)
