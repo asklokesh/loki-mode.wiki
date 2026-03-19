@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.38.0] - 2026-03-19
+
+### Fixed
+- CI failure on Python 3.13: tests/test_runs.py fixtures missing tenant_id (NOT NULL constraint added in v6.37.8)
+
 ## [6.37.9] - 2026-03-19
 
 ### Fixed
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added LICENSE-CHANGE-NOTICE.md explaining what changed and what is/isn't affected
 
 ## [6.36.5] - 2026-03-19
-
-### Fixed
-- Memory: `EpisodeCluster.to_dict()` now uses `getattr()` instead of `.get()` for EpisodeTrace dataclass instances in `memory/consolidation.py` (#134)
-- MCP: module-level `_state_manager` and `_learning_collector` singletons are now cleaned up via `cleanup_mcp_singletons()` registered with `atexit`, preventing file handle leaks on server restart (#130)
-- State: `VersionVector.concurrent_with()` now returns True for identical vectors, matching causality semantics where equal vectors represent independent events with the same knowledge (#129)
