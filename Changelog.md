@@ -11,6 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.37.2] - 2026-03-19
+
+### Fixed
+- Purple Lab: model tier display now uses actual RARV iteration mapping instead of heuristic model name matching (#140)
+- Purple Lab: file content errors show specific error messages with retry button instead of generic text (#121)
+- Purple Lab: removed stale hardcoded template fallback list, shows user warning when templates fail to load (#119)
+- Purple Lab: plan output parsing tries JSON first, falls back to tighter regex with ANSI stripping (#117)
+- Dashboard: API client error handler safely parses non-JSON error responses (HTML, plain text) (#109)
+- Dashboard: overview component uses AbortController to cancel stale requests on unmount/re-render (#108)
+
 ## [6.37.1] - 2026-03-19
 
 ### Fixed
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Product: Provider selector unified to single source of truth (Header), all buttons labeled intuitively
 - Testing: All 8 features validated via 3-round UAT (Security, Product, Integration reviewers)
 - All 23 existing E2E tests still pass (docker compose, local pytest)
-
-## [6.34.0] - 2026-03-18
-
-### Added - Purple Lab GTM Feature Complete
-- ControlBar: Stop, Pause, and Resume buttons now visible during active sessions (previously read-only status bar)
-- PRDInput: Optional project directory field -- type a path or leave blank to auto-create under ~/purple-lab-projects/
-- FileBrowser: File content viewer -- click any file in the tree to view it inline with syntax highlighting
-- Terminal: Scroll lock toggle (Live/Locked) -- auto-scrolls to latest output when Live, freezes when Locked so you can read
-- Running state: PRD summary banner shows first 60 chars of what is being built
-- CLI: loki web --prd path/to/prd.md pre-fills the PRD textarea from a file
