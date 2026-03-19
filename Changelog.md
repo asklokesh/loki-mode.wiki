@@ -11,6 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.37.5] - 2026-03-19
+
+### Fixed
+- CLI: watch PRD auto-detect now verifies file is readable before proceeding (#67)
+- CLI: config set rejects invalid budget values (negative, zero, non-numeric) (#68)
+- CLI: agent run captures subagent exit code and surfaces non-zero as failure (#72)
+- Orchestrator: detect_complexity checks PRD content length and section count, not just file count (#74)
+- CLI: loki metrics clears stale data from prior sessions at run start (#75)
+- CLI: cmd_pause warns when session is running in perpetual mode where PAUSE is ignored (#84)
+
 ## [6.37.4] - 2026-03-19
 
 ### Security
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Session history now shows real status (not "Unknown") for past builds -- infers completed/started/in_progress/empty from project contents when session.json is absent
 - Past builds in session history are clickable and open a read-only viewer with PRD preview, file tree, and session logs
-- Cluster lifecycle hooks now expand `$LOKI_CLUSTER_*` env var references in hook commands -- previously `shell=False` passed literal `$LOKI_CLUSTER_NAME` to `echo` instead of the value (test-platform-infra.sh Test 7)
-- Remove null byte from CHANGELOG.md that was causing GitHub to render it as binary
-
-## [6.36.0] - 2026-03-19
-
-### Fixed
-- CRITICAL: Stop session now kills the entire process group (catches loki child processes), cancels the reader task, and closes stdout pipes -- previously only killed the parent process leaving orphaned children, leaked file descriptors, and accumulated background tasks across start/stop cycles
-- CRITICAL: Race condition on concurrent start requests -- session state mutations now protected by asyncio.Lock preventing double-spawned loki processes
-- CRITICAL: Replaced deprecated `asyncio.get_event_loop()` with `asyncio.get_running_loop()` across 6 call sites (Python 3.12+ compatibility)
-- CRITICAL: UI screen flashing/blank during state transitions -- HTTP status poll now only runs when WebSocket is disconnected, eliminating stale data that caused `isRunning` to flip and unmount/remount the entire layout
