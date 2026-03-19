@@ -4,6 +4,13 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+# Changelog
+
+All notable changes to Loki Mode will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
 ## [6.35.1] - 2026-03-19
 
 ### Fixed
@@ -41,13 +48,13 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ## [6.33.1] - 2026-03-18
 
-### Bug Fixes
+### Fixed
 - Fix `loki metrics` version display (was hardcoded to v6.32.0 instead of reading runtime version)
 - Pass `LOKI_SKILL_DIR` env var to metrics Python heredoc for proper version detection
 
 ## [6.33.0] - 2026-03-18
 
-### New Features
+### Added
 - `loki watch [prd-path]` command: auto-rerun on PRD file changes
   - Monitors a PRD file and automatically re-runs `loki start` when the file is saved
   - Enables a tight edit-PRD-see-results development loop
@@ -72,7 +79,7 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ## [6.32.0] - 2026-03-18
 
-### New Features
+### Added
 - `loki metrics` command: session productivity reporter that analyzes past Loki Mode sessions
   - Reads `.loki/` session data (orchestrator state, queue, efficiency metrics, memory)
   - Aggregates stats: iterations completed, agents deployed, tasks completed, success rate
@@ -91,7 +98,7 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ## [6.31.0] - 2026-03-18
 
-### New Features
+### Added
 - `loki explain [path]` command: analyze any codebase and generate a plain-English architectural explanation
   - Executive summary, architecture overview, technology stack, key patterns, getting started, and contributor guide
   - Auto-detects language, framework, build system, test framework, CI/CD, and architecture patterns
@@ -125,7 +132,7 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ## [6.30.0] - 2026-03-18
 
-### New Features
+### Added
 - `loki share` command: upload session reports as shareable GitHub Gists in one command
 - Supports `--private` flag for secret gists (default: public)
 - Supports `--format text|markdown|html` flag (default: markdown)
@@ -137,7 +144,7 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ## [6.29.0] - 2026-03-18
 
-### New Features
+### Added
 - BMAD story priority ordering by MVP/phase label: stories from MVP epics are queued first, then Phase 2, then Phase 3
 - Auto-write-back to sprint-status.yml and epics.md checkboxes when stories are completed
 - New CLI flags: --write-back, --completed-story, --completed-stories-file for bmad-adapter.py
@@ -147,10 +154,3 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 - parse_epics() now extracts phase labels from Epic List section and headings
 - run.sh BMAD queue population sorts stories by priority_weight before queuing
 - track_iteration_complete() triggers bmad_write_back() after successful iterations
-
-## [6.28.0] - 2026-03-18
-
-### New Features
-- `loki init` project scaffolding: creates project directory, prd.md from template, .loki/ config, README.md, and git init
-- Expanded template gallery from 13 to 22 templates (added ai-chatbot, api-only, blog-platform, e-commerce, full-stack-demo, rest-api-auth, saas-starter, simple-todo-app, static-landing-page)
-- New flags: --template/-t TYPE, --no-git, --stdout, --dry-run
