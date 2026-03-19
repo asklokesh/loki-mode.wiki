@@ -11,6 +11,13 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.36.1] - 2026-03-19
+
+### Fixed
+- Session history now shows real status (not "Unknown") for past builds
+- Past builds in session history are clickable and open the PRD/files/logs viewer
+- Remove null byte from CHANGELOG.md that was causing GitHub to render it as binary
+
 ## [6.36.0] - 2026-03-19
 
 ### Fixed
@@ -147,10 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Purple Lab: stop polling all API endpoints when idle -- status now polls every 30s (was 2s) when no session running; agents/logs/memory/checklist/files polling pauses entirely until session starts. Eliminates 57+ unnecessary network requests visible in browser devtools.
-
-## [6.30.0] - 2026-03-18
-
-### Added
-- `loki share` command: upload session reports as shareable GitHub Gists in one command
-- Supports `--private` flag for secret gists (default: public)
-- Supports `--format text|markdown|html` flag (default: markdown)
