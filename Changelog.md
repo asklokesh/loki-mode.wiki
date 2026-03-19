@@ -11,6 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.37.6] - 2026-03-19
+
+### Fixed
+- CLI: cmd_explain --json validates jq is available before processing (#71)
+- CLI: cmd_stop with session ID prints success/failure feedback (#63)
+- CLI: loki watch rejects decimal and octal interval/debounce values (#61)
+- CLI: web --port validates port availability before binding (#73)
+- CLI: cmd_remote checks ~/.ssh directory exists before launching (#79)
+- Orchestrator: completion-council warns on invalid COUNCIL_CHECK_INTERVAL instead of silently overriding (#83)
+
 ## [6.37.5] - 2026-03-19
 
 ### Fixed
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [6.36.2] - 2026-03-19
 
-### Fixed
-- Dashboard not refreshing in Claude Code sessions: `_get_loki_dir()` used relative `.loki/` path which resolved to the dashboard server's CWD (loki-mode install dir), not the project directory where `run.sh` writes state. Now resolves via LOKI_DIR env var -> CWD/.loki -> ~/.loki fallback chain.
-- Dashboard WebSocket was passive (never pushed `.loki/` state). Added `_push_loki_state_loop()` background task that watches `dashboard-state.json` for changes and broadcasts `status_update` messages every 2s when running (30s idle), transforming raw state to StatusResponse-compatible format.
-- Dashboard overview component now connects WebSocket on mount so server-push state updates are received in real-time (supplements existing 5s HTTP polling)
-
-## [6.36.1] - 2026-03-19
-
-### Fixed
-- Session history now shows real status (not "Unknown") for past builds -- infers completed/started/in_progress/empty from project contents when session.json is absent
-- Past builds in session history are clickable and open a read-only viewer with PRD preview, file tree, and session logs
