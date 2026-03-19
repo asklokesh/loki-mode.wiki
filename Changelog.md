@@ -11,6 +11,13 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.37.8] - 2026-03-19
+
+### Fixed
+- Web App: file browser TreeNode starts collapsed by default, lazy-rendering children only when expanded to prevent browser freeze on large trees (#120)
+- Dashboard: tenant_id is now required in ProjectCreate schema, preventing orphaned projects without a tenant (#112)
+- Dashboard: cost calculation uses round() to 4 decimal places throughout, fixing float precision loss for large amounts (#111)
+
 ## [6.37.7] - 2026-03-19
 
 ### Fixed
@@ -147,10 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Purple Lab: CORS origins are now configurable via `PURPLE_LAB_CORS_ORIGINS` env var (comma-separated list), enabling remote and Docker deployments that were previously blocked by hardcoded localhost-only origins (#135)
-- Purple Lab: path traversal protection now uses `Path.relative_to()` instead of `str.startswith()`, preventing the prefix-collision edge case where `/tmp/proj` would incorrectly match `/tmp/projother`; symlink chains that escape the project base are also rejected (#115)
-
-## [6.36.3] - 2026-03-19
-
-### Fixed
-- Orchestrator reliability: initialize `file_count` before use to prevent unbound variable errors in run.sh (#66)
-- Orchestrator reliability: add guards in `load_ledger_context` to handle missing or malformed ledger files gracefully (#62)
