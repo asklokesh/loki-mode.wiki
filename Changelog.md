@@ -11,6 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.38.3] - 2026-03-19
+
+### Added
+- Project Workspace: full-screen file browser and HTML preview panel after a build completes
+- "View Project -- Browse Files and Preview" CTA button appears post-build in the dashboard
+- File tree with recursive expand/collapse, language-specific icons, file size display
+- Code viewer with language-based syntax coloring (20+ extensions supported)
+- Live HTML preview panel with sandboxed iframe for web projects
+- Auto-loads index.html preview on workspace open when present in project output
+
 ## [6.38.2] - 2026-03-19
 
 ### Fixed
@@ -144,13 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Purple Lab: WebSocket disconnect now clears stale state, forcing fallback to HTTP polling (#113)
 - MCP: `validate_path()` now checks intermediate symlink targets in chain to prevent escapes through multi-hop symlinks (#131)
 - MCP: `loki_start_project` PRD path now validated with `validate_path()` to prevent path traversal (#131)
-- Memory: namespace validation uses allowlist (alphanumeric, hyphen, underscore) in `MemoryStorage`, `with_namespace()`, and `NamespaceManager` to block path traversal (#127)
-- Memory: `_cleanup_stale_locks()` uses elapsed-time comparison instead of wall-clock datetime, preventing breakage on clock skew (#126)
-- Dashboard: `broadcast()` iterates over `list(active_connections)` to prevent modification during iteration (#101)
-- Dashboard: JSON reads from `.loki/` catch `OSError` alongside `JSONDecodeError` for concurrent write resilience (#88)
-- Orchestrator: adversarial prompt heredoc uses quoted delimiter to prevent shell variable expansion in diff content (#78)
-- CLI: `loki web --port` validates port is numeric and within 1-65535 range before binding (#73)
-
-## [6.36.6] - 2026-03-19
-
-### Fixed
