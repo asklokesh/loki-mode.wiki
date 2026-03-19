@@ -11,6 +11,19 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.36.6] - 2026-03-19
+
+### Fixed
+- CI: `loki ci --pr --github-comment --format github` no longer fails with `unbound variable: report_timestamp_` -- trailing underscore typo fixed in `autonomy/loki` line 16742 (#145)
+
+### Changed
+- License transitioned from MIT to Business Source License 1.1 (BSL 1.1)
+- Free for personal, internal, academic, and non-commercial use
+- Commercial use that competes with Loki Mode requires a separate license from Autonomi, Inc.
+- Each version automatically converts to Apache License 2.0 four years after release (Change Date: March 19, 2030)
+- Updated license references across all distribution channels: package.json, vscode-extension, Python SDK (pyproject.toml), TypeScript SDK, README badge and section
+- Added LICENSE-CHANGE-NOTICE.md explaining what changed and what is/isn't affected
+
 ## [6.36.5] - 2026-03-19
 
 ### Fixed
@@ -141,16 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [6.32.0] - 2026-03-18
 
 ### Added
-- `loki metrics` command: session productivity reporter that analyzes past Loki Mode sessions
-  - Reads `.loki/` session data (orchestrator state, queue, efficiency metrics, memory)
-  - Aggregates stats: iterations completed, agents deployed, tasks completed, success rate
-  - Git integration: lines added/removed, commits, files changed, tests written
-  - Time saved estimate: total_iterations x 15min per iteration
-  - ASCII stats card output -- screenshot-worthy formatted report
-  - `--json` flag for machine-readable output
-  - `--last N` flag to analyze only the last N sessions
-  - `--save` flag writes METRICS.md to project root
-  - `--share` flag uploads report as GitHub Gist
-  - `prometheus` subcommand preserves legacy Prometheus/OpenMetrics dashboard fetch
-  - Shell completions updated for bash and zsh
-
