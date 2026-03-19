@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.38.2] - 2026-03-19
+
+### Fixed
+- fix: auto-recreate /opt/homebrew/bin symlinks on macOS after Node version upgrade (postinstall)
+
 ## [6.38.1] - 2026-03-19
 
 ### Fixed
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [6.36.6] - 2026-03-19
 
 ### Fixed
-- CI: `loki ci --pr --github-comment --format github` no longer fails with `unbound variable: report_timestamp_` -- trailing underscore typo fixed in `autonomy/loki` line 16742 (#145)
-
-### Changed
-- License transitioned from MIT to Business Source License 1.1 (BSL 1.1)
-- Free for personal, internal, academic, and non-commercial use
