@@ -4,6 +4,22 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## [6.35.0] - 2026-03-18
+
+### Added - Purple Lab CLI Feature Integration Complete
+- loki plan: Pre-build estimate panel -- shows complexity, cost, iterations, time before confirming start
+- loki report: Post-build report generation -- HTML/Markdown shareable reports with full session analysis
+- loki share: One-click GitHub Gist sharing from report panel
+- Provider panel: Provider switching in UI (Claude, Codex, Gemini) with state unified in Header
+- loki metrics: Session metrics tab/button showing iterations, quality gates, tokens, time saved
+- Quick mode: Toggle for lightweight 3-iteration builds (vs full RARV cycle)
+- Session history: Browse past builds when idle, organized by date with PRD snippet and status
+- loki onboard: In-app repository analysis (generates CLAUDE.md from existing code)
+- Security: Path traversal protection on onboard endpoint, 1MB PRD size cap on plan/start
+- Product: Provider selector unified to single source of truth (Header), all buttons labeled intuitively
+- Testing: All 8 features validated via 3-round UAT (Security, Product, Integration reviewers)
+- All 23 existing E2E tests still pass (docker compose, local pytest)
+
 ## [6.34.0] - 2026-03-18
 
 ### Added - Purple Lab GTM Feature Complete
@@ -138,19 +154,3 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 ### Fixed
 - Purple Lab: tighten CORS from wildcard (*) to localhost only (127.0.0.1:57375 and localhost:57375)
 - Added full Docker Compose E2E test harness (tests/docker/, docker-compose.test.yml) -- 20/20 tests pass
-
-## [6.27.1] - 2026-03-18
-
-### Fixed
-- Purple Lab (loki web): web-app/server.py was missing from npm package -- loki web failed with "server not found" error on any npm install
-- Added web-app/server.py to package.json files array
-
-# Changelog
-
-All notable changes to Loki Mode will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
-## [6.27.0] - 2026-03-18
-
