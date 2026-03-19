@@ -4,6 +4,13 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## [6.35.1] - 2026-03-19
+
+### Fixed
+- Python CI test failure: moved `pytest_plugins` from `tests/docker/conftest.py` to top-level `conftest.py` to comply with pytest requirements for non-top-level conftest files
+- Added `pytest.ini` to exclude Docker integration tests from default test run (they require a live server and are meant for Docker CI only)
+- All 483 Python unit tests now pass across Python 3.10, 3.11, 3.12, 3.13
+
 ## [6.35.0] - 2026-03-18
 
 ### Added - Purple Lab CLI Feature Integration Complete
@@ -147,10 +154,3 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 - `loki init` project scaffolding: creates project directory, prd.md from template, .loki/ config, README.md, and git init
 - Expanded template gallery from 13 to 22 templates (added ai-chatbot, api-only, blog-platform, e-commerce, full-stack-demo, rest-api-auth, saas-starter, simple-todo-app, static-landing-page)
 - New flags: --template/-t TYPE, --no-git, --stdout, --dry-run
-- Template categories: Simple, Standard, Complex
-
-## [6.27.2] - 2026-03-18
-
-### Fixed
-- Purple Lab: tighten CORS from wildcard (*) to localhost only (127.0.0.1:57375 and localhost:57375)
-- Added full Docker Compose E2E test harness (tests/docker/, docker-compose.test.yml) -- 20/20 tests pass
