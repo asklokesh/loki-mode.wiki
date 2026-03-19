@@ -11,6 +11,27 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.37.4] - 2026-03-19
+
+### Security
+- OIDC JWT: reject tokens when PyJWT is not installed unless explicitly opted in via LOKI_OIDC_SKIP_SIGNATURE_VERIFY (#86)
+- Dashboard: TaskCreate.title and ProjectCreate.name strip/reject control characters (#110)
+- Dashboard: TaskMove validates status transitions via state machine, rejects invalid transitions with 422 (#95)
+- Dashboard: subtask creation detects circular parent references, rejects with 422 (#96)
+
+### Fixed
+- Dashboard: WebSocket rate limiter uses per-connection uuid4 key when client IP is unavailable (#90)
+- Dashboard: rate limiter evicts by last-access time instead of creation time for proper LRU behavior (#99, #100)
+- Dashboard: episode listing uses heapq.nlargest to avoid sorting all files before paginating (#93)
+- Dashboard: project listing uses batch task count query instead of N+1 selectinload, adds limit/offset pagination (#103)
+- Dashboard: registry sync wrapped with asyncio.wait_for 30s timeout (#105)
+- Dashboard: concurrent .loki/ JSON reads retry once on JSONDecodeError with 100ms backoff (#88)
+- Dashboard: log file reading uses errors='replace' for non-UTF-8 content (#91)
+- Dashboard: missing index.html returns 503 JSON error instead of 200 HTML (#92)
+- Shell: diff_content written with printf instead of echo to prevent variable expansion (#78)
+- CLI: council report handles corrupted state.json with friendly error message (#76)
+- CLI: migrate start validates prerequisite phase artifacts exist before running (#81)
+
 ## [6.37.3] - 2026-03-19
 
 ### Fixed
@@ -133,24 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CRITICAL: Race condition on concurrent start requests -- session state mutations now protected by asyncio.Lock preventing double-spawned loki processes
 - CRITICAL: Replaced deprecated `asyncio.get_event_loop()` with `asyncio.get_running_loop()` across 6 call sites (Python 3.12+ compatibility)
 - CRITICAL: UI screen flashing/blank during state transitions -- HTTP status poll now only runs when WebSocket is disconnected, eliminating stale data that caused `isRunning` to flip and unmount/remount the entire layout
-- HIGH: `SessionState.reset()` did not cancel the reader task -- tasks accumulated across start/stop cycles causing memory leaks and open file descriptor exhaustion
-- HIGH: `_broadcast()` iterated over mutable `ws_clients` set during send -- concurrent WebSocket disconnects could cause RuntimeError; now iterates over a copy
-- HIGH: Stop handler in frontend silently swallowed all errors and unconditionally set `isRunning=false` -- now checks backend response and clears stale WebSocket state on stop
-- HIGH: `StatusOverview` and `ControlBar` components returned `null` when status was null during transitions -- caused entire running layout to briefly unmount showing blank screen; now render placeholder values
-- HIGH: WebSocket push_task not properly awaited on cancellation -- could leave tasks in undefined state; now awaited with CancelledError handling
-- Subprocess now spawned with `start_new_session=True` for clean process group kill on stop
-
-### Added
-- `/health` endpoint for load balancer and orchestrator health checks
-- WebSocket disconnect indicator already visible in header (verified working)
-
-## [6.35.1] - 2026-03-19
-
-### Fixed
-- Python CI test failure: moved `pytest_plugins` from `tests/docker/conftest.py` to top-level `conftest.py` to comply with pytest requirements for non-top-level conftest files
-- Added `pytest.ini` to exclude Docker integration tests from default test run (they require a live server and are meant for Docker CI only)
-- All 483 Python unit tests now pass across Python 3.10, 3.11, 3.12, 3.13
-
-## [6.35.0] - 2026-03-18
-
-### Added - Purple Lab CLI Feature Integration Complete
