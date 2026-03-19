@@ -14,9 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [6.37.7] - 2026-03-19
 
 ### Fixed
-- Dashboard: pause/resume API now verifies loki process is alive via PID file before signaling; response includes `process_verified` field (#94)
-- Dashboard: task list status normalization consistent across all three sources (state.json, queue/*.json, queue/*.md); `inProgress` always maps to `in_progress` (#89)
-- CLI: closed stale issues for features already implemented: heredoc types_file via env var (#64), telemetry persistent opt-out via ~/.loki/config (#77), zsh completions via completions/_loki (#80), cmd_voice delegates to voice.sh module (#85)
+- CLI: agent list/info Python heredoc passes types_file via env var instead of shell interpolation (#64)
+- CLI: telemetry stop/start commands for persistent opt-out across sessions via ~/.loki/config (#77)
+- CLI: completions updated with telemetry and agent subcommands for both bash and zsh (#80)
+- CLI: cmd_voice replaced with stub pointing to tracking issue (#85)
+- Dashboard: pause/resume API returns 503 when loki process is not running or does not respond within 5s (#94)
+- Orchestrator: run.sh respects persistent TELEMETRY_DISABLED from ~/.loki/config on startup (#77)
 
 ## [6.37.6] - 2026-03-19
 
@@ -151,6 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Orchestrator reliability: initialize `file_count` before use to prevent unbound variable errors in run.sh (#66)
 - Orchestrator reliability: add guards in `load_ledger_context` to handle missing or malformed ledger files gracefully (#62)
-- Orchestrator reliability: PRD conflict resolution no longer overwrites user-specified PRD when a session already exists (#60)
-- CLI safety: `require_jq` now returns exit code 1 on failure instead of silently continuing, preventing cascading errors in dependent commands (#57)
-- CLI safety: `cmd_init` checks for an active session before initializing and exits cleanly if one exists (#70)
