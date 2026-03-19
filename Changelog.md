@@ -39,13 +39,13 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 - Server: GET /api/session/prd-prefill, POST /api/session/pause, POST /api/session/resume endpoints
 - 23 E2E tests pass (docker compose -f docker-compose.test.yml up --abort-on-container-exit)
 
-## v6.33.1 (2026-03-18)
+## [6.33.1] - 2026-03-18
 
 ### Bug Fixes
 - Fix `loki metrics` version display (was hardcoded to v6.32.0 instead of reading runtime version)
 - Pass `LOKI_SKILL_DIR` env var to metrics Python heredoc for proper version detection
 
-## v6.33.0 (2026-03-18)
+## [6.33.0] - 2026-03-18
 
 ### New Features
 - `loki watch [prd-path]` command: auto-rerun on PRD file changes
@@ -63,14 +63,14 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 ### Tests
 - New test suite: tests/test-watch-command.sh (12 tests)
 
-## v6.32.1 (2026-03-18)
+## [6.32.1] - 2026-03-18
 
 ### Fixed
 - postinstall: detect when npm global bin dir is not in PATH and print clear fix instructions
 - Fixes "command not found: loki" for users with Homebrew-managed Node.js (affects npm prefix pointing to keg dir)
 - Also suggests Homebrew tap as alternative install method
 
-## v6.32.0 (2026-03-18)
+## [6.32.0] - 2026-03-18
 
 ### New Features
 - `loki metrics` command: session productivity reporter that analyzes past Loki Mode sessions
@@ -89,7 +89,7 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 ### Tests
 - New test suite: tests/test-metrics-command.sh (12 tests)
 
-## v6.31.0 (2026-03-18)
+## [6.31.0] - 2026-03-18
 
 ### New Features
 - `loki explain [path]` command: analyze any codebase and generate a plain-English architectural explanation
@@ -123,7 +123,7 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 ### Fixed
 - Purple Lab: stop polling all API endpoints when idle -- status now polls every 30s (was 2s) when no session running; agents/logs/memory/checklist/files polling pauses entirely until session starts. Eliminates 57+ unnecessary network requests visible in browser devtools.
 
-## v6.30.0 (2026-03-18)
+## [6.30.0] - 2026-03-18
 
 ### New Features
 - `loki share` command: upload session reports as shareable GitHub Gists in one command
@@ -135,7 +135,7 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 ### Tests
 - New test suite: tests/test-share-command.sh (8 tests)
 
-## v6.29.0 (2026-03-18)
+## [6.29.0] - 2026-03-18
 
 ### New Features
 - BMAD story priority ordering by MVP/phase label: stories from MVP epics are queued first, then Phase 2, then Phase 3
@@ -148,7 +148,7 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 - run.sh BMAD queue population sorts stories by priority_weight before queuing
 - track_iteration_complete() triggers bmad_write_back() after successful iterations
 
-## v6.28.0 (2026-03-18)
+## [6.28.0] - 2026-03-18
 
 ### New Features
 - `loki init` project scaffolding: creates project directory, prd.md from template, .loki/ config, README.md, and git init
