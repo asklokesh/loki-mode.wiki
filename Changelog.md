@@ -4,6 +4,18 @@ See [CHANGELOG.md](https://github.com/asklokesh/loki-mode/blob/main/CHANGELOG.md
 
 ---
 
+## [6.34.0] - 2026-03-18
+
+### Added - Purple Lab GTM Feature Complete
+- ControlBar: Stop, Pause, and Resume buttons now visible during active sessions (previously read-only status bar)
+- PRDInput: Optional project directory field -- type a path or leave blank to auto-create under ~/purple-lab-projects/
+- FileBrowser: File content viewer -- click any file in the tree to view it inline with syntax highlighting
+- Terminal: Scroll lock toggle (Live/Locked) -- auto-scrolls to latest output when Live, freezes when Locked so you can read
+- Running state: PRD summary banner shows first 60 chars of what is being built
+- CLI: loki web --prd path/to/prd.md pre-fills the PRD textarea from a file
+- Server: GET /api/session/prd-prefill, POST /api/session/pause, POST /api/session/resume endpoints
+- 23 E2E tests pass (docker compose -f docker-compose.test.yml up --abort-on-container-exit)
+
 ## v6.33.1 (2026-03-18)
 
 ### Bug Fixes
@@ -142,15 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [6.27.0] - 2026-03-18
 
-### Added
-- `loki report` command -- session report generator with text, markdown, and HTML output formats
-- Report reads .loki/ session data (autonomy state, quality gates, agents, queue, council, events)
-- Flags: `--format text|markdown|html`, `--output <file>`, `--no-gates`, `--no-agents`, `--no-timeline`
-- HTML output uses dark theme with inline CSS (no external deps), highlights pass/fail status
-- Graceful empty state when .loki/ directory has no data
-- 10 tests in tests/test-report-command.sh
-
-### Changed
-- Separated Purple Lab (web-app/) from Loki Dashboard (dashboard/) -- they are now fully independent products
-- Dashboard server (port 57374) no longer serves web-app files; only serves dashboard-ui/dist/ and dashboard/static/
-- Purple Lab server (port 57375) runs standalone via web-app/server.py with no dashboard dependency
