@@ -11,6 +11,17 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.44.0] - 2026-03-20
+
+### Added
+- Workspace tab system in Project Workspace: Code, Preview, Config, Secrets, PRD tabs for structured navigation
+- Build controls: Stop, Pause, Resume buttons with real-time session status polling
+- Full process tree cleanup on `loki web stop`: SIGTERM then SIGKILL for all loki-run child processes
+
+### Changed
+- File tree visibility improvements: larger chevrons, more readable file size labels, higher contrast delete button
+- Orphan process cleanup now kills entire process trees (catches claude/codex/gemini child processes that survive parent death)
+
 ## [6.43.0] - 2026-03-20
 
 ### Added
@@ -143,14 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [6.37.7] - 2026-03-19
 
 ### Fixed
-- CLI: agent list/info Python heredoc passes types_file via env var instead of shell interpolation (#64)
-- CLI: telemetry stop/start commands for persistent opt-out across sessions via ~/.loki/config (#77)
-- CLI: completions updated with telemetry and agent subcommands for both bash and zsh (#80)
-- CLI: cmd_voice replaced with stub pointing to tracking issue (#85)
-- Dashboard: pause/resume API returns 503 when loki process is not running or does not respond within 5s (#94)
-- Orchestrator: run.sh respects persistent TELEMETRY_DISABLED from ~/.loki/config on startup (#77)
-
-## [6.37.6] - 2026-03-19
-
-### Fixed
-- CLI: cmd_explain --json validates jq is available before processing (#71)
