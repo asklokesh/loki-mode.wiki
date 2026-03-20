@@ -11,6 +11,12 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.38.5] - 2026-03-19
+
+### Fixed
+- `loki web` start/stop/status lifecycle fully robust: start auto-kills orphaned processes blocking the port instead of erroring with "Port already in use"; stop kills processes by port when PID file is missing; status detects orphan processes via port check and shows their PID with cleanup instructions
+- All `loki web` subcommands return exit code 0 on success (was returning 1 from lsof/rm failures under set -e)
+
 ## [6.38.4] - 2026-03-19
 
 ### Fixed
@@ -148,9 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PRD editor: no unsaved content warning on page close -- added beforeunload handler and localStorage auto-save (#123)
 - Codex: CODEX_MODEL_REASONING_EFFORT renamed to LOKI_CODEX_REASONING_EFFORT with backward compat (#139)
 
-## [6.37.0] - 2026-03-19
-
-### Changed
-- Added Contributor License Agreement (CLA.md) requirement for all external contributions
-- Added CLA Assistant GitHub Action workflow (.github/workflows/cla.yml) for automated CLA checking on PRs
-- Updated PR template with CLA acknowledgment checkbox
