@@ -11,6 +11,18 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.44.1] - 2026-03-20
+
+### Fixed
+- Start Build does nothing: add setIsRunning(true) after startSession so the UI enters running state immediately
+- File DELETE API: send path in JSON body instead of query param (was causing 422 Unprocessable Entity)
+- File SAVE API: include path in request body alongside content (was missing, causing 422)
+- Config tab provider buttons: add onClick handler, api.setProvider call, and active state highlighting
+- _kill_orphan_loki_processes: run via executor to avoid blocking the event loop
+
+### Removed
+- Header.tsx: deleted as dead code (unused component)
+
 ## [6.44.0] - 2026-03-20
 
 ### Added
@@ -142,15 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Web App: file browser TreeNode lazy-renders children in chunks of 100 with "show more" button, preventing browser freeze on directories with 1000+ files (#120)
 - Dashboard: Project.tenant_id changed from nullable to non-nullable with DB constraint, preventing orphaned projects without a tenant (#112)
-- Dashboard: cost calculations use round() to 6 decimal places (was 4), fixing float precision loss above ~$100K (#111)
-
-## [6.37.8] - 2026-03-19
-
-### Fixed
-- Web App: file browser TreeNode starts collapsed by default, lazy-rendering children only when expanded to prevent browser freeze on large trees (#120)
-- Dashboard: tenant_id is now required in ProjectCreate schema, preventing orphaned projects without a tenant (#112)
-- Dashboard: cost calculation uses round() to 4 decimal places throughout, fixing float precision loss for large amounts (#111)
-
-## [6.37.7] - 2026-03-19
-
-### Fixed
