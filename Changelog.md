@@ -11,6 +11,14 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.41.0] - 2026-03-19
+
+### Added
+- Tab system: open multiple files simultaneously, click tabs to switch, close tabs with unsaved changes warning, modified indicator dot on tabs
+- Quick Open (Cmd/Ctrl+P): fuzzy file search modal -- type to filter, Enter to open, Escape to close
+- Preview auto-refresh: saving HTML/CSS/JS files automatically reloads the preview iframe
+- File tree flattening utility for quick open search index
+
 ## [6.40.0] - 2026-03-19
 
 ### Added
@@ -146,11 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Dashboard: WebSocket rate limiter uses per-connection uuid4 key when client IP is unavailable (#90)
 - Dashboard: rate limiter evicts by last-access time instead of creation time for proper LRU behavior (#99, #100)
-- Dashboard: episode listing uses heapq.nlargest to avoid sorting all files before paginating (#93)
-- Dashboard: project listing uses batch task count query instead of N+1 selectinload, adds limit/offset pagination (#103)
-- Dashboard: registry sync wrapped with asyncio.wait_for 30s timeout (#105)
-- Dashboard: concurrent .loki/ JSON reads retry once on JSONDecodeError with 100ms backoff (#88)
-- Dashboard: log file reading uses errors='replace' for non-UTF-8 content (#91)
-- Dashboard: missing index.html returns 503 JSON error instead of 200 HTML (#92)
-- Shell: diff_content written with printf instead of echo to prevent variable expansion (#78)
-- CLI: council report handles corrupted state.json with friendly error message (#76)
