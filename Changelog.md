@@ -11,6 +11,22 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.45.0] - 2026-03-20
+
+### Added
+- Smart preview detection: auto-detect project type (web-app, API, static-site, library, Go, Rust, containerized) for Preview tab
+- Secrets management: full CRUD UI with add/delete/show-hide, ENV_VAR validation, injected into builds
+- Non-blocking AI Chat: polling pattern with task_id, 5-min timeout guard
+- Provider-aware cost tracking: claude/codex/gemini pricing rates
+- Action progress indicators: spinner with elapsed timer for Review/Test/Explain
+- 32 Playwright E2E tests covering all API endpoints, UI navigation, IDE workspace, accessibility
+- Preview-info API endpoint: GET /api/sessions/{id}/preview-info returns project type and dev command
+
+### Fixed
+- loki web stop now kills only Purple Lab sessions (tracked PIDs), leaves external sessions alone
+- loki web stop also stops Loki Dashboard on port 57374
+- Orphan process cleanup: kills entire process tree with SIGKILL escalation
+
 ## [6.44.1] - 2026-03-20
 
 ### Fixed
@@ -138,19 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - fix: auto-recreate /opt/homebrew/bin symlinks on macOS after Node version upgrade (postinstall)
 
-## [6.38.1] - 2026-03-19
-
-### Fixed
-- CI failure: test_api_v2.py seed_project fixture and test_tenants.py backward-compat tests missing tenant_id (NOT NULL constraint added in v6.37.8)
-- Removed stale backward-compatibility tests that tested tenant_id=None (behavior removed in v6.37.8); replaced with tests that verify tenant isolation
-
-## [6.38.0] - 2026-03-19
-
-### Fixed
-- CI failure on Python 3.13: tests/test_runs.py fixtures missing tenant_id (NOT NULL constraint added in v6.37.8)
-
-## [6.37.9] - 2026-03-19
-
-### Fixed
-- Web App: file browser TreeNode lazy-renders children in chunks of 100 with "show more" button, preventing browser freeze on directories with 1000+ files (#120)
-- Dashboard: Project.tenant_id changed from nullable to non-nullable with DB constraint, preventing orphaned projects without a tenant (#112)
