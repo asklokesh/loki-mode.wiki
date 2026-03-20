@@ -11,6 +11,22 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.39.0] - 2026-03-19
+
+### Added
+- URL-based project routing: `/project/:sessionId` URLs persist across refresh (React Router)
+- Live preview server: `GET /api/sessions/:id/preview/:path` serves project files with correct MIME types, enabling HTML/CSS/JS preview in iframe
+- ProjectPage component with lazy loading (code-split 8.4KB chunk)
+- Line numbers in code viewer with hover highlighting
+- File size and type display in code viewer header
+- Scroll position resets when switching files
+- Session state persistence: provider, active tab, current PRD survive page refresh via sessionStorage
+
+### Changed
+- Session history navigation uses URL (`/project/:id`) instead of in-memory state
+- "View Project" button navigates to URL route instead of loading inline
+- Preview iframe uses real URL (`/api/sessions/:id/preview/index.html`) instead of srcDoc, so relative CSS/JS/image assets load correctly
+
 ## [6.38.5] - 2026-03-19
 
 ### Fixed
@@ -138,19 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [6.37.2] - 2026-03-19
 
 ### Fixed
-- Purple Lab: model tier display now uses actual RARV iteration mapping instead of heuristic model name matching (#140)
-- Purple Lab: file content errors show specific error messages with retry button instead of generic text (#121)
-- Purple Lab: removed stale hardcoded template fallback list, shows user warning when templates fail to load (#119)
-- Purple Lab: plan output parsing tries JSON first, falls back to tighter regex with ANSI stripping (#117)
-- Dashboard: API client error handler safely parses non-JSON error responses (HTML, plain text) (#109)
-- Dashboard: overview component uses AbortController to cancel stale requests on unmount/re-render (#108)
-
-## [6.37.1] - 2026-03-19
-
-### Fixed
-- Security: macOS /tmp symlink bypassed onboard path traversal check -- now uses Path.relative_to() with resolved paths (#137)
-- Windows: start_new_session and os.killpg are Unix-only -- added platform-guarded process group handling (#124)
-- Terminal: log lines lost when switching from WebSocket to HTTP polling -- now merges with dedup instead of replacing (#122)
-- PRD editor: no unsaved content warning on page close -- added beforeunload handler and localStorage auto-save (#123)
-- Codex: CODEX_MODEL_REASONING_EFFORT renamed to LOKI_CODEX_REASONING_EFFORT with backward compat (#139)
-
