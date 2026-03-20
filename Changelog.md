@@ -11,6 +11,35 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.50.0] - 2026-03-20 - Purple Lab v2: Production IDE Platform
+
+### Added
+- Real interactive terminal (pexpect PTY + xterm.js) with multi-tab support
+- Dev server manager with auto-detection for 8+ frameworks (Vite, Next.js, Django, Flask, Express, Go, Rust)
+- HTTP/WebSocket proxy for live preview with HMR support
+- SSE streaming for AI chat (20x faster than polling)
+- File watcher with 200ms debounce and auto-refresh
+- PostgreSQL database models (User, Project, Session, Secret, AuditLog)
+- JWT + OAuth authentication (GitHub, Google) with CSRF protection
+- Local mode: full functionality without database or auth
+- Docker Compose for full-stack deployment
+- Kubernetes manifests (Deployment, Service, Ingress, HPA, StatefulSet, NetworkPolicy, PDB)
+- 74 new tests (26 E2E + 35 unit + 13 integration)
+- Skeleton loading components, error boundaries, empty states
+- Keyboard shortcuts (Cmd+S/P/B/?) with help modal
+- 4-step onboarding overlay for new users
+- 404 page, mobile responsive sidebar
+
+### Fixed
+- Terminal tab no longer destroys state on tab switch (CSS visibility)
+- PTY reuse on reconnect prevents orphaned processes
+- OAuth callback flow with proper code exchange
+- Auth middleware correctly blocks when DB configured but auth module missing
+- Dev server crash detection in both starting and running states
+- Streaming chat immutable state updates (React anti-pattern fixed)
+- File watcher clears notification on file switch
+- Session stop now cleans up all resources (PTY, dev server, file watcher)
+
 ## [6.45.1] - 2026-03-20
 
 ### Fixed
@@ -125,32 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Session history navigation uses URL (`/project/:id`) instead of in-memory state
 - "View Project" button navigates to URL route instead of loading inline
-- Preview iframe uses real URL (`/api/sessions/:id/preview/index.html`) instead of srcDoc, so relative CSS/JS/image assets load correctly
-
-## [6.38.5] - 2026-03-19
-
-### Fixed
-- `loki web` start/stop/status lifecycle fully robust: start auto-kills orphaned processes blocking the port instead of erroring with "Port already in use"; stop kills processes by port when PID file is missing; status detects orphan processes via port check and shows their PID with cleanup instructions
-- All `loki web` subcommands return exit code 0 on success (was returning 1 from lsof/rm failures under set -e)
-
-## [6.38.4] - 2026-03-19
-
-### Fixed
-- Purple Lab: file content viewer now works for past sessions -- new `GET /api/sessions/{id}/file?path=` endpoint reads files from completed project directories with path traversal protection (previously only worked during active sessions, returning 400 for past builds)
-- Purple Lab: ProjectWorkspace uses session-scoped file endpoint so clicking files in the file tree actually loads content
-- Purple Lab: terminal output contained in fixed-height scrollable window (was growing infinitely, pushing page content down)
-- Purple Lab: error boundaries wrap all monitoring panels -- component crashes show retry button instead of blanking entire app
-- Purple Lab: session state persisted to sessionStorage -- page refresh during active build no longer flashes landing page
-- Purple Lab: null guards on agent type and phase toLowerCase calls (fixes TypeError crash when agents have undefined type)
-
-### Added
-- ProjectWorkspace component: full IDE-like view with file tree sidebar, code viewer, and HTML preview iframe
-- "View Project" primary CTA button after build completes -- opens ProjectWorkspace with file browser
-- ErrorBoundary component with retry button for graceful crash recovery
-
-## [6.38.3] - 2026-03-19
-
-### Added
-- Project Workspace: full-screen file browser and HTML preview panel after a build completes
-- "View Project -- Browse Files and Preview" CTA button appears post-build in the dashboard
-- File tree with recursive expand/collapse, language-specific icons, file size display
