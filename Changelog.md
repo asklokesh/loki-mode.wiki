@@ -11,6 +11,20 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.42.0] - 2026-03-20
+
+### Added
+- Multi-page web app: Projects page (session browser with filtering), Templates page (13 PRD templates with categories), Settings page (provider selection, version info)
+- AI Chat panel: in-session conversational interface using `loki quick` for mid-run steering and clarifications
+- Activity panel: real-time activity feed showing agent actions as they happen
+- Cost tracker: live token usage and cost display per session
+- UI component library: Badge, Button, Card, ContextMenu, IconButton shared components
+- URL-based routing for all web app pages (react-router)
+
+### Changed
+- Home page refactored to dedicated HomePage component with improved layout
+- All web app components updated for consistency with new UI library
+
 ## [6.41.0] - 2026-03-19
 
 ### Added
@@ -140,17 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CLI: config set rejects invalid budget values (negative, zero, non-numeric) (#68)
 - CLI: agent run captures subagent exit code and surfaces non-zero as failure (#72)
 - Orchestrator: detect_complexity checks PRD content length and section count, not just file count (#74)
-- CLI: loki metrics clears stale data from prior sessions at run start (#75)
-- CLI: cmd_pause warns when session is running in perpetual mode where PAUSE is ignored (#84)
-
-## [6.37.4] - 2026-03-19
-
-### Security
-- OIDC JWT: reject tokens when PyJWT is not installed unless explicitly opted in via LOKI_OIDC_SKIP_SIGNATURE_VERIFY (#86)
-- Dashboard: TaskCreate.title and ProjectCreate.name strip/reject control characters (#110)
-- Dashboard: TaskMove validates status transitions via state machine, rejects invalid transitions with 422 (#95)
-- Dashboard: subtask creation detects circular parent references, rejects with 422 (#96)
-
-### Fixed
-- Dashboard: WebSocket rate limiter uses per-connection uuid4 key when client IP is unavailable (#90)
-- Dashboard: rate limiter evicts by last-access time instead of creation time for proper LRU behavior (#99, #100)
