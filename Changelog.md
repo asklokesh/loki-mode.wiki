@@ -11,6 +11,15 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.45.1] - 2026-03-20
+
+### Fixed
+- Stale "running" status: check session.json mtime, mark completed if idle > 5 min
+- Preview showing raw JSON error: verify entry file exists before setting preview URL
+- Add "Build" button to IDE workspace so users can start builds from project page
+- Hide .loki/ folder from file tree (internal state, not user files)
+- Normalize status labels: completion_promise_fulfilled -> Completed
+
 ## [6.45.0] - 2026-03-20
 
 ### Added
@@ -145,12 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Project Workspace: full-screen file browser and HTML preview panel after a build completes
 - "View Project -- Browse Files and Preview" CTA button appears post-build in the dashboard
 - File tree with recursive expand/collapse, language-specific icons, file size display
-- Code viewer with language-based syntax coloring (20+ extensions supported)
-- Live HTML preview panel with sandboxed iframe for web projects
-- Auto-loads index.html preview on workspace open when present in project output
-
-## [6.38.2] - 2026-03-19
-
-### Fixed
-- fix: auto-recreate /opt/homebrew/bin symlinks on macOS after Node version upgrade (postinstall)
-
