@@ -11,6 +11,19 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.43.0] - 2026-03-20
+
+### Added
+- Context menu on file tree (right-click for Open, Preview, Run Tests, View Docs, Delete)
+- Template prefill: selecting a template on the Templates page now pre-populates the PRD input on Home
+- AI chat panel: added Max mode alongside Quick and Standard
+- Preview URL bar with history (back/forward navigation) in Project Workspace
+
+### Changed
+- ProjectWorkspace preview panel now tracks navigation history with back/forward controls and editable URL bar
+- PRDInput accepts initialPrd prop to support template injection from TemplatesPage
+
+
 ## [6.42.0] - 2026-03-20
 
 ### Added
@@ -141,16 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - CLI: cmd_explain --json validates jq is available before processing (#71)
-- CLI: cmd_stop with session ID prints success/failure feedback (#63)
-- CLI: loki watch rejects decimal and octal interval/debounce values (#61)
-- CLI: web --port validates port availability before binding (#73)
-- CLI: cmd_remote checks ~/.ssh directory exists before launching (#79)
-- Orchestrator: completion-council warns on invalid COUNCIL_CHECK_INTERVAL instead of silently overriding (#83)
-
-## [6.37.5] - 2026-03-19
-
-### Fixed
-- CLI: watch PRD auto-detect now verifies file is readable before proceeding (#67)
-- CLI: config set rejects invalid budget values (negative, zero, non-numeric) (#68)
-- CLI: agent run captures subagent exit code and surfaces non-zero as failure (#72)
-- Orchestrator: detect_complexity checks PRD content length and section count, not just file count (#74)
