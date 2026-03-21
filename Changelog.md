@@ -11,6 +11,13 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.53.0] - 2026-03-21 - Nested preview detection, terminal WS fix, dev server controls
+
+### Fixed
+- Live preview now detects package.json in immediate subdirectories (nested project structures)
+- Terminal WebSocket close code 4000 handled gracefully — no retry loop when server rejects connection
+- Dev server controls panel always visible in ProjectWorkspace (not conditional on previewInfo.dev_command)
+
 ## [6.52.0] - 2026-03-21 - Cloud readiness: encryption, migrations, linting
 
 ### Added
@@ -147,10 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Multi-page web app: Projects page (session browser with filtering), Templates page (13 PRD templates with categories), Settings page (provider selection, version info)
 - AI Chat panel: in-session conversational interface using `loki quick` for mid-run steering and clarifications
-- Activity panel: real-time activity feed showing agent actions as they happen
-- Cost tracker: live token usage and cost display per session
-- UI component library: Badge, Button, Card, ContextMenu, IconButton shared components
-- URL-based routing for all web app pages (react-router)
-
-### Changed
-- Home page refactored to dedicated HomePage component with improved layout
