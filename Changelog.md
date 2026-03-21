@@ -11,6 +11,20 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.55.0] - 2026-03-21 - Auto-install deps, portless, dev server fixes
+
+### Added
+- Auto-install dependencies before starting dev server (npm install if node_modules missing, pip install if requirements.txt)
+- Portless integration for named .localhost URLs (optional, falls back gracefully)
+- Dev server searches subdirectories for package.json (nested project structures)
+
+### Fixed
+- Preview-info returns "npm run dev" instead of raw script content ("next dev" failed because next is a local dep)
+- Dev server Start button now passes the detected command to the API
+- Dev server start endpoint returns 400 with message instead of crashing with 500
+- Dev server Restart button passes last known command
+- AI Chat filters raw Claude tool-use output ([Tool: Read], [Result], etc.)
+
 ## [6.54.0] - 2026-03-21 - Dev server Start fix, AI Chat noise filter
 
 ### Fixed
@@ -140,17 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Workspace tab system in Project Workspace: Code, Preview, Config, Secrets, PRD tabs for structured navigation
 - Build controls: Stop, Pause, Resume buttons with real-time session status polling
-- Full process tree cleanup on `loki web stop`: SIGTERM then SIGKILL for all loki-run child processes
-
-### Changed
-- File tree visibility improvements: larger chevrons, more readable file size labels, higher contrast delete button
-- Orphan process cleanup now kills entire process trees (catches claude/codex/gemini child processes that survive parent death)
-
-## [6.43.0] - 2026-03-20
-
-### Added
-- Context menu on file tree (right-click for Open, Preview, Run Tests, View Docs, Delete)
-- Template prefill: selecting a template on the Templates page now pre-populates the PRD input on Home
-- AI chat panel: added Max mode alongside Quick and Standard
-- Preview URL bar with history (back/forward navigation) in Project Workspace
-
