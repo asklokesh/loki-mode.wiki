@@ -11,6 +11,29 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.61.0] - 2026-03-22 - Purple Lab Security and Reliability Overhaul
+
+### Security
+- Fixed critical shell injection vulnerability in dev server startup (shell=True with user input)
+- Hardened CORS: restricted methods, headers, and added wildcard origin guard
+- Added Pydantic field validator to reject dangerous shell metacharacters in dev commands
+
+### Fixed
+- Dashboard /api/projects returning 500 on database errors (added proper error handling)
+- Auto-fix tight loop causing resource exhaustion (added exponential backoff + circuit breaker)
+- Process cleanup only killing parent process, leaving orphans (now uses process groups via os.killpg)
+- 15 silent exception handlers in critical code paths (added logging with traceback)
+- Broken skill symlinks after Node.js Homebrew upgrade (enhanced doctor messaging)
+- Pydantic V2 deprecation warnings (Config class -> ConfigDict)
+- FastAPI regex parameter deprecation (regex= -> pattern=)
+- Database init failures silently breaking all DB routes (added error handling and health check)
+
+### Improved
+- WebSocket connection limits (MAX_WS_CLIENTS=50, MAX_TERMINAL_PTYS=20)
+- PID tracking now covers dev server, auto-fix, and chat processes (not just session)
+- Python framework detection reads only first 1KB instead of entire files
+- Doctor command now shows broken symlink target and suggests fix
+
 ## [6.60.0] - 2026-03-21 - MiroFish Market Validation Integration
 
 ### Added
@@ -131,26 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AI Chat filters raw Claude tool-use output ([Tool: Read], [Result], etc.)
 
 ## [6.54.0] - 2026-03-21 - Dev server Start fix, AI Chat noise filter
-
-### Fixed
-- Dev server Start button now passes detected command (was calling API without command, causing "No dev command detected" error)
-- Restart button also passes the last known command
-- AI Chat filters raw Claude tool-use output ([Tool: Read], [Result], [Thinking]) for cleaner display
-
-## [6.53.0] - 2026-03-21 - npm package fix, 58/58 E2E pass, auto-install pexpect
-
-### Fixed
-- npm package now includes auth.py, models.py, crypto.py, migrations/, Dockerfile, K8s manifests
-- postinstall auto-installs Python deps (pexpect, watchdog, httpx) so terminal works out of the box
-- Terminal auto-installs pexpect if missing; closes with code 4000 (no retry loop) if install fails
-- Live preview detects package.json in subdirectories (nested project structures)
-- Dev server controls always visible in preview (users can always start a custom command)
-- All 58 E2E tests pass (0 failures), all 53 backend tests pass
-
-## [6.52.0] - 2026-03-21 - Cloud readiness: encryption, migrations, linting
-
-### Added
-- Fernet encryption for secrets (activates when PURPLE_LAB_SECRET_KEY is set)
-- Alembic database migrations with initial schema (5 tables)
-- ESLint 9 flat config (typescript-eslint + react-hooks + react-refresh)
-- crypto.py module with encrypt_value/decrypt_value helpers
