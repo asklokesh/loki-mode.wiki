@@ -11,6 +11,41 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.76.1] - Magic Modules embedded in RARV-C (autonomous, no CLI invocation needed)
+
+Magic Modules is now woven into the autonomous orchestrator. Users do not run
+`loki magic` commands explicitly. Agents generate, debate, and compound
+components during normal RARV-C phases.
+
+### Added
+- **BOOTSTRAP hook** (`autonomy/run.sh`): design tokens auto-extracted from
+  project at iteration 0; saved to `.loki/magic/tokens.json`.
+- **REASON phase** (`magic/core/prd_scanner.py`): PRD scanner detects UI
+  component mentions (42-keyword vocab + 7 intent markers) and pre-seeds
+  stub specs at `.loki/magic/specs/<Name>.md`.
+- **ACT phase** (`autonomy/run.sh build_prompt`): magic context block
+  injected into agent prompts listing existing specs and the
+  edit-spec-to-regenerate workflow.
+- **VERIFY phase** Gate 12 (`autonomy/run.sh run_magic_debate_gate`): auto
+  runs `magic update` + `magic debate` on most recently changed spec.
+  Blocks iteration if any persona returns severity=block. Controllable
+  via `LOKI_GATE_MAGIC_DEBATE=false`.
+- **COMPOUND phase** (`magic/core/memory_bridge.py`): component generation
+  events captured as episodes; tag clusters with >=80% debate pass rate
+  become semantic patterns; refined tokens become procedural skills.
+  Degrades gracefully when memory package unavailable.
+- **Skill auto-load**: `skills/00-index.md` routes UI-component / design-
+  token / Gate-12 tasks to `skills/magic-modules.md` automatically.
+- **Reference doc**: `references/magic-rarv-integration.md` explains the
+  autonomous flow phase by phase with an end-to-end example.
+- **Integration tests** (`tests/test-magic-rarv.sh`): 8 tests covering PRD
+  scanner, design token extraction, memory bridge degradation, end-to-end
+  magic update from seeded spec.
+
+### Fixed
+- `update_components()` accepts arbitrary kwargs (registry_path etc.) for
+  CLI-call compatibility.
+
 ## [6.76.0] - Magic Modules: spec-driven component generation with multi-persona debate
 
 Inspired by [MagicModules](https://github.com/romannurik/MagicModules-Experiment)
@@ -119,38 +154,3 @@ multi-persona debate (MoMoA) into a native Loki subsystem.
 
 ### Fixed (215 bugs across 20 components)
 - **CLI** (35 bugs): Shell injection via Python interpolation, unbound variable crashes, --mirofish flag eating next arg, template bash 3.2 incompatibility, config type coercion
-- **Orchestrator** (28 bugs): ITERATION_COUNT persistence, stale daily log detection, non-atomic state writes, gate escalation PAUSE path, retry counter counting successes
-- **Purple Lab** (30 bugs): Dead code after stop_session, missing session.reset(), pexpect NameError, secrets missing in chat, pause state not tracked, pip installing into server env
-- **Dashboard** (14 bugs): Unauthenticated token creation, WS close before accept, task state machine missing DONE transitions, file handle leaks, project_id filtering
-- **Completion Council** (10 bugs): TOTAL_DONE_SIGNALS not reset, tail -5 dropping VOTE lines, inconsistent thresholds, convergence ignoring commits, inverted logic
-- **Memory** (13 bugs): Vector search discarding embeddings, deadlock via nested locks, non-atomic layer writes, float comparison rewrites, progressive retrieval unbounded
-- **MCP** (13 bugs): Wrong fallback path, nonexistent sqlite_storage import, L2 distance formula, PRD content discarded, parameter validation
-- **Providers** (7 bugs): Gemini frozen model selection, Codex invalid model injection, auto-detect missing Cline/Aider, Gemini output buffering
-- **Sandbox** (12 bugs): setsid PID tracking, macOS realpath failure, readonly empty state, API key shell expansion, hardcoded container names
-- **Events** (13 bugs): Disconnected event channels, stagnation check never firing, incompatible locking, spin lock blocking Node.js, memory-heavy file reads
-- **State Manager** (7 bugs): ABBA deadlock potential, non-atomic update_state, incorrect concurrent_with semantics, singleton race condition
-- **Adapters** (10 bugs): BMAD indentation destruction, relative path resolution, MiroFish resume re-running pipeline, OpenSpec duplicate headings
-- **Parallel Workflows** (12 bugs): Branch double-prefixing, git add -A staging secrets, non-atomic signal files, merge into wrong branch
-- **GitHub/CI** (6 bugs): Security scan flagging removals, VSCode build step, shell test errors hidden, Homebrew SHA256
-- **Packaging** (10 bugs): state/ missing from npm tarball, missing chmod +x, only Claude symlink in Docker, shell:true in bin wrapper
-- **Templates** (6 bugs): 9 templates missing critical sections, duplicate templates, stale examples, README undocumenting 9 templates
-- **Cross-cutting** (12 bugs): Queue file race conditions, non-atomic session.json, log truncation invalidating indices, temp file leaks
-
-### Added
-- 43 new CLI bug-fix regression tests (tests/test-bugfix-audit.sh)
-- 44 new Purple Lab regression tests (web-app/tests/test_server.py)
-- Bug audit report at docs/BUG-AUDIT-v6.61.0.md (215 bugs documented)
-
-## [6.61.0] - 2026-03-22 - Purple Lab Security and Reliability Overhaul
-
-### Security
-- Fixed critical shell injection vulnerability in dev server startup (shell=True with user input)
-- Hardened CORS: restricted methods, headers, and added wildcard origin guard
-- Added Pydantic field validator to reject dangerous shell metacharacters in dev commands
-
-### Fixed
-- Dashboard /api/projects returning 500 on database errors (added proper error handling)
-- Auto-fix tight loop causing resource exhaustion (added exponential backoff + circuit breaker)
-- Process cleanup only killing parent process, leaving orphans (now uses process groups via os.killpg)
-- 15 silent exception handlers in critical code paths (added logging with traceback)
-- Broken skill symlinks after Node.js Homebrew upgrade (enhanced doctor messaging)
