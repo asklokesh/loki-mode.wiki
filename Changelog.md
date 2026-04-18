@@ -11,6 +11,61 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.77.0] - Claude Opus 4.7 + dynamic model catalog + magic extractor fixes
+
+Two areas of progress this release: (1) Claude Opus 4.7 becomes the default
+Opus-tier model with 1M context and adaptive thinking, and a single catalog
+file replaces hardcoded dated model IDs across providers. (2) Magic Modules
+extractors now work on arbitrary project layouts (not just loki-mode's) and
+the memory bridge's happy path works end-to-end against the real memory API.
+
+### Added
+- **Dynamic model catalog** (`providers/model_catalog.json`, `providers/models.sh`):
+  single source of truth for provider/tier -> model ID mapping. New releases
+  update one JSON file; every provider, doc, and dashboard picks it up.
+  Resolution order: `LOKI_<PROVIDER>_MODEL_<TIER>` env > `LOKI_<PROVIDER>_MODEL` >
+  catalog `latest_<tier>` entry.
+- **Opus 4.7 defaults** (`providers/claude.sh`): 1M context at standard pricing,
+  xhigh default effort, adaptive thinking. Claude CLI aliases `opus`/`sonnet`/
+  `haiku` always resolve to the latest model -- no dated suffixes in shell.
+- **Regression tests** (`tests/test_magic_extractors.py`): 10 unit tests covering
+  design token extraction on generic layouts, PRD compound-name rules, MCP
+  tool registration/callability, and the memory bridge store-then-recall path.
+
+### Fixed
+- **Design token extractor** (`magic/core/design_tokens.py`): previously only
+  scanned loki-mode-specific paths (`web-app/src/`, `dashboard-ui/`) and
+  returned 0 colors / 0 spacing for any other project. Now uses generic
+  `**/*.css`, `**/*.tsx`, etc. patterns with an exclusion list
+  (node_modules, dist, build, caches, VCS).
+- **PRD scanner compound names** (`magic/core/prd_scanner.py`): phrases like
+  "dashboard includes navigation" produced noisy compound names like
+  `DashboardIncludesNavigation`, and "navigation sidebar search bar" spanned
+  two unrelated components into `NavigationSidebarSearchBar`. Stop-word list
+  now covers verb forms (includes, contains, built, ...) and modifier
+  scanning stops at another UI component keyword.
+- **Memory bridge API mismatch** (`magic/core/memory_bridge.py`): previously
+  called `MemoryEngine(project_dir=...)` and `store_episode(content=..., tags=...)`
+  which do not exist. Now correctly uses `MemoryEngine(base_path=...)`,
+  constructs `EpisodeTrace` / `SemanticPattern` dataclasses, and calls
+  `retrieve_relevant(context=..., top_k=...)`.
+
+### Changed
+- `providers/cline.sh` and `providers/aider.sh` default model now resolves
+  from the catalog instead of a hardcoded dated ID.
+- `web-app/src/pages/SettingsPage.tsx` + `SystemSettingsPage.tsx`: default
+  Claude model is `claude-opus-4-7`; undated model IDs throughout.
+- `wiki/Providers.md`, `references/multi-provider.md`, `skills/production.md`,
+  `benchmarks/submission-template/metadata.yaml`: updated to Opus 4.7 and
+  Sonnet 4.6 references.
+
+### Verification
+- `python3 tests/test_magic_extractors.py` -- 10/10 PASS
+- `bash -n providers/{claude,cline,aider,models}.sh autonomy/run.sh` -- all clean
+- `bash -c 'source providers/models.sh; loki_latest_model claude planning'` -> `claude-opus-4-7`
+- Design token extraction on loki-mode itself: 69 colors, 19 spacing, 3 radii,
+  6 typography (previously 0/0 on any non-loki layout).
+
 ## [6.76.1] - Magic Modules embedded in RARV-C (autonomous, no CLI invocation needed)
 
 Magic Modules is now woven into the autonomous orchestrator. Users do not run
@@ -99,58 +154,3 @@ multi-persona debate (MoMoA) into a native Loki subsystem.
 ### Fixed (carried forward from 6.75.x)
 - AI Chat sidebar UX; ProjectWorkspace refactor; ShellCheck green.
 
-## [6.72.0] - 2026-03-24 - Dark Mode, RBAC/Teams, GitPanel, Template Gallery, CI/CD Pipeline, NotificationSystem
-
-### Added
-- **BuildActivityFeed** (sprint-2): Real-time build activity stream in Purple Lab dashboard showing agent actions, file changes, and build events as they happen
-- **DeployPanel** (sprint-2): Integrated deployment control panel with one-click deploy, environment selection, and live deployment status tracking
-- **CheckpointTimeline** (sprint-3): Visual timeline of project checkpoints with diff viewer, restore capability, and checkpoint annotations
-- **ChangePreview** (sprint-3): Side-by-side diff preview of pending changes before applying, with syntax highlighting and file tree navigation
-- **CommandPalette** (sprint-3): Keyboard-driven command palette (Cmd+K) for instant access to all Purple Lab actions, navigation, and agent commands
-- **Dark Mode** (sprint-3): Full dark mode support across the entire Purple Lab dashboard with system preference detection and manual toggle
-- **GitPanel** (sprint-4): Integrated Git panel with branch management, commit history, diff viewer, and one-click push/pull operations
-- **Template Gallery** (sprint-4): Curated gallery of 21+ PRD templates (SaaS, CLI, Discord bot, mobile, etc.) with preview and instant project creation
-- **Screenshot-to-Change** (sprint-4): AI-powered screenshot ingestion that converts visual mockups and design screenshots into implementation tasks
-- **NotificationSystem** (sprint-5): Unified in-app notification system with configurable alerts for build status, agent completions, errors, and deployment events
-- **Teams** (sprint-5): Multi-user team support with shared projects, activity feeds, and collaborative session management
-- **RBAC** (sprint-5): Role-based access control with Admin, Developer, and Viewer roles governing Purple Lab project and agent permissions
-- **CI/CD Pipeline** (sprint-5): Built-in CI/CD pipeline configuration with automatic test running, build verification, and deployment gating
-
-### Fixed (117 bugs from 20-agent parallel hunt)
-- **CLI** (14 fixes): Shell injection via unquoted paths (x14), PID recycling guard, overwrite protection, division by zero, exit->return (x7)
-- **Purple Lab** (8 fixes): Crypto import crash, orphaned processes, path disclosure (x2), arbitrary projectDir, missing size limit, race conditions, input validation
-- **Dashboard** (7 fixes): Unauthenticated token endpoint, unauthenticated focus/token-listing endpoints, file handle leak, input validation (x3), asyncio deprecation
-- **Memory System** (11 fixes): Non-atomic writes, consolidation locking, schema validation, counter overflow, embedding fallback, vector index rebuild, TOCTOU races (x3)
-- **Provider System** (5 fixes): Gemini tier ignored, OAuth health check, stale LOKI_PROVIDER after failover, LOKI_CURRENT_TIER never exported, API key rotation
-- **Integration** (11 fixes): Provider not passed to CLI, wrong state file path, WebSocket ping/pong, file watcher false positives, hardcoded provider, temp file leaks, inflated agent counts, JSON format mismatch, stale status
-- **Session Lifecycle** (6 fixes): Pause signal delay, stop not waiting for exit, checkpoint validation, re-entrancy guard, atomic session.json, iteration count inflation
-- **Docker/Healing** (6 fixes): Health checks, phase transition validation, default case for providers, dead healing hooks, mkdir safety, atomic task writes
-- **E2E** (19 fixes): Prompt validation, WebSocket sequencing, chat history, preview reload, temp file leaks, phantom template, template fixes (x12)
-- **Architecture** (1 fix): Non-atomic phase write in orchestrator
-- **Security**: eval injection flagged, 40+ bare except:pass documented, stale fallback version fixed
-- Helm chart appVersion bumped from 5.52.0 to 6.71.1
-- 3 competitive analyses: bolt.new, Replit+Lovable, Emergence+Claude Code+Codex (1,806 lines)
-- 100 test scenarios: 50 edge cases + 50 enterprise (1,545 lines)
-
-## [6.63.0] - 2026-03-22 - PRD-to-Task Parser with Rich Task Details
-
-### Added
-- `populate_prd_queue()` function in `autonomy/run.sh` -- extracts features/requirements from plain PRD markdown into structured task entries with title, description, acceptance criteria, user stories, priority, and project name
-- PRD parser runs once (idempotent via `.prd-populated` sentinel) and skips if BMAD/OpenSpec/MiroFish adapters already populated tasks
-- Dashboard task API (`GET /api/tasks`) now passes through `acceptance_criteria`, `user_story`, `project`, and `source` fields from queue files
-- `track_iteration_start()` enriched to read next pending task and populate iteration entries with current task context (title, description, acceptance criteria, user story)
-- `load_queue_tasks()` enhanced to produce rich prompt injection for PRD-sourced tasks including description, acceptance criteria, and user stories (legacy payload format still supported)
-
-## [6.62.1] - 2026-03-22 - State Manager Fixes, CI Stability, Config Mappings
-
-### Fixed
-- **State Manager** (7 bugs): ABBA deadlock prevention in refresh_cache, atomic read-modify-write in update_state, correct concurrent_with semantics, singleton race condition with double-checked locking, version cleanup filters orphan temp files, optimistic_update uses deepcopy, _merge_values handles unhashable types
-- **Parallel Workflows**: 12 workflow fixes verified and applied (branch naming, merge, signal files)
-- **CI Test Stability**: Remove cross-test pkill in memory test suites that killed parallel test runs on CI
-- **CI Failures**: Fix memory/engine.py store_pattern (undefined pattern_dict), MCP import check, shellcheck SC2034/SC2064/SC2088, hooks config for all event types
-- **Config**: Add 7 missing settings.json -> env var mappings
-
-## [6.62.0] - 2026-03-22 - 215-Bug Mega-Fix: Full Codebase Audit Resolution
-
-### Fixed (215 bugs across 20 components)
-- **CLI** (35 bugs): Shell injection via Python interpolation, unbound variable crashes, --mirofish flag eating next arg, template bash 3.2 incompatibility, config type coercion
