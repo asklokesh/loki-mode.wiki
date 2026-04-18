@@ -11,13 +11,58 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [6.75.3] - 2026-03-24 - AI Chat sidebar UX, ProjectWorkspace improvements
+## [6.76.0] - Magic Modules: spec-driven component generation with multi-persona debate
 
-### Fixed
-- **AI Chat UX**: Moved AI Chat from bottom panel to left sidebar tab toggle (Files / Chat icons)
-- **ActivityPanel**: Removed Chat tab from bottom panel (Terminal + Activity only remain); cleaner layout
-- **AI Chat layout**: Full-height chat in sidebar with SmartSuggestions rendered inside chat area (ChatGPT-style)
-- **ProjectWorkspace**: Refactored component for improved layout and stability
+Inspired by [MagicModules](https://github.com/romannurik/MagicModules-Experiment)
+(Roman Nurik, Google Labs) and [MoMoA](https://github.com/retomeier/MoMoA)
+(Reto Meier, Google Labs). Combines spec-first generation (MagicModules) with
+multi-persona debate (MoMoA) into a native Loki subsystem.
+
+### Added
+- **`loki magic` CLI**: New command family with 6 subcommands
+  - `magic generate <name>` -- create React + Web Component from description, spec, or screenshot
+  - `magic update` -- incremental regen via SHA256 freshness check
+  - `magic list` / `registry stats|prune|show` -- browse component inventory
+  - `magic debate <name>` -- run multi-persona quality review
+  - `magic remove` -- deregister a component
+- **Generation engine** (`magic/core/generator.py`): TypeScript React + Custom Element
+  (LokiElement base class) + Vitest/Playwright tests. Claude Vision path for
+  screenshot-to-spec. Deterministic template fallback when no provider available.
+- **Spec + freshness** (`magic/core/spec.py`, `freshness.py`): markdown specs as
+  source of truth; `LOKI-MAGIC-HASH` SHA256 header on generated files triggers
+  regeneration when spec changes.
+- **Design tokens** (`magic/core/design_tokens.py`): colors, spacing, typography,
+  radii, shadows, motion defaults extracted from existing Loki UI; project-level
+  overrides at `.loki/magic/tokens.json`; `to_prompt_context()` injects tokens
+  into generation prompts.
+- **Multi-persona debate** (`magic/core/debate.py`): 4 conflicting expert
+  personas -- Creative Developer, Conservative Engineer, A11y Advocate,
+  Performance Engineer. 3-round debate with parallel round-1/2 review and
+  synthesis round 3. Severity ladder `info | suggestion | warning | block`;
+  block severity escalates to HITL.
+- **Registry** (`magic/core/registry.py`): atomic JSON registry with semver
+  auto-bump, tag search, per-target filtering, deprecation lifecycle,
+  corruption recovery.
+- **Testing** (`magic/testing/test_generator.py`, `snapshot.py`): auto-generated
+  Vitest + RTL tests (React), Playwright tests (Web Components), Storybook
+  stories, HTML snapshot management.
+- **MCP tools** (`mcp/magic_tools.py`): 7 MCP tools (`loki_magic_generate`,
+  `loki_magic_list`, `loki_magic_get`, `loki_magic_update`, `loki_magic_debate`,
+  `loki_magic_tokens_extract`, `loki_magic_stats`) registered via
+  `register_magic_tools(mcp)` at MCP server startup.
+- **Purple Lab UI**: new `/magic` page with generator form and component
+  registry grid/list views (`web-app/src/pages/MagicPage.tsx`,
+  `MagicGeneratorPanel.tsx`, `MagicComponentCard.tsx`).
+- **Backend API**: `/api/magic/components`, `/api/magic/generate`,
+  `/api/magic/components/{name}/spec`, `/api/magic/components/{name}/debate`,
+  `DELETE /api/magic/components/{name}`.
+- **Documentation**: `skills/magic-modules.md` (skill module with credits),
+  `references/magic-modules-patterns.md` (10-section reference with examples
+  and competitor comparison), `magic/tokens/README.md`, `magic/debate/personas/*.md`.
+- **Integration tests**: `tests/test-magic.sh` -- 6-case end-to-end test suite.
+
+### Fixed (carried forward from 6.75.x)
+- AI Chat sidebar UX; ProjectWorkspace refactor; ShellCheck green.
 
 ## [6.72.0] - 2026-03-24 - Dark Mode, RBAC/Teams, GitPanel, Template Gallery, CI/CD Pipeline, NotificationSystem
 
@@ -109,48 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Process cleanup only killing parent process, leaving orphans (now uses process groups via os.killpg)
 - 15 silent exception handlers in critical code paths (added logging with traceback)
 - Broken skill symlinks after Node.js Homebrew upgrade (enhanced doctor messaging)
-- Pydantic V2 deprecation warnings (Config class -> ConfigDict)
-- FastAPI regex parameter deprecation (regex= -> pattern=)
-- Database init failures silently breaking all DB routes (added error handling and health check)
-
-### Improved
-- WebSocket connection limits (MAX_WS_CLIENTS=50, MAX_TERMINAL_PTYS=20)
-- PID tracking now covers dev server, auto-fix, and chat processes (not just session)
-- Python framework detection reads only first 1KB instead of entire files
-- Doctor command now shows broken symlink target and suggests fix
-
-## [6.60.0] - 2026-03-21 - MiroFish Market Validation Integration
-
-### Added
-- MiroFish swarm intelligence adapter (`autonomy/mirofish-adapter.py`) for pre-build market validation
-- CLI flags: `--mirofish`, `--mirofish-docker`, `--mirofish-rounds`, `--mirofish-timeout`, `--mirofish-bg`, `--no-mirofish`
-- Non-blocking background pipeline: ontology generation, graph building, simulation, report generation
-- Market validation context injection into RARV prompt with progressive enrichment
-- Queue population from MiroFish advisory tasks (risk mitigations, recommendations)
-- Docker container management for MiroFish (`loki-mirofish` container)
-- Skill documentation (`skills/mirofish-integration.md`) with sentiment interpretation and prioritization rules
-- 74 unit tests + 34 E2E integration tests
-- `loki doctor` integration for MiroFish health check
-- AGPL-3.0 license boundary maintained: HTTP-only communication, zero code import
-
-## [6.59.0] - 2026-03-21 - AI Chat as Real Agent Interface + Auto-Fix Error Loop
-
-### Added
-- Error-aware chat: AI chat now auto-injects dev server errors and quality gate failures into context
-- Auto-fix loop: dev server crashes trigger automatic error repair (up to 3 attempts with circuit breaker)
-- Fix endpoint: POST /api/sessions/{id}/fix for manual error fixing via UI
-- Fix Error button: appears in preview when dev server crashes, triggers AI-powered error repair
-- Auto-fix status indicator: shows real-time progress of automatic error repair in preview panel
-- Structured chat output: file changes, commands, and text are categorized and displayed separately
-- Collapsible long output: chat messages over 30 lines show "Show all" toggle
-- npm noise filtering: removes npm warn/notice lines from chat output
-
-## [6.58.1] - 2026-03-21 - fix: persist config selections, hide empty activity tabs
-
-### Fixed
-- Persist config selections across sessions
-- Hide empty activity tabs in dashboard UI
-
-## [6.58.0] - 2026-03-21 - 3-dot project menu, static file fix, Docker-first, UI polish
-
-### Added
