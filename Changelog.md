@@ -11,6 +11,17 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.80.1] - Shellcheck fix for benchmarks/magic-ab/run.sh
+
+v6.80.0's Release workflow shipped successfully (npm, Docker, Homebrew,
+VSCode all green via the gate), but the separate Tests workflow matrix
+failed on a shellcheck warning I missed locally: SC2034 -- unused
+`REPO_ROOT` variable in `benchmarks/magic-ab/run.sh`. Removed.
+
+Local shellcheck now clean on the file. Pre-push hook (pytest) did
+not catch this because shellcheck is not currently part of the hook.
+Adding it is a follow-up candidate.
+
 ## [6.80.0] - Magic Modules distribution fix (real bug found by running it) + A/B benchmark with first honest results
 
 This release ships from a real end-to-end execution of `loki start` against
@@ -143,14 +154,3 @@ pass. Both land in this release.
   until the gate passes. This is why v6.77.1's in-flight Release was
   manually cancelled; v6.78.0 makes the cancellation automatic.
 - **`.github/workflows/claude-code-review.yml`**: guarded with
-  `if: github.event.pull_request.head.repo.fork == false`. Fork PRs no
-  longer show a perpetually-red claude-review check they cannot fix
-  (GitHub does not expose secrets or OIDC tokens to fork-triggered
-  workflows). Internal PRs still get the AI review.
-- **`collab/api.py`**: migrated `class Config: from_attributes = True`
-  on `UserResponse` to the Pydantic v2 `model_config = ConfigDict(...)`
-  idiom, removing the `PydanticDeprecatedSince20` warning from CI logs.
-
-### Verification
-- `.githooks/pre-push` executes locally: bash syntax clean, 567/567
-  pytest green.
