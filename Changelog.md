@@ -11,6 +11,60 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.77.1] - Orchestrator robustness: unbound var, Grep quoting, OpenSpec sentinel scoping
+
+Three independent bugs that affected the autonomous loop. All three were first
+surfaced by external contributors (thank you @alilxxey for reports feeding into
+#152 and #153, and @vishnujayvel for #151); the fixes are re-implemented here
+under the maintainer's release cadence so version-bump and CHANGELOG cadence
+stay consistent.
+
+### Fixed
+- **`track_iteration_start` unbound-variable crash** (`autonomy/run.sh:3598`):
+  under `set -uo pipefail`, `local task_json` without an initializer becomes
+  unset. When the pending queue is empty (iteration 2+ on many runs), the
+  enrichment block is skipped and the subsequent `[[ -z "$task_json" ]]`
+  check fires "unbound variable" and kills the run. Fix: initialize
+  `local task_json=""`, guard the intermediate reads with `${var:-}`, and
+  fall back cleanly if `python3` exits non-zero.
+- **Claude stream processor `NameError` on every Grep tool call**
+  (`autonomy/run.sh:9843`): the Grep branch used an f-string containing a
+  single-quoted Python literal (`tool_input.get('pattern', '')`) inside a
+  `python3 -u -c '...'` heredoc that is itself wrapped in bash single
+  quotes. The inner single quote closed bash SQ mid-code, Python saw a bare
+  identifier, and every Grep tool call crashed with `NameError`. Fix: use
+  double quotes and string concatenation so no SQ appears in the Python
+  block. Matches the style already used by the neighbouring Glob branch.
+- **OpenSpec sentinel leaks tasks across changes**
+  (`autonomy/run.sh populate_openspec_queue`, `autonomy/openspec-adapter.py
+  parse_tasks`): the sentinel `.loki/queue/.openspec-populated` was a
+  single-touch marker, so switching `--openspec A` to `--openspec B` left
+  change A's tasks in the pending queue and silently skipped loading B.
+  Fix: sentinel now stores change path + content hash (two lines); same
+  change + same content preserves progress on crash-restart; different
+  path purges OpenSpec tasks from all three queue files and repopulates;
+  different hash does the same. `parse_tasks()` gains an optional
+  `change_name` argument that scopes task IDs as
+  `openspec-<change>-<num>` so tasks from different changes cannot
+  collide. Legacy single-line sentinels are safely treated as stale and
+  trigger a clean reload.
+
+### Added
+- `tests/test-openspec-sentinel.sh` — 10 focused integration tests covering
+  the six state transitions (fresh run, crash-restart, change switch,
+  content edit, non-OpenSpec task preservation, legacy-sentinel upgrade).
+  All 10 pass.
+- `purge_openspec_from_queue()` helper in `autonomy/run.sh` that uses `jq`
+  to atomically rewrite queue files keeping only `source != "openspec"`
+  tasks.
+- `_openspec_content_hash()` helper using Python `hashlib.md5` so hashing
+  is identical on macOS and Linux (no `md5sum` vs `md5 -q` fork).
+
+### Closed
+- PR #152 (@alilxxey) — `task_json` init. Rolled into this release.
+- PR #153 (@alilxxey) — Grep branch quoting. Rolled into this release.
+- PR #151 (@vishnujayvel) — OpenSpec sentinel scope. Rolled into this release.
+
 ## [6.77.0] - Claude Opus 4.7 + dynamic model catalog + magic extractor fixes
 
 Two areas of progress this release: (1) Claude Opus 4.7 becomes the default
@@ -100,57 +154,3 @@ components during normal RARV-C phases.
 ### Fixed
 - `update_components()` accepts arbitrary kwargs (registry_path etc.) for
   CLI-call compatibility.
-
-## [6.76.0] - Magic Modules: spec-driven component generation with multi-persona debate
-
-Inspired by [MagicModules](https://github.com/romannurik/MagicModules-Experiment)
-(Roman Nurik, Google Labs) and [MoMoA](https://github.com/retomeier/MoMoA)
-(Reto Meier, Google Labs). Combines spec-first generation (MagicModules) with
-multi-persona debate (MoMoA) into a native Loki subsystem.
-
-### Added
-- **`loki magic` CLI**: New command family with 6 subcommands
-  - `magic generate <name>` -- create React + Web Component from description, spec, or screenshot
-  - `magic update` -- incremental regen via SHA256 freshness check
-  - `magic list` / `registry stats|prune|show` -- browse component inventory
-  - `magic debate <name>` -- run multi-persona quality review
-  - `magic remove` -- deregister a component
-- **Generation engine** (`magic/core/generator.py`): TypeScript React + Custom Element
-  (LokiElement base class) + Vitest/Playwright tests. Claude Vision path for
-  screenshot-to-spec. Deterministic template fallback when no provider available.
-- **Spec + freshness** (`magic/core/spec.py`, `freshness.py`): markdown specs as
-  source of truth; `LOKI-MAGIC-HASH` SHA256 header on generated files triggers
-  regeneration when spec changes.
-- **Design tokens** (`magic/core/design_tokens.py`): colors, spacing, typography,
-  radii, shadows, motion defaults extracted from existing Loki UI; project-level
-  overrides at `.loki/magic/tokens.json`; `to_prompt_context()` injects tokens
-  into generation prompts.
-- **Multi-persona debate** (`magic/core/debate.py`): 4 conflicting expert
-  personas -- Creative Developer, Conservative Engineer, A11y Advocate,
-  Performance Engineer. 3-round debate with parallel round-1/2 review and
-  synthesis round 3. Severity ladder `info | suggestion | warning | block`;
-  block severity escalates to HITL.
-- **Registry** (`magic/core/registry.py`): atomic JSON registry with semver
-  auto-bump, tag search, per-target filtering, deprecation lifecycle,
-  corruption recovery.
-- **Testing** (`magic/testing/test_generator.py`, `snapshot.py`): auto-generated
-  Vitest + RTL tests (React), Playwright tests (Web Components), Storybook
-  stories, HTML snapshot management.
-- **MCP tools** (`mcp/magic_tools.py`): 7 MCP tools (`loki_magic_generate`,
-  `loki_magic_list`, `loki_magic_get`, `loki_magic_update`, `loki_magic_debate`,
-  `loki_magic_tokens_extract`, `loki_magic_stats`) registered via
-  `register_magic_tools(mcp)` at MCP server startup.
-- **Purple Lab UI**: new `/magic` page with generator form and component
-  registry grid/list views (`web-app/src/pages/MagicPage.tsx`,
-  `MagicGeneratorPanel.tsx`, `MagicComponentCard.tsx`).
-- **Backend API**: `/api/magic/components`, `/api/magic/generate`,
-  `/api/magic/components/{name}/spec`, `/api/magic/components/{name}/debate`,
-  `DELETE /api/magic/components/{name}`.
-- **Documentation**: `skills/magic-modules.md` (skill module with credits),
-  `references/magic-modules-patterns.md` (10-section reference with examples
-  and competitor comparison), `magic/tokens/README.md`, `magic/debate/personas/*.md`.
-- **Integration tests**: `tests/test-magic.sh` -- 6-case end-to-end test suite.
-
-### Fixed (carried forward from 6.75.x)
-- AI Chat sidebar UX; ProjectWorkspace refactor; ShellCheck green.
-
