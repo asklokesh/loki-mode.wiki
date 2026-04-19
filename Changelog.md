@@ -11,6 +11,46 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.78.0] - CI hardening: pre-push hook, Release gated on tests, claude-review scoped to internal PRs, Pydantic v2 config migration
+
+After v6.77.1 shipped a test-suite-red commit to main (caught only because I
+happened to be watching CI), it's clear the release pipeline needed two
+reinforcements: a local guard that runs the tests before `git push`, and a
+server-side gate that blocks the Release workflow from running until tests
+pass. Both land in this release.
+
+### Added
+- **Pre-push git hook** (`.githooks/pre-push`): runs `bash -n` on
+  `autonomy/run.sh` and `autonomy/loki`, then `python3 -m pytest -q`.
+  Aborts the push if anything fails. Bypass with `PRE_PUSH_SKIP=1 git push`
+  (intentionally inconvenient).
+- **`scripts/install-hooks.sh`**: one-shot installer that sets
+  `git config core.hooksPath .githooks`. Idempotent.
+
+### Changed
+- **`.github/workflows/release.yml`**: new `gate` job runs `bash -n` and
+  `pytest` before any publish job. All downstream jobs (`release`,
+  `publish-npm`, `publish-docker`, `publish-vscode`, `publish-ts-sdk`,
+  `publish-python-sdk`, `update-homebrew`, `notify-slack`) cannot start
+  until the gate passes. This is why v6.77.1's in-flight Release was
+  manually cancelled; v6.78.0 makes the cancellation automatic.
+- **`.github/workflows/claude-code-review.yml`**: guarded with
+  `if: github.event.pull_request.head.repo.fork == false`. Fork PRs no
+  longer show a perpetually-red claude-review check they cannot fix
+  (GitHub does not expose secrets or OIDC tokens to fork-triggered
+  workflows). Internal PRs still get the AI review.
+- **`collab/api.py`**: migrated `class Config: from_attributes = True`
+  on `UserResponse` to the Pydantic v2 `model_config = ConfigDict(...)`
+  idiom, removing the `PydanticDeprecatedSince20` warning from CI logs.
+
+### Verification
+- `.githooks/pre-push` executes locally: bash syntax clean, 567/567
+  pytest green.
+- `python3 -m pytest -W error::DeprecationWarning tests/test_api_v2.py`
+  passes (was emitting the Pydantic v2 warning previously).
+- `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/release.yml'))"`:
+  YAML valid; `release` job declares `needs: gate`.
+
 ## [6.77.2] - Test fix: update test_task_ids_hierarchical for scoped IDs
 
 v6.77.1 added change-scoping to OpenSpec task IDs (`openspec-<change>-N.M`),
@@ -114,43 +154,3 @@ the memory bridge's happy path works end-to-end against the real memory API.
   `retrieve_relevant(context=..., top_k=...)`.
 
 ### Changed
-- `providers/cline.sh` and `providers/aider.sh` default model now resolves
-  from the catalog instead of a hardcoded dated ID.
-- `web-app/src/pages/SettingsPage.tsx` + `SystemSettingsPage.tsx`: default
-  Claude model is `claude-opus-4-7`; undated model IDs throughout.
-- `wiki/Providers.md`, `references/multi-provider.md`, `skills/production.md`,
-  `benchmarks/submission-template/metadata.yaml`: updated to Opus 4.7 and
-  Sonnet 4.6 references.
-
-### Verification
-- `python3 tests/test_magic_extractors.py` -- 10/10 PASS
-- `bash -n providers/{claude,cline,aider,models}.sh autonomy/run.sh` -- all clean
-- `bash -c 'source providers/models.sh; loki_latest_model claude planning'` -> `claude-opus-4-7`
-- Design token extraction on loki-mode itself: 69 colors, 19 spacing, 3 radii,
-  6 typography (previously 0/0 on any non-loki layout).
-
-## [6.76.1] - Magic Modules embedded in RARV-C (autonomous, no CLI invocation needed)
-
-Magic Modules is now woven into the autonomous orchestrator. Users do not run
-`loki magic` commands explicitly. Agents generate, debate, and compound
-components during normal RARV-C phases.
-
-### Added
-- **BOOTSTRAP hook** (`autonomy/run.sh`): design tokens auto-extracted from
-  project at iteration 0; saved to `.loki/magic/tokens.json`.
-- **REASON phase** (`magic/core/prd_scanner.py`): PRD scanner detects UI
-  component mentions (42-keyword vocab + 7 intent markers) and pre-seeds
-  stub specs at `.loki/magic/specs/<Name>.md`.
-- **ACT phase** (`autonomy/run.sh build_prompt`): magic context block
-  injected into agent prompts listing existing specs and the
-  edit-spec-to-regenerate workflow.
-- **VERIFY phase** Gate 12 (`autonomy/run.sh run_magic_debate_gate`): auto
-  runs `magic update` + `magic debate` on most recently changed spec.
-  Blocks iteration if any persona returns severity=block. Controllable
-  via `LOKI_GATE_MAGIC_DEBATE=false`.
-- **COMPOUND phase** (`magic/core/memory_bridge.py`): component generation
-  events captured as episodes; tag clusters with >=80% debate pass rate
-  become semantic patterns; refined tokens become procedural skills.
-  Degrades gracefully when memory package unavailable.
-- **Skill auto-load**: `skills/00-index.md` routes UI-component / design-
-  token / Gate-12 tasks to `skills/magic-modules.md` automatically.
