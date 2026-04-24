@@ -11,6 +11,34 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.82.0] - 2026-04-24
+
+### Added
+
+- **S0.2 loki_complete_task MCP tool.** Structured replacement for the previous
+  COMPLETION PROMISE FULFILLED string-match. Agents declaring task completion
+  now call the tool with completion_statement, evidence, and confidence fields;
+  a structured event and signal file drive run.sh detection. Legacy grep is
+  available via LOKI_LEGACY_COMPLETION_MATCH=true for rollback.
+
+### Changed
+
+- **S1.1 build_prompt restructured to static-first with a cache breakpoint.**
+  The 17 dynamic context blobs are now wrapped in a <dynamic_context> tail
+  block; the stable RARV/SDLC/autonomy instructions form the prefix. A literal
+  CACHE_BREAKPOINT marker sits between them, documenting the stable prefix
+  boundary and preparing the codebase for Claude API cache_control when the
+  CLI path is migrated. Expected cache-hit-rate improvement on multi-iteration
+  sessions. Rollback: LOKI_LEGACY_PROMPT_ORDERING=true restores the previous
+  concatenation order.
+
+### Notes
+
+Token-economics instrumentation now captures cache_read_input_tokens and
+cache_creation_input_tokens from the Claude stream-json usage frames when
+present; values stored in .loki/memory/token_economics.json. Cache hit ratio
+can be computed as cache_read / (cache_read + cache_creation).
+
 ## [6.81.1] - 2026-04-24
 
 ### Fixes
@@ -126,31 +154,3 @@ new provider models for review.
 
 ### Added
 - **`/api/providers/models` endpoint** (`dashboard/server.py`): returns
-  `providers/model_catalog.json` verbatim with a degraded fallback if the
-  file is missing. Future frontend rebuilds can drop hardcoded model lists
-  in favour of this endpoint -- this release ships the backend half only,
-  so the change is purely additive.
-- **`tools/regen-state-machine-refs.py`**: scans
-  `docs/architecture/STATE-MACHINES.md` for ``<file>:<line> (func_name)``
-  patterns, locates each named function in the source, and reports or fixes
-  any drift. Run `--fix` to rewrite, `--strict` for CI gating. Initial run
-  on this commit corrected 12 stale line references (run.sh and
-  completion-council.sh have grown since v6.6.1).
-- **`tools/probe-model-catalog.py`**: probes Anthropic / OpenAI / Google
-  docs pages for model IDs not yet in `model_catalog.json` and emits a
-  human or `--json` report. Conservative regex set, no auto-rewrite.
-- **`.github/workflows/model-catalog-probe.yml`**: weekly cron (Mondays
-  14:00 UTC) runs the probe. If new candidates appear, opens or updates a
-  draft PR on `auto/model-catalog-probe` with the report. Idempotent.
-- **`CONTRIBUTING.md` updates**: documents the pre-push hook installer,
-  the fact that `claude-review` is intentionally skipped on fork PRs, the
-  no-version-bump-in-PR rule, and the maintainer-may-re-implement
-  convention with explicit credit. Spells out when a PR is closed
-  vs. merged so contributor expectations are clear up front.
-
-### Changed
-- `docs/architecture/STATE-MACHINES.md`: 12 line-number references updated
-  by `regen-state-machine-refs.py --fix`. Function names are unchanged;
-  only the trailing line numbers moved as the source files grew.
-
-### Verification
