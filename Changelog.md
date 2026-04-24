@@ -11,6 +11,16 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.83.1] - 2026-04-24
+
+### Fixes
+
+- **Shellcheck SC2164 in managed memory test scripts.** v6.83.0 shipped with
+  unguarded `cd "$REPO"` in `tests/managed_memory/test_flag_matrix.sh`,
+  `test_sdk_isolation.sh`, and `test_kill_switch.sh`. CI shell-tests job
+  failed on shellcheck. All three now use `cd "$REPO" || exit 1`.
+- No runtime behavior change; tests still pass identically.
+
 ## [6.83.0] - 2026-04-24
 
 ### Added
@@ -144,13 +154,3 @@ magic debate gate.
   -- once with `LOKI_GATE_MAGIC_DEBATE=true` and once with `false`
   -- and emits a side-by-side metrics report.
 - **`benchmarks/magic-ab/RESULTS-2026-04-18.md`**: first measurement
-  results with full honest interpretation. Headline: at 1-iteration
-  scale on a small (single-component) PRD the gate did **not**
-  visibly differentiate output -- both arms produced clean,
-  accessible Counter implementations of comparable quality.
-  Probable reasons documented (PRD scanner did not seed any specs;
-  council declared completion in 1 iter; SDLC ACCESSIBILITY phase
-  already pushes a11y in both arms). Worth re-running on a larger
-  multi-component PRD over more iterations.
-
-### Verification (executed live, not just static)
