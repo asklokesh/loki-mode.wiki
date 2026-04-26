@@ -11,6 +11,87 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.3.0] - 2026-04-25
+
+MINOR release. Phase 2+3 of the bash-to-Bun migration on `feat/bun-migration`.
+8 read-only commands ported to TypeScript on Bun with byte-for-byte parity vs
+bash; build/publish pipeline + CI matrix for both routes; LOKI_LEGACY_BASH=1
+rolls back any user to bash. Default behavior unchanged for users on previous
+versions; the new shim auto-detects Bun and falls through to bash if missing.
+
+### Added
+
+- **TypeScript ports of 8 read-only commands** (loki version, status [--json],
+  stats [--json] [--efficiency], provider show/list, memory list/index, doctor
+  [--json]). Routed via `bin/loki` shim; falls through to bash for unported
+  commands. Verified byte-for-byte parity vs bash on every command via diff.
+- **bin/loki shim** with `LOKI_LEGACY_BASH=1` rollback flag and `BUN_FROM_SOURCE=1`
+  source-vs-dist override. Falls through to bash transparently when bun missing.
+- **loki-ts/dist/ build artifact** via `bun run build` (Bun.build wrapper at
+  loki-ts/scripts/build.ts). 36KB minified, ~3ms cold-start. Shipped in npm
+  tarball via `prepack` lifecycle hook (graceful skip if Bun absent).
+- **CI matrix coverage** in .github/workflows/test.yml: new `bun-tests` job
+  runs typecheck + bun test + both bash and shim routes for tests/test-cli-commands.sh
+  + hyperfine sanity bench. release.yml gains setup-bun for prepack.
+- **Docker images** (Dockerfile, Dockerfile.sandbox) install pinned Bun 1.3.13
+  and COPY loki-ts/dist so `loki <ported>` runs Bun inside container.
+- **Phase 4-5 research deliverables** under loki-ts/docs/{phase4,phase5}-research/:
+  inventories of run_autonomous (941 LOC), build_prompt (471 LOC), state machine,
+  checkpoint+budget, RARV tier mapping, completion-council (1771 LOC),
+  run_code_review (413 LOC), provider system (1203 LOC), dashboard schema
+  contract, existing test coverage. Fixture corpus for build_prompt parity at
+  loki-ts/tests/fixtures/build_prompt/ (10 scenarios).
+
+### Quality gates (verified on this Mac, M-series)
+
+- `bun run typecheck`: clean (0 errors, strict mode, no `any`)
+- `bun test`: 106/106 pass (10 files, 359 expects, ~17s)
+- `bash tests/test-cli-commands.sh`: 14/14 pass (bash route)
+- `PATH=bin:$PATH tests/test-cli-commands.sh`: 14/14 pass (Bun shim route)
+- Hyperfine geomean speedup vs bash: **3.23x across 7 commands** (12 runs).
+  Per-command: version 4.25x, provider show 4.27x, provider list 3.32x,
+  memory list 4.40x, status 3.21x, stats 3.95x, doctor 1.08x (network-bound).
+  Plan target was 5x; honest gap is bash-shim baseline overhead (~10ms)
+  plus doctor's network probes dominating wall clock.
+- Source vs dist cold-start: dist is faster on all 7 commands (no regression).
+- byte-for-byte parity diff empty on every ported command in both text + JSON modes.
+
+### Reviewer council
+
+3 blind reviewers + Devil's Advocate per phase. Reviewer 1 (Phase 2) caught
+4 doctor text-mode bugs (min-version annotation, ~ substitution, extra Skill
+repo line, disk float) — all fixed. Reviewer 3 caught a doctor JSON regression
+caused by R1's text fix (TOOL_SPECS name conflated text + JSON) — decoupled
+displayName from jsonName and float vs floor disk. Devil's Advocate caught
+cost_usd integer-vs-float JSON drift (10 vs 10.0) and SIGINT orphan processes
+in the Bun process — fixed by Python-style `.0` suffix substitution and
+explicit SIGINT handler in cli.ts. Phase 3 reviewers verified npm pack ships
+loki-ts/dist (no src/tests leakage), CI YAML valid, Dockerfiles install Bun
+pinned, dist preferred over source in shim.
+
+### NOT tested in this release (honest disclosure)
+
+- per-session loki.pid subtrees, ISO-8601 start_time in status JSON
+- bare-array quality gates form, banker's rounding edges in stats
+- doctor MiroFish PASS branch, OTEL set PASS, MCP installed PASS, ChromaDB
+  reachable PASS, disk fail/warn (host has 71GB free)
+- bin/loki via npm-installed global symlink at $(which loki) (only repo-local
+  shim invocation tested)
+- Docker container actual boot (Docker daemon not running this session;
+  Dockerfile syntax verified, build not exercised)
+- bin/loki-mode.js shim still bypasses Phase 2 (separate npm bin entry,
+  routes directly to bash; documented gap)
+- Homebrew formula update (release.yml installs a symlink to autonomy/loki
+  rather than bin/loki; future formula edit needed for Bun routes via brew)
+- Phase 4 ports (run_autonomous, build_prompt, state, checkpoint) — research
+  done, implementation deferred to v7.4.0+
+
+### Rollback
+
+- `LOKI_LEGACY_BASH=1 loki <cmd>` forces bash for every command
+- `BUN_FROM_SOURCE=1 loki <cmd>` runs Bun source instead of dist
+- Previous version: `npm install -g loki-mode@7.2.0`
+
 ## [7.2.0] - 2026-04-25
 
 MINOR release. VSCode extension deprecated, dashboard rebuild fixes a
@@ -73,84 +154,3 @@ Default behavior unchanged for non-VSCode users.
 - `npm test` = 7/7 pass
 - `npm run test:integration` = 7/7 pass
 - `cd dashboard-ui && npm run build:all` = clean
-- SDK isolation invariant: still PASS (only allowlisted files import anthropic)
-- Pre-push hook fired and ran 644 pytest before push allowed
-
-### Still NOT tested (honest, unchanged)
-
-- Live Anthropic Managed Agents API (no beta access in this env)
-- Multiagent `callable_agents` happy path against real session
-- Long-horizon multi-hour autonomous session with managed flags on
-- Beta header rotation behavior
-
-These remain explicit limitations. `tests/live/` infrastructure is ready
-for users with beta access.
-
-## [7.1.0] - 2026-04-24
-
-MINOR release closing every gap surfaced by the v7.0.2 audit cycle. New
-dashboard UI panel for managed memory + 4 quality fixes. Default behavior
-unchanged from v7.0.2; every new feature is opt-in or additive.
-
-Shipped via full SDLC: 1 product owner, 5 dev teams in worktrees, 15 blind
-reviewers (3 per item), integration tester, release manager. 14 SHIP
-verdicts + 1 false-positive cleared.
-
-### Added
-
-- **Dashboard managed-memory panel.** New Web Component
-  `dashboard-ui/components/loki-managed-memory-panel.js` (~580 lines).
-  Fetches `/api/managed/status` first, gates further calls on `enabled=true`,
-  renders events table + memory-version lookup. Status-disabled state shows
-  informational notice. Uses CSS custom properties + LokiElement base class
-  matching existing panel conventions. Registered in `dashboard-ui/index.js`
-  + componentModules array. Backed by new public `get(endpoint)` method on
-  `loki-api-client.js`. E2E test added to `dashboard-ui/tests/e2e/dashboard.spec.js`.
-
-- **Live-API gated test infrastructure.** New `tests/live/` directory with
-  `__init__.py`, `conftest.py`, `README.md`, and 3 test modules:
-  `test_memory_roundtrip.py` (3 tests), `test_retrieve.py` (2 tests),
-  `test_shadow_write.py` (2 tests). 7 tests total. Skip guard requires
-  BOTH `LOKI_LIVE_TESTS=1` AND `ANTHROPIC_API_KEY` -- default `pytest tests/`
-  reports them all SKIPPED, zero API calls made. Tests delete created
-  resources in tearDown using `loki-livetest-` prefix for traceability.
-  README documents opt-in semantics + zero-network guarantee.
-
-- **Auto-stamped correlation IDs in `emit_managed_event`.** Every managed
-  event payload now includes `loki_version` (from VERSION file, cached at
-  module load), and `iteration_id` / `session_id` when their respective env
-  vars (`LOKI_ITERATION_COUNT`, `LOKI_SESSION_ID`) are set. Caller-supplied
-  keys WIN over auto-stamp (no clobber). Missing env vars OMIT the key
-  (not null). Single-writer invariant preserved -- no new file handles.
-  Operators tailing `.loki/managed/events.ndjson` can now correlate
-  fallbacks back to specific iterations + sessions.
-
-### Fixes
-
-- **Bare SDK calls in `memory/managed_memory/client.py` now wrapped.**
-  All 5 SDK call sites (`stores.list`, `stores.create`, `memories.create`,
-  `memories.retrieve`, `memories.list`) wrapped in `try/except Exception
-  as e: raise ManagedDisabled(...) from e`. Pre-existing `ManagedDisabled`
-  re-raised first to avoid double-wrapping. Original exception message
-  embedded in the new message + chained via `from e`. Defensively
-  consistent with the rest of the codebase. New unit test
-  `tests/managed_memory/test_client_error_translation.py` (8 tests, all
-  pass) injects a fake SDK that raises on each method.
-
-- **Test setUp tightening for 3 vulnerable test files.** v7.0.2's pytest
-  test-isolation fix (snapshot+restore env vars) now applied to
-  `tests/managed/test_registry_lazy.py`,
-  `tests/managed_memory/test_shadow_write_mock.py`, and
-  `tests/managed_memory/test_retrieve_mock.py`. Eliminates the remaining
-  vulnerable surface to env-stripper tests landing in the future. All
-  three files now match the v7.0.2 reference pattern in
-  `test_providers_managed_mock.py`. Stress test verified: pytest run with
-  council strippers AND registry tests in same invocation = all green.
-
-### Documentation
-
-- `skills/memory.md` updated to v7.1.0 header. Honestly notes that the
-  previously-documented `loki_memory_promote` MCP tool is on the roadmap
-  but NOT shipped (continues v7.0.2's cleanup of the hallucinated
-  reference; documents manual-promotion-via-API workflow instead).
-
