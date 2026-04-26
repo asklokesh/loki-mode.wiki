@@ -11,6 +11,47 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.4.13] - 2026-04-26
+
+PATCH release. Fixes a real production bug found in the v7.4.12
+post-release validation cycle.
+
+### Fixed
+
+- **First-run telemetry never fired for Bun-route users.** v7.4.12
+  moved the install-event hook into `autonomy/loki main()`. But the
+  8 ported commands (`version`, `status`, `doctor`, `stats`,
+  `provider`, `memory`) bypass main() entirely -- bin/loki shim
+  routes them straight to `bun loki-ts/dist/loki.js`. So fresh
+  installs whose first command was a ported one (very likely --
+  `loki version` is the obvious first thing to type) never created
+  `~/.loki-first-run` and never fired the "installed" event. The
+  v7.4.12 CHANGELOG claim that telemetry was "preserved" was
+  partially wrong.
+
+  v7.4.13 moves the hook into bin/loki shim itself (bash, runs
+  before the route decision) so it fires regardless of which
+  command + which route. Marker file unchanged
+  (`~/.loki-first-run`); opt-out unchanged
+  (`LOKI_TELEMETRY_DISABLED`, `DO_NOT_TRACK`); fire-and-forget
+  contract preserved.
+
+  Verified by `rm ~/.loki-first-run && bash bin/loki version` --
+  marker is created.
+
+### Process honesty note
+
+This bug was found by manual production smoke after the v7.4.12
+release shipped. It would NOT have been caught by local-ci because
+the parity matrix doesn't exercise telemetry side effects. Adding
+a telemetry-fires test is queued for v7.5.x once we have a stub
+PostHog endpoint.
+
+The user-mandated "monitor/test/fix/find bugs/fix/release/repeat"
+loop caught this on iteration 1, before any user reported it.
+
+14 version locations bumped 7.4.12 -> 7.4.13.
+
 ## [7.4.12] - 2026-04-26
 
 PATCH release. Drops the npm `postinstall` script (was confusing
@@ -113,44 +154,3 @@ re-pushing. Introduces strict pre-push local-CI gating per user mandate.
 ### Added
 
 - **`scripts/local-ci.sh`** -- mirrors EVERY GitHub Actions workflow
-  check on this Mac. Runs in ~1.5 minutes (full mode with SBOM):
-  - bash syntax (autonomy/run.sh + autonomy/loki + completion-council.sh)
-  - shellcheck on scripts/ + fixtures (errors only)
-  - python3.12 pytest
-  - JSON + YAML validation
-  - no-emoji + no-`git add -A` policy enforcement
-  - bun typecheck + bun test (full suite)
-  - bash CLI 14/14 dual-route
-  - bun-parity matrix (10 commands x text/json) -- catches doctor
-    text drift like the v7.4.10 Bun-line bug before push
-  - npm pack tarball contents
-  - SBOM cyclonedx-npm against npm pack output
-  - license-audit (direct + transitive)
-  - npm audit with overrides
-  - cleanup probe
-  Use `--fast` to skip SBOM, `--verbose` to see full output.
-  Exit code 0 = safe to push; nonzero = "DO NOT PUSH".
-
-### CLAUDE.md mandate
-
-Added "Local CI Before Every Push (MANDATORY -- 2026-04-26 user
-mandate)" section. Release Workflow Step 0 is now `local-ci.sh`.
-Memory updated at
-`feedback_local_ci_before_push.md` so this rule survives across
-sessions.
-
-### Verification
-
-- `bash scripts/local-ci.sh` (full mode): **20 PASS / 0 FAIL** (1m59s)
-- `bun run typecheck`: clean
-- `bun test`: 549 pass / 0 fail
-- `bash tests/test-cli-commands.sh`: 14/14 (Bun route)
-- `LOKI_LEGACY_BASH=1 bash tests/test-cli-commands.sh`: 14/14
-- `bash bin/loki doctor` byte-identical between bash + Bun routes
-- npm pack: 506 files / 7.4.11 / Bun + bash routes verified
-
-## [7.4.10] - 2026-04-26
-
-PATCH release. Closes every closeable gap from the v7.4.9 honest audit.
-The remaining gaps are documented as "infra-bound" (need Windows host,
-ARM64 hardware, paid services, etc.) or "calendar-bound" (Phase 6 sunset).
