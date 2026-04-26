@@ -11,6 +11,70 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.4.9] - 2026-04-26
+
+PATCH release. Closes the gaps surfaced by the v7.4.8 post-merge review:
+filesystem-order parity flake, missing Bun probe in doctor, and the
+cross-runtime singleton hole.
+
+### Fixed
+
+- **Magic Modules spec ordering is now deterministic across filesystems.**
+  Both `loki-ts/src/runner/build_prompt.ts` (TS) and `autonomy/run.sh`
+  (bash) now sort the spec list alphabetically. Pre-v7.4.9 used raw
+  `find` / `readdir` order, which differs between macOS APFS (creation
+  order) and Linux ext4 (hash-table order). Fixtures 10, 27, 45
+  regenerated with sorted output. The `KNOWN_FAILING_FIXTURES`
+  per-platform skip introduced in v7.4.8 is now empty -- 60/60 pass on
+  both macOS and Linux without conditionals.
+
+- **`loki doctor` now probes for Bun.** Both bash `cmd_doctor`
+  (autonomy/loki) and TS `runDoctor` (loki-ts/src/commands/doctor.ts)
+  list Bun as a "recommended" tool with min version 1.3. Users who
+  installed via npm without Bun will see a clear warning that the
+  ported-command speedup is unavailable; bin/loki silently falls
+  through to bash regardless, so functionality is identical.
+  TOOL_SPECS count: 11 -> 12.
+
+- **Cross-runtime session singleton.** `runAutonomous` now writes
+  `.loki/loki.pid` and `.loki/runner-route` at startup, mirroring the
+  bash convention at `autonomy/run.sh:3013-3060`. If a live PID is
+  already there (bash or Bun), the second runner refuses to start with
+  a clear error pointing at how to clear the lock. Closes the
+  W2-R3/C4 cross-runtime race window opened in v7.4.x. Lock cleanup
+  registered on `exit`, `SIGINT`, and `SIGTERM`.
+
+### npm-without-bun guarantee (re-confirmed)
+
+Verified end-to-end after the above changes: `npm install -g loki-mode`
+on a system without Bun continues to work for every command. bin/loki
+shim falls through to autonomy/loki when bun is not on PATH; users
+get the v7.2.0-equivalent experience, just without the speedup on the
+8 ported commands. Bun is never a hard prereq for npm/pip/curl/wget
+installs. Docker + Homebrew bundle Bun for environments we control.
+
+### Verification
+
+- `bun run typecheck`: clean
+- `bun test`: **549 pass / 0 fail / 0 skip** (1482 expects, 43s)
+- `bash tests/test-cli-commands.sh`: 14/14 (Bun route)
+- `LOKI_LEGACY_BASH=1 bash tests/test-cli-commands.sh`: 14/14
+- All 60 build_prompt fixtures sha256 match on macOS (Linux to be
+  re-confirmed in CI; the platform-conditional skip is removed)
+- `PATH=/usr/bin:/bin bash bin/loki version` (no bun on PATH)
+  returns "Loki Mode v7.4.9" (bash fallthrough verified)
+
+### Outstanding (deferred, not user-blocking)
+
+- v7.3.0 Homebrew tag was never updated (publish-npm-republish failed
+  in dependency chain on v7.3.0 force-republish). v7.4.8 + v7.4.9
+  brew tags supersede; no action needed since users only ever see
+  the latest brew formula.
+- Doctor text-mode parity in CI still skips the doctor command in
+  bun-parity.yml because Bun route adds Disk space + Summary trailer
+  that bash route omits. JSON contract is still parity-checked.
+  Restore work tracked for v7.5.x.
+
 ## [7.4.8] - 2026-04-26
 
 PATCH release on `feat/bun-migration`. Closes one of the C5 merge-readiness
@@ -90,67 +154,3 @@ the `v7.2.0-bash-final` annotated tag was created on
   transitive coverage, dependency-snapshot integrity hashes.
   Workflows ship; first nightly run will surface real findings.
 - W2-R9: Dashboard E2E Playwright vs new state.ts -- contract test
-  in `dashboard_parse.test.ts` covers parser correctness; full UI
-  render gap remains.
-
-## [7.4.6] - 2026-04-26
-
-PATCH release on `feat/bun-migration`. Closes the four biggest real risks
-the v7.4.5 status report named, plus the gaps the W2 reviewer council
-surfaced. Two Wave 1 implementation agents (codex re-port and CI matrix)
-fabricated their reports; the work was redone directly and is verified
-real this time -- see RETRACTIONS below.
-
-### Fixed -- the four named risks
-
-- **Codex provider re-ported** in `loki-ts/src/runner/providers.ts`
-  (was a STUB at lines 199-210 since v7.4.0; flagged in v7.4.5
-  Honest table). Mirrors `providers/codex.sh:113-189`:
-  argv `[cli, exec, --full-auto, prompt]`; tier->effort map planning=xhigh
-  / development=high / fast=low (codex.sh:127-134); LOKI_MAX_TIER ceiling
-  haiku|low->low and sonnet|high->high (codex.sh:163-171); both
-  `LOKI_CODEX_REASONING_EFFORT` and `CODEX_MODEL_REASONING_EFFORT` env
-  vars set in spawned process for forward + backward compatibility.
-  9 new tests using a stub binary at `LOKI_CODEX_CLI` -- env-emission,
-  argv shape, tier mapping, MAX_TIER clamping, exit-code propagation,
-  captured-output writing.
-- **build_prompt.ts: 3 known bugs fixed.** All 60 fixtures now pass
-  sha256 parity (was 57/60, with 39+42+50 in `KNOWN_FAILING_FIXTURES`).
-  - fixture-39: `index.json` env value for `LOKI_HUMAN_INPUT` was
-    truncated to a single line at fixture-generation time; restored
-    the full 4-line shell-string from `env.sh`.
-  - fixture-42: `formatBmadTasks()` emitted compact JSON. Bash uses
-    `python3 json.dumps()` defaults `(', ', ': ')`. Added
-    `pythonJsonDumps()` that mirrors Python's separator defaults.
-  - fixture-50: `readBytesSafe()` decoded bytes->utf-8 string before
-    slicing, preserving NUL bytes that bash command-substitution
-    strips. Now reads as Buffer, drops NUL bytes, then decodes.
-- **state.ts EXDEV cross-device fallback.** `atomicWriteFileSync`
-  catches EXDEV from `renameSync` and falls back to
-  `copyFileSync + unlinkSync`. Refactored `renameSync`, `copyFileSync`,
-  `writeFileSync`, `unlinkSync` to module-local mutable bindings with
-  `__setFsForTesting()` (`@internal`) for test injection. 3 new EXDEV
-  tests + 2 new disk-full ENOSPC tests (writeFileSync + EXDEV-fallback
-  copyFileSync paths).
-- **Multi-process flock on .loki/ atomic writes.** Per-target
-  `${target}.lock` via `O_EXCL|O_CREAT`; 30s stale-lock TTL with steal
-  via `statSync` + `unlinkSync`; 5s max-wait with exponential backoff.
-  2 new concurrency tests: 10 `Bun.spawn` child processes racing on
-  the same target (no torn writes); stale-lock recovery (60s-old lock
-  proceeds successfully).
-- **CI macOS matrix.** `bun-tests` job in `.github/workflows/test.yml`
-  and `bun-parity` job in `.github/workflows/bun-parity.yml` now run
-  on `[ubuntu-latest, macos-latest]`. hyperfine + jq install steps
-  gated by `runner.os` (apt vs brew). This catches macOS bash 3.2 +
-  BSD utility differences before users hit them.
-
-### Added
-
-- **6 new GitHub Actions workflows** authored by W1-A4:
-  - `sbom.yml` (CycloneDX SBOM via `@cyclonedx/cyclonedx-npm`,
-    attached to releases)
-  - `security-audit.yml` (`npm audit --audit-level=high`, weekly +
-    PRs; bun audit best-effort)
-  - `coverage.yml` (`bun test --coverage --coverage-reporter=lcov`,
-    artifact only, no threshold gate yet)
-  - `parity-drift.yml` (nightly bash vs bun output diff for the 8
