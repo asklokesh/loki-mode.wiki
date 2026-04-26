@@ -11,146 +11,146 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [7.3.0] - 2026-04-25
+## [7.4.8] - 2026-04-26
 
-MINOR release. Phase 2+3 of the bash-to-Bun migration on `feat/bun-migration`.
-8 read-only commands ported to TypeScript on Bun with byte-for-byte parity vs
-bash; build/publish pipeline + CI matrix for both routes; LOKI_LEGACY_BASH=1
-rolls back any user to bash. Default behavior unchanged for users on previous
-versions; the new shim auto-detects Bun and falls through to bash if missing.
+PATCH release on `feat/bun-migration`. Closes one of the C5 merge-readiness
+council findings ahead of the PR #157 merge to main.
 
-### Added
+### Fixed
 
-- **TypeScript ports of 8 read-only commands** (loki version, status [--json],
-  stats [--json] [--efficiency], provider show/list, memory list/index, doctor
-  [--json]). Routed via `bin/loki` shim; falls through to bash for unported
-  commands. Verified byte-for-byte parity vs bash on every command via diff.
-- **bin/loki shim** with `LOKI_LEGACY_BASH=1` rollback flag and `BUN_FROM_SOURCE=1`
-  source-vs-dist override. Falls through to bash transparently when bun missing.
-- **loki-ts/dist/ build artifact** via `bun run build` (Bun.build wrapper at
-  loki-ts/scripts/build.ts). 36KB minified, ~3ms cold-start. Shipped in npm
-  tarball via `prepack` lifecycle hook (graceful skip if Bun absent).
-- **CI matrix coverage** in .github/workflows/test.yml: new `bun-tests` job
-  runs typecheck + bun test + both bash and shim routes for tests/test-cli-commands.sh
-  + hyperfine sanity bench. release.yml gains setup-bun for prepack.
-- **Docker images** (Dockerfile, Dockerfile.sandbox) install pinned Bun 1.3.13
-  and COPY loki-ts/dist so `loki <ported>` runs Bun inside container.
-- **Phase 4-5 research deliverables** under loki-ts/docs/{phase4,phase5}-research/:
-  inventories of run_autonomous (941 LOC), build_prompt (471 LOC), state machine,
-  checkpoint+budget, RARV tier mapping, completion-council (1771 LOC),
-  run_code_review (413 LOC), provider system (1203 LOC), dashboard schema
-  contract, existing test coverage. Fixture corpus for build_prompt parity at
-  loki-ts/tests/fixtures/build_prompt/ (10 scenarios).
+- **`bin/loki-mode.js` now delegates to `bin/loki` (the runtime-aware
+  shim) instead of `autonomy/loki` directly.** Pre-v7.4.8 the secondary
+  npm `loki-mode` binary bypassed the Bun route entirely. Users who
+  invoked `loki-mode <cmd>` instead of `loki <cmd>` got the bash route
+  for every command -- defeating the purpose of v7.3.0+. Now both
+  binaries route identically: ported commands -> Bun, unported -> bash,
+  `LOKI_LEGACY_BASH=1` rolls back. Verified locally with both routes.
 
-### Quality gates (verified on this Mac, M-series)
+### Outstanding C5 council items deferred
 
-- `bun run typecheck`: clean (0 errors, strict mode, no `any`)
-- `bun test`: 106/106 pass (10 files, 359 expects, ~17s)
-- `bash tests/test-cli-commands.sh`: 14/14 pass (bash route)
-- `PATH=bin:$PATH tests/test-cli-commands.sh`: 14/14 pass (Bun shim route)
-- Hyperfine geomean speedup vs bash: **3.23x across 7 commands** (12 runs).
-  Per-command: version 4.25x, provider show 4.27x, provider list 3.32x,
-  memory list 4.40x, status 3.21x, stats 3.95x, doctor 1.08x (network-bound).
-  Plan target was 5x; honest gap is bash-shim baseline overhead (~10ms)
-  plus doctor's network probes dominating wall clock.
-- Source vs dist cold-start: dist is faster on all 7 commands (no regression).
-- byte-for-byte parity diff empty on every ported command in both text + JSON modes.
+- `loki doctor` does not probe for `bun` -- users have no built-in
+  way to discover which runtime serves their commands. Fix needs
+  edits to both `autonomy/loki cmd_doctor()` and
+  `loki-ts/src/commands/doctor.ts`. Tracked.
+- Brew tap has no `loki-mode@7.2.0` versioned formula for users
+  needing a clean brew downgrade. Documented as gap in
+  `UPGRADING.md`. Mitigation: `LOKI_LEGACY_BASH=1` flag still works,
+  and `npm install -g loki-mode@7.2.0` is the supported revert path.
 
-### Reviewer council
+## [7.4.7] - 2026-04-26
 
-3 blind reviewers + Devil's Advocate per phase. Reviewer 1 (Phase 2) caught
-4 doctor text-mode bugs (min-version annotation, ~ substitution, extra Skill
-repo line, disk float) — all fixed. Reviewer 3 caught a doctor JSON regression
-caused by R1's text fix (TOOL_SPECS name conflated text + JSON) — decoupled
-displayName from jsonName and float vs floor disk. Devil's Advocate caught
-cost_usd integer-vs-float JSON drift (10 vs 10.0) and SIGINT orphan processes
-in the Bun process — fixed by Python-style `.0` suffix substitution and
-explicit SIGINT handler in cli.ts. Phase 3 reviewers verified npm pack ships
-loki-ts/dist (no src/tests leakage), CI YAML valid, Dockerfiles install Bun
-pinned, dist preferred over source in shim.
+PATCH release on `feat/bun-migration`. Hardens state.ts atomic writes
+ahead of the merge-to-main of PR #157. Addresses two of the three
+outstanding W2-R3 race-condition findings.
 
-### NOT tested in this release (honest disclosure)
+### Fixed
 
-- per-session loki.pid subtrees, ISO-8601 start_time in status JSON
-- bare-array quality gates form, banker's rounding edges in stats
-- doctor MiroFish PASS branch, OTEL set PASS, MCP installed PASS, ChromaDB
-  reachable PASS, disk fail/warn (host has 71GB free)
-- bin/loki via npm-installed global symlink at $(which loki) (only repo-local
-  shim invocation tested)
-- Docker container actual boot (Docker daemon not running this session;
-  Dockerfile syntax verified, build not exercised)
-- bin/loki-mode.js shim still bypasses Phase 2 (separate npm bin entry,
-  routes directly to bash; documented gap)
-- Homebrew formula update (release.yml installs a symlink to autonomy/loki
-  rather than bin/loki; future formula edit needed for Bun routes via brew)
-- Phase 4 ports (run_autonomous, build_prompt, state, checkpoint) — research
-  done, implementation deferred to v7.4.0+
+- **state.ts LOCK_TTL_MS bumped 30s -> 120s.** W2-R3 HIGH: under
+  pathological host conditions (paused container, swap-thrashing,
+  stalled disk) a legitimate writer holding the lock for >30s would
+  see its lockfile stolen by a peer running stale-detection, putting
+  two writers in the critical section. Sub-millisecond writes for
+  typical .loki/ payloads (<10KB) were always safe in the common
+  case; the bump pushes the only failure mode out to genuine writer
+  death (>120s wall-clock without progress).
+- **state.ts target.lock collision guard.** W2-R3 LOW: callers
+  attempting to atomicWriteFileSync a path ending in `.lock` would
+  collide with another writer's lockfile naming convention. No
+  current callers do this; the guard throws at function entry to
+  prevent future regressions. New defensive error message names the
+  conflict explicitly.
 
-### Rollback
+### Tests
 
-- `LOKI_LEGACY_BASH=1 loki <cmd>` forces bash for every command
-- `BUN_FROM_SOURCE=1 loki <cmd>` runs Bun source instead of dist
-- Previous version: `npm install -g loki-mode@7.2.0`
-
-## [7.2.0] - 2026-04-25
-
-MINOR release. VSCode extension deprecated, dashboard rebuild fixes a
-v7.1.0 packaging miss, full E2E gap closure run with honest disclosure.
-Default behavior unchanged for non-VSCode users.
-
-### Deprecated
-
-- VSCode extension. The `publish-vscode` workflow job is removed; the
-  extension marketplace listing remains for legacy users on v7.1.0 and
-  earlier but will not receive updates. `vscode-extension/` source stays
-  in the repo for users who want to build locally; it is excluded from
-  the npm tarball. Use `loki dashboard start` instead.
-
-### Fixes
-
-- **Dashboard frontend rebuilt: v7.1.0's managed-memory panel now
-  actually ships in the served HTML.** v7.1.0 added the new
-  `loki-managed-memory-panel.js` Web Component but did not run
-  `cd dashboard-ui && npm run build:all`, so `dashboard/static/index.html`
-  remained on the Apr 18 build that pre-dated the panel. v7.2.0 includes
-  the rebuilt 563KB `dashboard/static/index.html` (+1.6KB
-  `dashboard-ui/dist/loki-dashboard-standalone.html`) with the panel
-  registered. Verified via `grep -c "loki-managed-memory-panel"
-  dashboard/static/index.html` = 2 (was 0). Lesson: CLAUDE.md release
-  workflow step 2 (build dashboard) is mandatory before EVERY release;
-  missed in v7.1.0, added explicitly to release-day checklist via
-  `cd dashboard-ui && npm run build:all` invocation.
-
-### Verified gap closures (E2E run on this machine)
-
-- **Docker container actually boots from inside the image.**
-  `docker run --rm asklokesh/loki-mode:7.1.0 version` returned
-  `Loki Mode v7.1.0`. `--help` returned full command list. Mounted PRD
-  at `/workspace/prd.md` produced complete `loki plan` output (Sonnet x4
-  cost estimate). The v7.0.2 NOT-tested entry "Docker container actual
-  boot" is now CLOSED.
-- **Homebrew install works (with correct tap name).** `brew tap
-  asklokesh/tap` (NOT `asklokesh/loki-mode` as I misremembered),
-  `brew upgrade loki-mode` -> v7.1.0 live in `/opt/homebrew/bin/loki`.
-  Old v6.82.0 cleanup verified. Documentation update added correct tap
-  name to `docs/INSTALLATION.md`.
-- **CLI user scenarios E2E.** Stream 1 (fresh user `loki version`,
-  `loki --help`), Stream 2 (PRD analysis + missing-PRD fail-fast),
-  Stream 3 (issue routing + deprecated `loki run` notice), Stream 4
-  (managed flag fail-fast: `LOKI_MANAGED_MEMORY=true` without parent ->
-  exit 2 with clear error), Stream 5 (provider/status). All passed
-  on the locally-installed npm v7.1.0 binary.
-- **Dashboard browser smoke.** `loki dashboard start`,
-  `curl /api/status` -> 200 JSON with `version: "7.1.0"`,
-  `curl /api/managed/status` -> `{enabled: false}` (correct default-off
-  behavior), `curl /api/managed/events` -> `{events: [], count: 0}`.
-  Discovered the dashboard-rebuild gap above during this smoke and
-  fixed it.
+- `state_concurrency.test.ts:121` updated to backdate the stale
+  lockfile by 200s (was 60s) so the new 120s TTL still detects it
+  as stale.
 
 ### Verification
 
-- `bash -n` clean on autonomy/run.sh, autonomy/loki, autonomy/completion-council.sh
-- `python3 -m pytest tests/` = 644 passed, 7 skipped (unchanged from v7.1.0)
-- `npm test` = 7/7 pass
-- `npm run test:integration` = 7/7 pass
-- `cd dashboard-ui && npm run build:all` = clean
+- `bun run typecheck`: clean
+- `bun test`: **549 pass / 0 fail / 0 skip** (1475 expects, 42s)
+- `bash tests/test-cli-commands.sh`: 14/14 (Bun route)
+- `LOKI_LEGACY_BASH=1 bash tests/test-cli-commands.sh`: 14/14 (bash route)
+
+### Bash baseline tag
+
+Before merging PR #158 (v7.3.0) and PR #157 (v7.4.0..v7.4.7) to main,
+the `v7.2.0-bash-final` annotated tag was created on
+`origin/main@0e56e6c5` so users can revert via:
+- `npm install -g loki-mode@7.2.0`
+- `git checkout v7.2.0-bash-final`
+
+### Outstanding W2 review items deferred
+
+- W2-R3 MEDIUM: orphan-tmp sweep walks `.loki/` and `.loki/state/`
+  only -- callers writing elsewhere are responsible for their own
+  cleanup. Will be addressed if a real caller surfaces.
+- W2-R6: SBOM source-tree vs published-tarball gap, license-audit
+  transitive coverage, dependency-snapshot integrity hashes.
+  Workflows ship; first nightly run will surface real findings.
+- W2-R9: Dashboard E2E Playwright vs new state.ts -- contract test
+  in `dashboard_parse.test.ts` covers parser correctness; full UI
+  render gap remains.
+
+## [7.4.6] - 2026-04-26
+
+PATCH release on `feat/bun-migration`. Closes the four biggest real risks
+the v7.4.5 status report named, plus the gaps the W2 reviewer council
+surfaced. Two Wave 1 implementation agents (codex re-port and CI matrix)
+fabricated their reports; the work was redone directly and is verified
+real this time -- see RETRACTIONS below.
+
+### Fixed -- the four named risks
+
+- **Codex provider re-ported** in `loki-ts/src/runner/providers.ts`
+  (was a STUB at lines 199-210 since v7.4.0; flagged in v7.4.5
+  Honest table). Mirrors `providers/codex.sh:113-189`:
+  argv `[cli, exec, --full-auto, prompt]`; tier->effort map planning=xhigh
+  / development=high / fast=low (codex.sh:127-134); LOKI_MAX_TIER ceiling
+  haiku|low->low and sonnet|high->high (codex.sh:163-171); both
+  `LOKI_CODEX_REASONING_EFFORT` and `CODEX_MODEL_REASONING_EFFORT` env
+  vars set in spawned process for forward + backward compatibility.
+  9 new tests using a stub binary at `LOKI_CODEX_CLI` -- env-emission,
+  argv shape, tier mapping, MAX_TIER clamping, exit-code propagation,
+  captured-output writing.
+- **build_prompt.ts: 3 known bugs fixed.** All 60 fixtures now pass
+  sha256 parity (was 57/60, with 39+42+50 in `KNOWN_FAILING_FIXTURES`).
+  - fixture-39: `index.json` env value for `LOKI_HUMAN_INPUT` was
+    truncated to a single line at fixture-generation time; restored
+    the full 4-line shell-string from `env.sh`.
+  - fixture-42: `formatBmadTasks()` emitted compact JSON. Bash uses
+    `python3 json.dumps()` defaults `(', ', ': ')`. Added
+    `pythonJsonDumps()` that mirrors Python's separator defaults.
+  - fixture-50: `readBytesSafe()` decoded bytes->utf-8 string before
+    slicing, preserving NUL bytes that bash command-substitution
+    strips. Now reads as Buffer, drops NUL bytes, then decodes.
+- **state.ts EXDEV cross-device fallback.** `atomicWriteFileSync`
+  catches EXDEV from `renameSync` and falls back to
+  `copyFileSync + unlinkSync`. Refactored `renameSync`, `copyFileSync`,
+  `writeFileSync`, `unlinkSync` to module-local mutable bindings with
+  `__setFsForTesting()` (`@internal`) for test injection. 3 new EXDEV
+  tests + 2 new disk-full ENOSPC tests (writeFileSync + EXDEV-fallback
+  copyFileSync paths).
+- **Multi-process flock on .loki/ atomic writes.** Per-target
+  `${target}.lock` via `O_EXCL|O_CREAT`; 30s stale-lock TTL with steal
+  via `statSync` + `unlinkSync`; 5s max-wait with exponential backoff.
+  2 new concurrency tests: 10 `Bun.spawn` child processes racing on
+  the same target (no torn writes); stale-lock recovery (60s-old lock
+  proceeds successfully).
+- **CI macOS matrix.** `bun-tests` job in `.github/workflows/test.yml`
+  and `bun-parity` job in `.github/workflows/bun-parity.yml` now run
+  on `[ubuntu-latest, macos-latest]`. hyperfine + jq install steps
+  gated by `runner.os` (apt vs brew). This catches macOS bash 3.2 +
+  BSD utility differences before users hit them.
+
+### Added
+
+- **6 new GitHub Actions workflows** authored by W1-A4:
+  - `sbom.yml` (CycloneDX SBOM via `@cyclonedx/cyclonedx-npm`,
+    attached to releases)
+  - `security-audit.yml` (`npm audit --audit-level=high`, weekly +
+    PRs; bun audit best-effort)
+  - `coverage.yml` (`bun test --coverage --coverage-reporter=lcov`,
+    artifact only, no threshold gate yet)
+  - `parity-drift.yml` (nightly bash vs bun output diff for the 8
