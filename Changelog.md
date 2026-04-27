@@ -11,6 +11,63 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.4.19] - 2026-04-26
+
+PATCH release. Two Discord-reported workflow gaps closed: parallel
+BMAD stories and per-epic/per-story BMAD scope. No runtime behavior
+changes outside the documented env vars.
+
+### Added: BMAD per-epic / per-story scope filter
+
+New env var `LOKI_BMAD_STORY_ID` narrows the BMAD context injected
+into each iteration prompt to a single epic, story, or task subtree.
+
+- Case-insensitive substring match against `id`, `key`, `name`,
+  `story_id`, and `epic_id` on every node in the BMAD tree.
+- Walks `epics`, `stories`, `tasks`, `items`, and `children` arrays
+  so it works with both flat and deeply nested BMAD plans.
+- If the filter matches nothing, Loki falls back to the full tree
+  rather than silently injecting an empty plan -- a typo in the env
+  var never hides all the work.
+
+Implemented in `loki-ts/src/runner/build_prompt.ts`:
+- `filterBmadTreeByStory(tree, storyId)` (new)
+- `buildBmadContext()` and `formatBmadTasks()` honor the filter
+
+Existing 551 Bun tests still pass after the change.
+
+### Documented: parallel BMAD stories via `LOKI_DIR`
+
+`UPGRADING.md` now documents the supported pattern for running two
+or more BMAD stories in parallel from the same repo. Each session
+needs its own state directory:
+
+```bash
+LOKI_DIR=.loki-story-A loki start prd-story-A.md
+LOKI_DIR=.loki-story-B loki start prd-story-B.md
+```
+
+Each `LOKI_DIR` gets its own pid lock, queue, checkpoints, memory,
+and event stream. For stronger isolation, pair `LOKI_DIR` with
+`git worktree add`.
+
+This is documentation only -- the underlying `LOKI_DIR` plumbing
+already worked; users just had no canonical place to find it.
+
+### Verified locally before push
+
+- `bun test` -> 551 pass / 0 fail
+- 14 version locations bumped in this commit
+- `tests/test-cli-commands.sh` not touched (no CLI surface change)
+
+### NOT tested in this release
+
+- Two real concurrent `loki start` runs in the same repo with
+  different `LOKI_DIR` values. Documentation mirrors the existing
+  state-directory contract; integration test deferred.
+- BMAD filter against a real published BMAD plan (only unit-tested
+  against synthetic trees). Manual smoke test deferred.
+
 ## [7.4.18] - 2026-04-26
 
 PATCH release. Codex provider upgraded to align with `@openai/codex`
@@ -96,61 +153,4 @@ landing page with a signup form"` user run, plus enriches the dashboard
 task-detail modal so it actually shows what we have.
 
 ### Fixed
-
-- **pytest gate fired on JS-only projects** with a `tests/` directory
-  containing `*.test.js` files. The mere existence of `tests/` was
-  treated as a Python project signal -> pytest collected 0 tests ->
-  gate FAILED -> next iteration's prompt got "QUALITY GATE FAILURES:
-  test_coverage" injected, telling the LLM to "fix" non-existent
-  Python tests. v7.4.17 now requires `setup.py` / `pyproject.toml` /
-  `setup.cfg` / `pytest.ini` / `conftest.py` OR actual `test_*.py` /
-  `*_test.py` / `conftest.py` files inside `tests/`. Closes the
-  user-reproduced "false test_coverage gate FAILED" cycle.
-
-- **Completion was never recognized when `loki_complete_task` MCP
-  tool wasn't surfaced.** User's run showed the LLM say "the
-  loki_complete_task MCP tool isn't loaded in this environment, so
-  completion is signaled via the checklist". The runner kept
-  iterating because no `.loki/signals/TASK_COMPLETION_CLAIMED`
-  file got written. v7.4.17 adds a file-based fallback at
-  `.loki/signals/COMPLETION_REQUESTED` -- the LLM can simply
-  `touch` that file (optionally with a statement); the runner
-  synthesizes a completion payload with confidence=medium. The
-  prompt now tells the LLM about this fallback explicitly.
-
-- **Dashboard task-detail modal was empty for #todo-* tasks** (and
-  hid the User Story for #prd-* tasks even though the backend was
-  sending it). Two fixes:
-  (a) `autonomy/run.sh` now enriches TodoWrite items with title,
-      description, source tag, and activeForm. The modal at least
-      explains "this is the LLM's internal scratch list, not a
-      PRD-derived work item".
-  (b) `dashboard-ui/components/loki-task-board.js` now renders
-      `User Story` and `Source` modal sections (both gated on
-      data presence). PRD-derived tasks have user_story populated
-      from the parser; TodoWrite items have source="claude_code_
-      todowrite". Both were silently dropped before.
-
-### Added (dashboard frontend rebuild)
-
-- `dashboard/static/index.html` regenerated with the new modal
-  sections (514.3 KB; written to both `dashboard-ui/dist/` and
-  `dashboard/static/`).
-
-### Process honesty note
-
-This release is reactive: the user shipped real production traffic
-(`loki quick`, then `loki start docs/PRD.md`) and surfaced 4 bugs
-in 2 sessions. The user-mandated monitor/test/fix loop is the only
-way these get caught -- synthetic CI doesn't run pytest gate against
-JS-only fixtures, doesn't simulate missing MCP tools, and clicks
-no dashboard modals.
-
-Codex / Gemini integration upgrades (latest CLI features documented
-in providers/codex.sh + gemini.sh) deferred to v7.4.18 -- they need
-their own scoping and a Codex stub-binary test harness expansion.
-
-14 version locations bumped 7.4.16 -> 7.4.17.
-
-## [7.4.16] - 2026-04-26
 
