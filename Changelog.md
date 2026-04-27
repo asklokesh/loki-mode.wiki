@@ -11,6 +11,84 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.4.18] - 2026-04-26
+
+PATCH release. Codex provider upgraded to align with `@openai/codex`
+v0.125.0 (latest as of 2026-04-26). Codex is identified as the next
+big customer base after Claude, so parity matters.
+
+### Changed: Codex provider argv
+
+`--full-auto` (legacy preset) replaced with the explicit flags it
+expands to:
+
+- `--ask-for-approval never`        (was: implicit via `--full-auto`)
+- `--sandbox danger-full-access`    (was: implicit via `--full-auto`)
+
+Forward-compatible if the preset is renamed/removed in a future
+codex release. Readable in `ps`/process listings -- you can see
+exactly what is being granted to codex without grokking the preset.
+
+`--full-auto` still works in v0.125 and earlier; we are not
+broken-compat -- we are just opting into the canonical form.
+
+Applied symmetrically to:
+- `loki-ts/src/runner/providers.ts` (Bun-route)
+- `providers/codex.sh` (bash-route)
+
+### Added: Codex CLI v0.125 features (opt-in via env)
+
+- **`LOKI_CODEX_OUTPUT_LAST` (default: `true`)**: appends
+  `--output-last-message <path>.last-message` so the final response
+  text is captured to a separate file. Cleaner than text-scraping
+  the streaming output. Set to `false` to opt out.
+
+- **`LOKI_CODEX_WEB_SEARCH` (default: `false`)**: appends `--search`
+  enabling codex live web search. Opt-in only because it sends
+  prompts to a search backend; users may want to keep this off in
+  air-gapped or compliance-restricted environments.
+
+### Tests
+
+`loki-ts/tests/runner/providers.test.ts` updated for new argv shape:
+- Old: `argv = [exec, --full-auto, prompt]`
+- New: `argv = [exec, --ask-for-approval, never, --sandbox, danger-full-access, ..., prompt]`
+
+Two NEW tests added:
+- `LOKI_CODEX_OUTPUT_LAST=false disables --output-last-message`
+- `LOKI_CODEX_WEB_SEARCH=true appends --search`
+
+Total provider test count: 36 -> 38, all pass.
+
+### Deferred to v7.5.x (need orchestrator-level changes, not provider)
+
+- **`--json` / `--experimental-json` event stream**: would change the
+  entire output-parsing pipeline; needs coordinated runner edit.
+- **`codex exec resume --last`**: session continuity across
+  iterations; needs runner to track session_id per attempt.
+- **`codex mcp add/list`**: bidirectional MCP bridge between loki and
+  codex (loki could expose `loki_complete_task` etc. to codex via
+  MCP); requires loki to ship its own MCP-client adapter for codex.
+- **Subagents parallelism**: codex now supports subagents; would
+  close the "no parallelism in degraded mode" gap; needs runner
+  contract changes for non-Claude providers.
+
+### Gemini provider
+
+No changes this release. Gemini-CLI v0.39.1 (latest as of 2026-04-26)
+features (resume-session, Vertex AI auth, MCP) are documented but
+deferred -- per user direction "Gemini doesn't have much" customer
+base relative to Codex.
+
+### Verification
+
+- `bun run typecheck`: clean
+- `bun test tests/runner/providers.test.ts`: 38 pass / 0 fail
+- `bash -n providers/codex.sh`: clean
+- Pre-push gate per CLAUDE.md: `bash scripts/local-ci.sh --fast`
+
+14 version locations bumped 7.4.17 -> 7.4.18.
+
 ## [7.4.17] - 2026-04-26
 
 PATCH release. Fixes 3 real bugs surfaced by a `loki quick "build a
@@ -76,81 +154,3 @@ their own scoping and a Codex stub-binary test harness expansion.
 
 ## [7.4.16] - 2026-04-26
 
-PATCH release. Production-blocking bug reported by a Bun-installed user:
-`loki start docs/PRD.md` paused immediately after the first action with
-"Checkpoint pause requested - pausing now" -- without the user pressing
-Ctrl+C.
-
-### Fixed (CRITICAL)
-
-- **Stale `PAUSE_AT_CHECKPOINT` survived across sessions** and triggered
-  immediate pause on next `loki start`. Root cause: the init cleanup at
-  `autonomy/run.sh:3052` cleaned `PAUSE`, `STOP`, `HUMAN_INPUT.md` but
-  was never updated when `PAUSE_AT_CHECKPOINT` (and siblings `PAUSED.md`
-  + `COMPLETED`) were added to the signal-file family later. Classic
-  regression -- new files added without updating cleanup.
-
-  The user's reproduction:
-  1. Prior session: user pressed Ctrl+C in checkpoint mode
-     -> `.loki/PAUSE_AT_CHECKPOINT` created (run.sh:11467)
-     -> session exited normally
-  2. Next session: `loki start docs/PRD.md`
-     -> init_loki_dir cleaned PAUSE/STOP/HUMAN_INPUT only
-     -> PAUSE_AT_CHECKPOINT survived
-     -> PRD-driven mode auto-switched to checkpoint (run.sh:10276)
-     -> first intervention check saw PAUSE_AT_CHECKPOINT + checkpoint mode
-     -> "Checkpoint pause requested - pausing now"
-
-  v5.20.13 originally added stale-control-file cleanup
-  ("Clean stale control files on start"); this PATCH extends it to the
-  3 signal files added since then.
-
-  Verified by reproducer: seeded `.loki/PAUSE_AT_CHECKPOINT`, ran
-  `init_loki_dir`, confirmed file is gone.
-
-### Fixed (parity, prevents same bug on Bun route)
-
-- **TS runner (autonomous.ts) had ZERO stale-signal cleanup** at
-  startup. `ensureLokiDirs` only `mkdir`'d directories. Added
-  `cleanStaleSignalFiles` mirroring the bash list (PAUSE,
-  PAUSE_AT_CHECKPOINT, PAUSED.md, STOP, COMPLETED, HUMAN_INPUT.md).
-  Without this, the Bun-route runner would have suffered the EXACT
-  same bug -- and worse, since it had nothing to begin with.
-
-### Verification
-
-- Reproducer: seed all 3 stale signal files in `.loki/`, run
-  `init_loki_dir`, confirm cleanup
-- `bash scripts/local-ci.sh --fast`: all checks pass
-- `bash -n autonomy/run.sh`: clean
-- `bun run typecheck` + `bun test`: 549 pass / 0 fail
-
-### Process honesty note
-
-This bug was reported by a real user running the Bun-installed copy
-in production. It would NOT have been caught by local-ci or the parity
-matrix because both run in fresh `.loki/` dirs (no stale state). The
-user's "monitor/test/fix/repeat" loop at the project level worked --
-real signal from real users surfaced what synthetic tests missed.
-
-Discord-reported items (Codex state, parallel BMAD sessions, BMAD
-per-story scoping, awesome-agent-orchestrators PR submission) are
-queued for v7.4.17 to keep this fix atomic and shippable now.
-
-14 version locations bumped 7.4.15 -> 7.4.16.
-
-## [7.4.15] - 2026-04-26
-
-PATCH release. Fixes a real bug found in the v7.4.14 post-release
-smoke test (the "monitor/test/fix/release/repeat" loop, iteration 2).
-
-### Fixed
-
-- **`loki self-update --check` failed when loki was invoked via
-  absolute path or via a symlink directory not on PATH.** The v7.4.14
-  detection logic used `command -v loki` which searches the caller's
-  PATH; users running `~/.bun/bin/loki self-update` (the literal path
-  they just typed) saw "loki is not on PATH. Cannot self-update."
-  even though they were obviously running loki.
-
-  v7.4.15 uses `${BASH_SOURCE[0]}` (the running script's actual path)
