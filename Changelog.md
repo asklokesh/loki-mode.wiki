@@ -11,6 +11,69 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.4.17] - 2026-04-26
+
+PATCH release. Fixes 3 real bugs surfaced by a `loki quick "build a
+landing page with a signup form"` user run, plus enriches the dashboard
+task-detail modal so it actually shows what we have.
+
+### Fixed
+
+- **pytest gate fired on JS-only projects** with a `tests/` directory
+  containing `*.test.js` files. The mere existence of `tests/` was
+  treated as a Python project signal -> pytest collected 0 tests ->
+  gate FAILED -> next iteration's prompt got "QUALITY GATE FAILURES:
+  test_coverage" injected, telling the LLM to "fix" non-existent
+  Python tests. v7.4.17 now requires `setup.py` / `pyproject.toml` /
+  `setup.cfg` / `pytest.ini` / `conftest.py` OR actual `test_*.py` /
+  `*_test.py` / `conftest.py` files inside `tests/`. Closes the
+  user-reproduced "false test_coverage gate FAILED" cycle.
+
+- **Completion was never recognized when `loki_complete_task` MCP
+  tool wasn't surfaced.** User's run showed the LLM say "the
+  loki_complete_task MCP tool isn't loaded in this environment, so
+  completion is signaled via the checklist". The runner kept
+  iterating because no `.loki/signals/TASK_COMPLETION_CLAIMED`
+  file got written. v7.4.17 adds a file-based fallback at
+  `.loki/signals/COMPLETION_REQUESTED` -- the LLM can simply
+  `touch` that file (optionally with a statement); the runner
+  synthesizes a completion payload with confidence=medium. The
+  prompt now tells the LLM about this fallback explicitly.
+
+- **Dashboard task-detail modal was empty for #todo-* tasks** (and
+  hid the User Story for #prd-* tasks even though the backend was
+  sending it). Two fixes:
+  (a) `autonomy/run.sh` now enriches TodoWrite items with title,
+      description, source tag, and activeForm. The modal at least
+      explains "this is the LLM's internal scratch list, not a
+      PRD-derived work item".
+  (b) `dashboard-ui/components/loki-task-board.js` now renders
+      `User Story` and `Source` modal sections (both gated on
+      data presence). PRD-derived tasks have user_story populated
+      from the parser; TodoWrite items have source="claude_code_
+      todowrite". Both were silently dropped before.
+
+### Added (dashboard frontend rebuild)
+
+- `dashboard/static/index.html` regenerated with the new modal
+  sections (514.3 KB; written to both `dashboard-ui/dist/` and
+  `dashboard/static/`).
+
+### Process honesty note
+
+This release is reactive: the user shipped real production traffic
+(`loki quick`, then `loki start docs/PRD.md`) and surfaced 4 bugs
+in 2 sessions. The user-mandated monitor/test/fix loop is the only
+way these get caught -- synthetic CI doesn't run pytest gate against
+JS-only fixtures, doesn't simulate missing MCP tools, and clicks
+no dashboard modals.
+
+Codex / Gemini integration upgrades (latest CLI features documented
+in providers/codex.sh + gemini.sh) deferred to v7.4.18 -- they need
+their own scoping and a Codex stub-binary test harness expansion.
+
+14 version locations bumped 7.4.16 -> 7.4.17.
+
 ## [7.4.16] - 2026-04-26
 
 PATCH release. Production-blocking bug reported by a Bun-installed user:
@@ -91,66 +154,3 @@ smoke test (the "monitor/test/fix/release/repeat" loop, iteration 2).
   even though they were obviously running loki.
 
   v7.4.15 uses `${BASH_SOURCE[0]}` (the running script's actual path)
-  to derive the package install dir, then matches that against
-  manager-specific path patterns. PATH no longer matters for
-  detection; whatever path you used to invoke loki, self-update
-  works.
-
-  Verified against three scenarios:
-    - Bun-installed via `~/.bun/install/global/...`: detects "bun"
-    - Source-tree clone: detects "unknown" + suggests `git pull`
-    - Direct invocation by absolute path: works (was broken in v7.4.14)
-
-- **Better "unknown manager" error message.** Old message was
-  "Cannot detect package manager"; new one detects whether the
-  install dir contains `.git` (= source clone) and suggests
-  `git pull` + rebuild instead of pointing at npm/bun/brew which
-  don't apply.
-
-### Process honesty note
-
-This bug was found by the loop's iteration-2 smoke test of v7.4.14,
-not by a user report. The fix shipped within minutes of the bug
-discovery. local-ci pre-push gate caught nothing (the parity matrix
-doesn't exercise self-update edge cases yet); a self-update e2e test
-is queued for v7.5.x.
-
-14 version locations bumped 7.4.14 -> 7.4.15.
-
-## [7.4.14] - 2026-04-26
-
-PATCH release. Ships the deferred items v7.4.12 promised "v7.4.13":
-the `loki self-update` command + a Bun-first README rewrite.
-
-### Added
-
-- **`loki self-update`** -- one upgrade command for everyone.
-  Auto-detects which package manager installed loki by resolving the
-  `loki` binary path: `~/.bun/bin/...` -> bun;
-  `*/Cellar/loki-mode/...` -> brew; `npm prefix/bin/loki` -> npm.
-  Then runs the right upgrade command without you having to remember
-  which one applies.
-
-  - `loki self-update`            -- upgrade in place via current manager
-  - `loki self-update --to bun`   -- switch to Bun (recommended for v8)
-  - `loki self-update --to npm`   -- switch to npm
-  - `loki self-update --to brew`  -- switch to Homebrew
-  - `loki self-update --check`    -- print detected manager and exit
-  - `loki self-update --help`     -- show usage
-
-  Cross-manager switches install via the new manager FIRST (so a
-  failed install does not leave you with no loki), then uninstall
-  the old one (best-effort; failures non-fatal because you already
-  have the new binary).
-
-  Combines what was originally planned as TWO commands (`loki
-  self-update` for in-place + a separate `loki migrate` for npm->Bun)
-  into one. `loki migrate` is taken (codebase migration tool); the
-  cross-manager switch is now `loki self-update --to <mgr>`.
-
-  Aliases: `loki update` and `loki self_update` both work.
-
-### Changed
-
-- **README install section rewritten Bun-first.** Quick Start now
-  leads with `bun install -g loki-mode`. Other methods (Homebrew,
