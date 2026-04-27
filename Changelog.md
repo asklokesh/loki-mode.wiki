@@ -11,6 +11,62 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.4.14] - 2026-04-26
+
+PATCH release. Ships the deferred items v7.4.12 promised "v7.4.13":
+the `loki self-update` command + a Bun-first README rewrite.
+
+### Added
+
+- **`loki self-update`** -- one upgrade command for everyone.
+  Auto-detects which package manager installed loki by resolving the
+  `loki` binary path: `~/.bun/bin/...` -> bun;
+  `*/Cellar/loki-mode/...` -> brew; `npm prefix/bin/loki` -> npm.
+  Then runs the right upgrade command without you having to remember
+  which one applies.
+
+  - `loki self-update`            -- upgrade in place via current manager
+  - `loki self-update --to bun`   -- switch to Bun (recommended for v8)
+  - `loki self-update --to npm`   -- switch to npm
+  - `loki self-update --to brew`  -- switch to Homebrew
+  - `loki self-update --check`    -- print detected manager and exit
+  - `loki self-update --help`     -- show usage
+
+  Cross-manager switches install via the new manager FIRST (so a
+  failed install does not leave you with no loki), then uninstall
+  the old one (best-effort; failures non-fatal because you already
+  have the new binary).
+
+  Combines what was originally planned as TWO commands (`loki
+  self-update` for in-place + a separate `loki migrate` for npm->Bun)
+  into one. `loki migrate` is taken (codebase migration tool); the
+  cross-manager switch is now `loki self-update --to <mgr>`.
+
+  Aliases: `loki update` and `loki self_update` both work.
+
+### Changed
+
+- **README install section rewritten Bun-first.** Quick Start now
+  leads with `bun install -g loki-mode`. Other methods (Homebrew,
+  Docker, npm) follow in a comparison table. Adds `loki self-update`
+  as the canonical upgrade path. Sets the v8.0.0 direction
+  explicitly: "v8 will be Bun-only".
+  npm install still works without Bun (bash fallback), still gets
+  feature parity, still works for everyone -- just no longer the
+  recommended default.
+
+### Verification
+
+- `bash -n autonomy/loki`: clean
+- `bash bin/loki self-update --check`: detects current manager
+  correctly (verified bun: `~/.bun/install/global/...`, brew:
+  Cellar paths)
+- `bash bin/loki self-update --help`: prints usage
+- `bash scripts/local-ci.sh`: per CLAUDE.md "Local CI Before Every
+  Push" gate; results below
+
+14 version locations bumped 7.4.13 -> 7.4.14.
+
 ## [7.4.13] - 2026-04-26
 
 PATCH release. Fixes a real production bug found in the v7.4.12
@@ -98,59 +154,3 @@ local-ci.
 - **bash doctor truncated on Linux.** `set -euo pipefail` plus
   `df -g` (which doesn't exist on Linux) caused the script to
   exit silently after the System section. Added `|| true` to the
-  pipeline at autonomy/loki:6522,6526. Closes the v7.4.11
-  bun-parity Ubuntu workflow failure.
-- **license-audit.sh self-reference**. Was flagging our own
-  `loki-mode@<version>` BUSL-1.1 license as a "transitive
-  offender" because license-checker includes the host package
-  in the resolved tree. Skip rule added at scripts/license-audit.sh.
-
-### Verification
-
-- `bash scripts/local-ci.sh`: 20 PASS / 0 FAIL / 0 SKIP
-- `bun run typecheck`: clean
-- `bun test`: 549 pass / 0 fail
-- `bash tests/test-cli-commands.sh`: 14/14 (Bun route)
-- `LOKI_LEGACY_BASH=1 bash tests/test-cli-commands.sh`: 14/14
-- doctor parity (bash vs Bun): byte-identical
-- `bash bin/loki version` works without LOKI_SKIP_AUTO_SETUP
-  bypass (no undefined function call)
-- License audit: PASS direct + transitive (no self-reference)
-
-### Roadmap (NOT in v7.4.12 -- avoid the v7.4.6 fabrication trap)
-
-- **`loki self-update`** auto-detect-manager command -- design
-  agreed; not yet implemented; will land in v7.4.13.
-- **README Bun-first rewrite** -- still leads with npm; will land
-  in v7.4.13 alongside `loki self-update`.
-- **`loki migrate` for npm->Bun** -- name collides with the
-  existing `cmd_migrate_help` codebase-migration tool. Will pick
-  a different name (`loki upgrade --to bun`?) in v7.4.13.
-
-14 version locations bumped 7.4.11 -> 7.4.12.
-
-## [7.4.11] - 2026-04-26
-
-PATCH release. Closes the 3 v7.4.10 post-push CI failures locally before
-re-pushing. Introduces strict pre-push local-CI gating per user mandate.
-
-### Fixed (workflow failures from v7.4.10)
-
-- **doctor text mode now renders Bun line.** v7.4.9 added `bun` to
-  `TOOL_SPECS` (so JSON had it) but the text-mode System section was
-  hand-rolled and still only rendered `bash`. Fix at
-  `loki-ts/src/commands/doctor.ts:518` adds the Bun line to the System
-  section. Closes the v7.4.10 bun-parity workflow failure.
-- **bash `doctor_check` now extracts Bun version.** Mirror fix at
-  `autonomy/loki:6313`: case statement that knows how to pull
-  `bun --version` (was empty -> printed "Bun (>= 1.3)" without
-  "(v1.3.13)" suffix). Both routes now print identical lines.
-- **SBOM cyclonedx-npm now passes `--omit dev`.** Pre-fix the
-  workflow failed with `ELSPROBLEMS` because the published tarball
-  declares devDependencies in package.json but doesn't ship them.
-  cyclonedx-npm strict mode bailed on the missing tree. Closes
-  the v7.4.10 SBOM workflow failure.
-
-### Added
-
-- **`scripts/local-ci.sh`** -- mirrors EVERY GitHub Actions workflow
