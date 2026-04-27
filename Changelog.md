@@ -11,6 +11,47 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.4.15] - 2026-04-26
+
+PATCH release. Fixes a real bug found in the v7.4.14 post-release
+smoke test (the "monitor/test/fix/release/repeat" loop, iteration 2).
+
+### Fixed
+
+- **`loki self-update --check` failed when loki was invoked via
+  absolute path or via a symlink directory not on PATH.** The v7.4.14
+  detection logic used `command -v loki` which searches the caller's
+  PATH; users running `~/.bun/bin/loki self-update` (the literal path
+  they just typed) saw "loki is not on PATH. Cannot self-update."
+  even though they were obviously running loki.
+
+  v7.4.15 uses `${BASH_SOURCE[0]}` (the running script's actual path)
+  to derive the package install dir, then matches that against
+  manager-specific path patterns. PATH no longer matters for
+  detection; whatever path you used to invoke loki, self-update
+  works.
+
+  Verified against three scenarios:
+    - Bun-installed via `~/.bun/install/global/...`: detects "bun"
+    - Source-tree clone: detects "unknown" + suggests `git pull`
+    - Direct invocation by absolute path: works (was broken in v7.4.14)
+
+- **Better "unknown manager" error message.** Old message was
+  "Cannot detect package manager"; new one detects whether the
+  install dir contains `.git` (= source clone) and suggests
+  `git pull` + rebuild instead of pointing at npm/bun/brew which
+  don't apply.
+
+### Process honesty note
+
+This bug was found by the loop's iteration-2 smoke test of v7.4.14,
+not by a user report. The fix shipped within minutes of the bug
+discovery. local-ci pre-push gate caught nothing (the parity matrix
+doesn't exercise self-update edge cases yet); a self-update e2e test
+is queued for v7.5.x.
+
+14 version locations bumped 7.4.14 -> 7.4.15.
+
 ## [7.4.14] - 2026-04-26
 
 PATCH release. Ships the deferred items v7.4.12 promised "v7.4.13":
@@ -113,44 +154,3 @@ loop caught this on iteration 1, before any user reported it.
 PATCH release. Drops the npm `postinstall` script (was confusing
 Bun users with "blocked 2 postinstalls" messages and arcane
 `bun pm trust` instructions). Drops the redundant `loki-mode`
-binary. Both done WITHOUT breaking any existing user.
-
-### Council-blocked rot fixed before push
-
-A 5-agent review (Judge + R1 correctness + R2 CLAUDE.md + R3 UX +
-Devil's Advocate) caught and BLOCKED the v7.4.12 first attempt
-because it shipped a CALL to an undefined function
-(`auto_skill_setup_if_needed`) -- the entire lazy-symlink feature
-would have been a silent no-op. The "rot" was reverted before this
-commit. This release ships only the changes verified end-to-end by
-local-ci.
-
-### Removed (carefully, without breaking anyone)
-
-- **`postinstall` script** removed from `package.json`. Bun will
-  no longer block on it; npm install no longer runs it. Existing
-  users' skill symlinks created by previous postinstalls remain
-  on disk untouched. New users run `loki setup-skill` to create
-  them (the existing command, unchanged).
-- **`loki-mode` binary** removed from `package.json` `bin` map.
-  `bin/loki-mode.js` remains on disk and now prints a TTY-only
-  deprecation banner pointing users at `loki`. Existing installs
-  with the symlinked binary keep working through the next
-  `npm/bun update`. v8.0.0 will delete the file entirely.
-
-### Replaced (preserved behaviour through different mechanism)
-
-- **Anonymous install telemetry** moved out of `bin/postinstall.js`
-  into `autonomy/loki` first-run hook. Creates `~/.loki-first-run`
-  marker on first invocation and fires one-shot `installed` event
-  with channel attribution (npm/bun/brew/docker). Identical
-  privacy posture: opt-out via `LOKI_TELEMETRY_DISABLED=true` or
-  `DO_NOT_TRACK=1`. **npm registry download counts are NOT
-  affected** -- those count every fetch from `registry.npmjs.org`
-  regardless of which client (npm, Bun, pnpm, yarn) made the request.
-
-### Fixed
-
-- **bash doctor truncated on Linux.** `set -euo pipefail` plus
-  `df -g` (which doesn't exist on Linux) caused the script to
-  exit silently after the System section. Added `|| true` to the
