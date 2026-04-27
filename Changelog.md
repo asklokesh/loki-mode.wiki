@@ -11,6 +11,71 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.4.16] - 2026-04-26
+
+PATCH release. Production-blocking bug reported by a Bun-installed user:
+`loki start docs/PRD.md` paused immediately after the first action with
+"Checkpoint pause requested - pausing now" -- without the user pressing
+Ctrl+C.
+
+### Fixed (CRITICAL)
+
+- **Stale `PAUSE_AT_CHECKPOINT` survived across sessions** and triggered
+  immediate pause on next `loki start`. Root cause: the init cleanup at
+  `autonomy/run.sh:3052` cleaned `PAUSE`, `STOP`, `HUMAN_INPUT.md` but
+  was never updated when `PAUSE_AT_CHECKPOINT` (and siblings `PAUSED.md`
+  + `COMPLETED`) were added to the signal-file family later. Classic
+  regression -- new files added without updating cleanup.
+
+  The user's reproduction:
+  1. Prior session: user pressed Ctrl+C in checkpoint mode
+     -> `.loki/PAUSE_AT_CHECKPOINT` created (run.sh:11467)
+     -> session exited normally
+  2. Next session: `loki start docs/PRD.md`
+     -> init_loki_dir cleaned PAUSE/STOP/HUMAN_INPUT only
+     -> PAUSE_AT_CHECKPOINT survived
+     -> PRD-driven mode auto-switched to checkpoint (run.sh:10276)
+     -> first intervention check saw PAUSE_AT_CHECKPOINT + checkpoint mode
+     -> "Checkpoint pause requested - pausing now"
+
+  v5.20.13 originally added stale-control-file cleanup
+  ("Clean stale control files on start"); this PATCH extends it to the
+  3 signal files added since then.
+
+  Verified by reproducer: seeded `.loki/PAUSE_AT_CHECKPOINT`, ran
+  `init_loki_dir`, confirmed file is gone.
+
+### Fixed (parity, prevents same bug on Bun route)
+
+- **TS runner (autonomous.ts) had ZERO stale-signal cleanup** at
+  startup. `ensureLokiDirs` only `mkdir`'d directories. Added
+  `cleanStaleSignalFiles` mirroring the bash list (PAUSE,
+  PAUSE_AT_CHECKPOINT, PAUSED.md, STOP, COMPLETED, HUMAN_INPUT.md).
+  Without this, the Bun-route runner would have suffered the EXACT
+  same bug -- and worse, since it had nothing to begin with.
+
+### Verification
+
+- Reproducer: seed all 3 stale signal files in `.loki/`, run
+  `init_loki_dir`, confirm cleanup
+- `bash scripts/local-ci.sh --fast`: all checks pass
+- `bash -n autonomy/run.sh`: clean
+- `bun run typecheck` + `bun test`: 549 pass / 0 fail
+
+### Process honesty note
+
+This bug was reported by a real user running the Bun-installed copy
+in production. It would NOT have been caught by local-ci or the parity
+matrix because both run in fresh `.loki/` dirs (no stale state). The
+user's "monitor/test/fix/repeat" loop at the project level worked --
+real signal from real users surfaced what synthetic tests missed.
+
+Discord-reported items (Codex state, parallel BMAD sessions, BMAD
+per-story scoping, awesome-agent-orchestrators PR submission) are
+queued for v7.4.17 to keep this fix atomic and shippable now.
+
+14 version locations bumped 7.4.15 -> 7.4.16.
+
 ## [7.4.15] - 2026-04-26
 
 PATCH release. Fixes a real bug found in the v7.4.14 post-release
@@ -89,68 +154,3 @@ the `loki self-update` command + a Bun-first README rewrite.
 
 - **README install section rewritten Bun-first.** Quick Start now
   leads with `bun install -g loki-mode`. Other methods (Homebrew,
-  Docker, npm) follow in a comparison table. Adds `loki self-update`
-  as the canonical upgrade path. Sets the v8.0.0 direction
-  explicitly: "v8 will be Bun-only".
-  npm install still works without Bun (bash fallback), still gets
-  feature parity, still works for everyone -- just no longer the
-  recommended default.
-
-### Verification
-
-- `bash -n autonomy/loki`: clean
-- `bash bin/loki self-update --check`: detects current manager
-  correctly (verified bun: `~/.bun/install/global/...`, brew:
-  Cellar paths)
-- `bash bin/loki self-update --help`: prints usage
-- `bash scripts/local-ci.sh`: per CLAUDE.md "Local CI Before Every
-  Push" gate; results below
-
-14 version locations bumped 7.4.13 -> 7.4.14.
-
-## [7.4.13] - 2026-04-26
-
-PATCH release. Fixes a real production bug found in the v7.4.12
-post-release validation cycle.
-
-### Fixed
-
-- **First-run telemetry never fired for Bun-route users.** v7.4.12
-  moved the install-event hook into `autonomy/loki main()`. But the
-  8 ported commands (`version`, `status`, `doctor`, `stats`,
-  `provider`, `memory`) bypass main() entirely -- bin/loki shim
-  routes them straight to `bun loki-ts/dist/loki.js`. So fresh
-  installs whose first command was a ported one (very likely --
-  `loki version` is the obvious first thing to type) never created
-  `~/.loki-first-run` and never fired the "installed" event. The
-  v7.4.12 CHANGELOG claim that telemetry was "preserved" was
-  partially wrong.
-
-  v7.4.13 moves the hook into bin/loki shim itself (bash, runs
-  before the route decision) so it fires regardless of which
-  command + which route. Marker file unchanged
-  (`~/.loki-first-run`); opt-out unchanged
-  (`LOKI_TELEMETRY_DISABLED`, `DO_NOT_TRACK`); fire-and-forget
-  contract preserved.
-
-  Verified by `rm ~/.loki-first-run && bash bin/loki version` --
-  marker is created.
-
-### Process honesty note
-
-This bug was found by manual production smoke after the v7.4.12
-release shipped. It would NOT have been caught by local-ci because
-the parity matrix doesn't exercise telemetry side effects. Adding
-a telemetry-fires test is queued for v7.5.x once we have a stub
-PostHog endpoint.
-
-The user-mandated "monitor/test/fix/find bugs/fix/release/repeat"
-loop caught this on iteration 1, before any user reported it.
-
-14 version locations bumped 7.4.12 -> 7.4.13.
-
-## [7.4.12] - 2026-04-26
-
-PATCH release. Drops the npm `postinstall` script (was confusing
-Bun users with "blocked 2 postinstalls" messages and arcane
-`bun pm trust` instructions). Drops the redundant `loki-mode`
