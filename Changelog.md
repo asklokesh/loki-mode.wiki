@@ -11,6 +11,131 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.5.7] - 2026-04-29
+
+PATCH release. 20-agent bug-hunt + fix marathon. 20 hunters returned ~150
+raw findings; senior-owner agent triaged to 7 high-value fixes for this
+release; 6 developer agents implemented in parallel on disjoint files;
+4 reviewer + 4 tester + 4 UAT agents validated. All five council
+reviewers (correctness / CLAUDE.md / integration / security / UAT)
+approved with low-severity follow-ups only. No behavior changes for
+users on the default flow.
+
+### Code
+
+- **JSON.parse hardening (council, budget, checkpoint)**: replaced bare
+  `as <Interface>` casts with runtime validators that reject malformed
+  inputs and log a one-line warning, returning a safe default. Affected
+  sites: `loki-ts/src/runner/council.ts:186` (failed.json now requires
+  array entries to be objects with `task` or `id` keys before counting),
+  `loki-ts/src/runner/budget.ts:135` (BudgetState shape check), and
+  `loki-ts/src/runner/checkpoint.ts:340 / :376` (CheckpointMetadata
+  validator covering all required string + numeric fields). Valid
+  inputs flow through byte-identically; only crafted/corrupt JSON gets
+  filtered. Council parity-narrow concern (R1#1) is documented;
+  pre-change `[null]` would have been counted as 1 failed task -- now
+  it correctly counts 0.
+- **Cross-process index lock (checkpoint.ts)**: wrapped
+  `appendFileSync(index.jsonl)` in `withFileLockSync` from
+  `src/util/atomic.ts`. Sentinel lives at `index.jsonl.lock` (not
+  matching `cp-*` so directory scans skip it; verified in
+  dashboard/server.py and mcp/server.py readers). Parallel-worktree
+  appends can no longer interleave partial lines.
+- **Queue read-modify-write under lock (queues.ts)**: wrapped the
+  `{sentinel-check + readExisting + modify + atomicWriteJson +
+  sentinel-write}` sequence of `populatePrdQueue`,
+  `populateBmadQueue`, `populateOpenspecQueue`, and
+  `populateMirofishQueue` in `withFileLock(pendingPath, ...)`.
+  Sentinel pre-check kept outside the lock for the common no-op fast
+  path; an authoritative re-check inside the lock callback forces a
+  loser to early-return cleanly when a winner just dropped the
+  sentinel. Three new tests cover the race regression.
+- **Shared atomic-write in quality_gates.ts**: the local
+  `atomicWrite()` helper used a PID-only tmp suffix (`<target>.tmp.
+  <pid>`), racy under PID reuse in containers and intra-process
+  concurrent writes. Replaced with the shared `atomicWriteText` from
+  `src/util/atomic.ts` (per-call counter on the suffix). Migrated all
+  7 call sites (writeCounts, selection.json, aggregate.json, findings,
+  override transcript, escalation, pause-failure-list).
+- **LOKI_ALLOW_HAIKU truthy parity (providers.ts)**: prior code
+  checked `=== "true"` only. Added a `truthy()` helper that accepts
+  `1`, `true`, `yes`, `on` (case-insensitive, trimmed) for parity
+  with the bash route's permissive matching. Helper is exported only
+  for unit testing and is intentionally NOT applied to other env
+  reads in this patch -- separate work for v7.5.8+.
+- **LOKI_LEGACY_BASH defense-in-depth (cli.ts)**: when the env var
+  is set to a truthy form but Bun is invoked directly (bypassing the
+  `bin/loki` shim), print a one-line stderr warning that the env var
+  is a no-op in this code path. No behavior change. Suppressible via
+  `LOKI_SUPPRESS_BUN_DIRECT_WARN=1` for tooling that intentionally
+  invokes the Bun entrypoint.
+
+### Tests
+
+- 6 new tests in `loki-ts/tests/runner/council_validation.test.ts`
+  covering garbage-only / mixed valid+garbage / single valid
+  scenarios, malformed JSON parse, missing files, and unreadable
+  events.jsonl.
+- 4 new tests in `loki-ts/tests/runner/budget.test.ts` covering
+  malformed JSON, missing required field, wrong-type field, and
+  top-level array (44 pass, was 40).
+- 2 new tests in `loki-ts/tests/runner/checkpoint.test.ts` covering
+  corrupt-metadata rejection (drops `git_sha`, breaks `iteration`
+  type) and lock-sentinel hygiene (asserts `index.jsonl.lock` is
+  absent post-call) (15 pass, was 13).
+- 3 new tests in `loki-ts/tests/runner/queues.test.ts` covering
+  concurrent populatePrdQueue producing exactly 3 unique tasks,
+  external lock holder + concurrent populate (proves wait), and
+  PRD+BMAD racing on the same `pending.json` (19 pass, was 16).
+- 1 new test in `loki-ts/tests/runner/quality_gates.test.ts`
+  asserting that a passing gate resets prior failure count from 5
+  to 0 (51 pass, was 50).
+- 21 expect()-call test file `loki-ts/tests/runner/providers_truthy.
+  test.ts` covering positive + negative forms.
+
+### Process
+
+- 20-agent team structure: 1 lead + 1 senior owner + 6 developers +
+  4 reviewers + 4 testers + 4 UAT users. Senior owner trimmed scope
+  from 12 proposed fixes to 7 high-value ones to keep the patch
+  focused. R3 (integration) noted that `mcp/server.py:1346-1347`
+  loops `*.json` directly under `state/checkpoints/`, but
+  `checkpoint.ts` writes `cp-*/metadata.json` under subdirectories
+  -- this is a PRE-EXISTING MCP schema mismatch unrelated to this
+  release; tracked separately.
+
+### Council deferred (not blocking ship)
+
+- R1#1 council parity-narrow: heuristic voter now requires `task`
+  or `id` field on each entry. Pre-change accepted any non-empty
+  array. Real-world `failed.json` always has `task` field, so the
+  parity diff is theoretical; documented for future bash-side
+  alignment.
+- R3#1 checkpoint silent-drop on rebuild: corrupt metadata.json is
+  now logged via console.warn but no structured event is emitted
+  to the dashboard. Follow-up to wire an event in v7.5.8.
+- R4#1 council `in` operator on dynamic JSON: theoretical
+  prototype-pollution surface (no exploit today; values are only
+  string-interpolated into a description). Recommended swap to
+  `Object.prototype.hasOwnProperty.call`. Tracked.
+- R4#2 checkpoint metadata accepts control characters: no
+  exploitation path today (values are only logged or JSON-
+  serialized, never shell-evaluated). Recommended tighten before
+  any future shell interpolation lands. Tracked.
+- LOKI_GATE_TIMEOUT in `autonomy/run.sh:5727`: Dev6 audit confirmed
+  it IS used (lines 5731/5736/5741 pass it to `timeout` for
+  vitest/jest/mocha). Initial L19 finding was a false positive
+  caused by a local-variable rename. No change needed.
+
+### NOT tested in this release
+
+- Real-user UAT against v7.5.7 npm/Docker/brew tarballs (post-release
+  distribution validation runs after the workflow completes).
+- Telemetry SDK integration for the phase1 status fields.
+- Phase 6 bash sunset still gated on the 30-day clean soak.
+- The deferred items above (R1#1, R3#1, R4#1, R4#2) are
+  intentionally not patched in this release.
+
 ## [7.5.6] - 2026-04-29
 
 PATCH release. Addresses 5-agent council findings against v7.5.5 (all
@@ -29,128 +154,3 @@ behavior changes for users on the default flow.
   added the "Runtime route:" doctor section -- bash route reports
   `Bash`, Bun route reports `Bun`, and the block can never be byte-
   identical across the two routes. Workflow now strips the Runtime
-  route block, the Phase 1 artifacts block (added in v7.5.5 #204), and
-  normalizes Summary counts before diffing.
-- **R1 #1 MED (file-lock fd / sentinel leak)**:
-  `loki-ts/src/util/atomic.ts:tryAcquire` wrapped `writeSync` in
-  try/catch so an ENOSPC / EIO / EBADF failure no longer leaks the
-  open fd or leaves the sentinel on disk. Without this, a single
-  failed write could block every future acquirer until `staleMs`
-  elapsed.
-- **R1 #2 MED + R4 #1 LOW (TOCTOU + symlink in stale-reap)**:
-  `reapStaleLock` now opens the sentinel once, reads pid + mtime via
-  `fstat`/`readSync` on the same fd (closing the same-inode-swap
-  TOCTOU window), and refuses symlinked sentinels via `lstat`. A
-  malicious local user with write access to `.loki/quality/` can no
-  longer plant a symlink to make the lock look stale and steal it.
-  Before reaping, the path is re-`stat`ed to detect a fresh holder
-  who took over between the open and the stat.
-- **R5 #1 MED (operator discovery)**: `loki internal --help` now
-  documents the four Phase 1 env vars (`LOKI_INJECT_FINDINGS`,
-  `LOKI_OVERRIDE_COUNCIL`, `LOKI_AUTO_LEARNINGS`, `LOKI_HANDOFF_MD`)
-  plus the related override-council knobs. Operators have an on-CLI
-  discovery path to the toggles that drive the RARV-C closure flow.
-
-### Tests
-
-- Added 2 tests to `loki-ts/tests/util/file_lock.test.ts`: sync-mode
-  external-holder timeout and symlink sentinel rejection (with decoy-
-  target preservation check).
-
-### Process
-
-- **R2 #1 LOW emoji sweep**: replaced 9 leftover emoji bullets in the
-  historical CHANGELOG entries (v6.x patches) with `[OK]` text labels
-  per the CLAUDE.md hard rule. No emoji remain in `CHANGELOG.md`.
-
-### Council deferred (not blocking ship)
-
-- R1 #4 corruption-logging in `readCounts`: the lock makes the
-  corruption window much smaller, but a silently-reset counters file
-  could still mask a same-instant disk failure. Tracked separately.
-- R1 #5 sync-mode contention / stale paths: only happy-path + throw +
-  external-holder timeout covered. Sync stale-takeover not yet
-  exercised by tests.
-- R5 #3 `findings_iters` field-name ambiguity: kept the v7.5.5 name
-  to avoid a same-week public-API rename. Will revisit in v7.6.0
-  alongside other phase1 schema work.
-- R5 #4-#6: pause_signal as enum, full gate listing, bare-internal
-  exit code -- all minor / nit; deferred.
-
-### NOT tested in this release
-
-- Real-user UAT against the v7.5.6 npm/Docker/brew tarballs (post-
-  release distribution validation runs after the workflow completes).
-- Telemetry SDK integration for the phase1 status fields.
-- Phase 6 bash sunset still gated on the 30-day clean soak.
-- The two flagged module bugs from v7.5.5 #203 (corrupt-JSON envelope
-  in `loki_learnings`; unreachable `/` guard in
-  `/api/escalations/{filename}`) remain deferred.
-
-## [7.5.5] - 2026-04-28
-
-PATCH release. Closes the four follow-ups left open in v7.5.4: a
-cross-process advisory lock around the gate-failure counter, Phase 1
-artifact summary in `loki status --json`, discoverable help for
-`loki internal`, and end-to-end tests covering the MCP tools, dashboard
-endpoints, and `loki start` autonomous loop. Doc + dead-code cleanup
-swept in. No behavior changes for users running the default flow; new
-status fields are additive.
-
-### Code
-
-- **#201 cross-process file lock for `gate-failure-count.json`**: added
-  `withFileLock` / `withFileLockSync` to `loki-ts/src/util/atomic.ts`
-  using POSIX `O_CREAT|O_EXCL` on a `<target>.lock` sentinel with
-  stale-lock reaping (default 30s). Wired into
-  `quality_gates.ts:trackGateFailure` and `clearGateFailure` so
-  parallel-worktree invocations and the bash route's
-  `loki internal phase1-hooks` writer cannot lose increments. Same-
-  process serialization, stale-lock takeover, timeout error path, and
-  fn-throw cleanup all covered by `loki-ts/tests/util/file_lock.test.ts`
-  (6 tests).
-- **#204 `loki status --json` Phase 1 artifact summary**: extended both
-  the Bun route (`loki-ts/src/commands/status.ts`) and the bash route
-  (`autonomy/loki:cmd_status_json`) to emit a `phase1` block with
-  `findings_iters`, `learnings_count`, `escalations_count`,
-  `pause_signal`, and `gate_failure_counts`. Lets dashboards / CI /
-  operators confirm Phase 1 is wired without tailing files. Both
-  routes share the same Python heredoc shape; parity test matrix
-  passes both sides byte-for-byte.
-- **#204 `loki internal --help` discoverability**: bare `loki internal`,
-  `--help`, `-h`, and `help` now print a subcommand listing instead of
-  failing silently. Unknown subcommands point at `--help` in the
-  error.
-
-### Tests
-
-- **#202 e2e `loki start` with stub provider**:
-  `loki-ts/tests/integration/loki_start_e2e.test.ts` (5 tests) drives
-  `runAutonomous` end-to-end with a deterministic stub provider and
-  asserts the loop iterates >= 2 cycles, gate firing happens through
-  `runQualityGates`, state files (`session.json`,
-  `dashboard-state.json`, etc.) are written, and `max_retries` halts
-  cleanly. Two scenarios (structured-findings persistence and
-  override-council BLOCK lift) are honestly skipped with a reason
-  comment because `runQualityGates` does not currently expose a
-  `ReviewerFn` injection seam; those paths are still covered at the
-  `runCodeReview` boundary by existing unit tests.
-- **#203 MCP + dashboard endpoint tests**: `tests/mcp/test_phase1_tools.py`
-  (9 tests) covers the `loki_findings`, `loki_learnings`, and
-  `loki_counter_evidence_template` MCP tools end-to-end against a
-  pinned `LOKI_DIR`. `tests/dashboard/test_phase1_endpoints.py`
-  (11 tests) covers `/api/findings/{iter}`, `/api/learnings`, and
-  `/api/escalations` (list + read) via the FastAPI TestClient. Both
-  suites flagged module bugs that are tracked separately and do not
-  block this release: a corrupt-JSON envelope mismatch in
-  `loki_learnings` and a now-unreachable `/` guard in
-  `/api/escalations/{filename}` (FastAPI rejects path traversal at the
-  router layer before our guard runs).
-- **status --json phase1 fields**: 3 new tests in
-  `loki-ts/tests/commands/status.test.ts` cover the missing-`.loki`
-  zeroed shape, the populated shape with findings/learnings/
-  escalations/PAUSE/gate counts, and the `{entries: [...]}` learnings
-  shape variant.
-- **`loki internal` help dispatch**: 5 new tests in
-  `loki-ts/tests/commands/internal_help.test.ts` spawn the CLI as a
-  subprocess so the dispatch path is exercised end-to-end (bare
