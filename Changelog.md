@@ -11,6 +11,90 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.5.9] - 2026-04-29
+
+PATCH release. Closes the remaining low/medium-severity items from the
+v7.5.8 council (R4#1 incomplete `in` migration; R4#3 control-char regex
+extension), reconciles the gate-count documentation across files, and
+hardens checkpoint event emission against cross-process append races.
+No behavior changes for users on the default flow.
+
+### Code
+
+- **R4#1 follow-up: `in` operator hardening** in two remaining sites
+  (the v7.5.8 R4 reviewer flagged these as inconsistent with the
+  council.ts switch). Replaced `"tasks" in parsed`
+  (`loki-ts/src/runner/build_prompt.ts:398`) and `"iteration" in o`
+  (`loki-ts/src/runner/checkpoint.ts:512`) with
+  `Object.prototype.hasOwnProperty.call(...)`. JSON-parsed objects
+  inherit from `Object.prototype`, so the bare `in` operator could
+  match prototype-walk hits if the global prototype were ever
+  polluted. No exploit today; defense-in-depth only.
+
+- **R4#3 follow-up: control-char regex extended**
+  (`loki-ts/src/runner/checkpoint.ts:464`). The
+  `validateCheckpointMetadata` rejection regex was
+  `[\x00-\x08\x0a-\x1f]` -- whitelisting tab (\x09). Extended to
+  `[\x00-\x08\x0a-\x1f\x7f-\x9f]` so DEL (\x7f) and the C1 control
+  range (\x80-\x9f) are also rejected. DEL on a TTY can erase prior
+  output; C1 controls in dashboard / log shippers can be
+  misinterpreted as control sequences. Tab still allowed.
+
+- **events.jsonl cross-process append serialization**
+  (`loki-ts/src/runner/checkpoint.ts:emitMetadataDroppedEvent`). The
+  v7.5.8 structured event emit used a bare `appendFileSync`. POSIX
+  append is atomic only for writes <PIPE_BUF and not all platforms
+  honor it; under parallel-worktree contention the JSONL lines could
+  interleave. Wrapped the append in `withFileLockSync(eventsPath,
+  ...)` matching the index.jsonl serialization added in v7.5.5.
+
+### Documentation
+
+- **Gate-count reconciliation**: `skills/quality-gates.md` is the
+  source of truth and documents 11 gates (Gate 10 = backward
+  compatibility, v6.67.0; Gate 11 = documentation coverage,
+  v6.75.0). Updated `CLAUDE.md:41` ("10-gate" -> "11-gate") and
+  `skills/00-index.md:51` ("10-gate quality system" -> "11-gate
+  quality system" with both gate-10 and gate-11 names cited).
+  README.md and SKILL.md were already at 11.
+
+### Tests
+
+- All 703 bun tests still pass (no new tests required; the regex
+  extension and `in`->`hasOwnProperty` swaps are behavior-preserving
+  for valid input). Existing checkpoint metadata tests cover the
+  control-char path.
+
+### Verified false positives (not changed)
+
+- L19#6 "LOKI_CODEX_OUTPUT_LAST default inverted between routes":
+  re-checked both routes. Bash (`providers/codex.sh:204`) uses
+  `[ "${LOKI_CODEX_OUTPUT_LAST:-true}" != "false" ]` -- defaults to
+  ON when unset. Bun (`loki-ts/src/runner/providers.ts:316`) uses
+  `process.env["LOKI_CODEX_OUTPUT_LAST"] !== "false"` -- also
+  defaults to ON when unset (undefined !== "false" is true). Both
+  routes default ON. Original L19 hunt finding was a misread; no
+  fix needed.
+
+- L11#1 "infinite loop in status flag parsing":
+  `loki-ts/src/commands/status.ts` flag parser uses an early-return
+  per-flag pattern, not a popping loop. No infinite-loop path
+  exists; original L11 finding was a misread.
+
+- L17#1 "doctor parallelize tool checks": v7.5.8 already
+  parallelized the python imports leg (the slow path). The tool
+  checks themselves are already wrapped in `Promise.all` at
+  `doctor.ts:274`. No remaining sequential bottleneck.
+
+### NOT tested in this release
+
+- Real-user UAT against v7.5.9 npm/Docker/brew tarballs (post-
+  release distribution validation runs after the workflow completes).
+- Telemetry SDK integration for the phase1 status fields.
+- Phase 6 bash sunset still gated on the 30-day clean soak.
+- Sandbox direct unit-test coverage (still transitive via
+  app-runner-injection.sh).
+
 ## [7.5.8] - 2026-04-29
 
 PATCH release. Mega-batch: closes ALL deferred items from v7.5.7 council
@@ -70,87 +154,3 @@ behavior changes for users on the default flow.
   variant) -- raw exception logged server-side via the existing
   logger.
 - **loki_learnings corrupt-JSON envelope**: corruption is no longer
-  silently masked as an empty array. Returns `{"error": "Learning
-  file corrupted", "code": "LEARNINGS_CORRUPT", "path": <path>,
-  "entries": []}` so callers can detect data corruption.
-
-### Dashboard hardening
-
-- **Auth scopes added to 13 endpoints** (none previously gated):
-  POST /api/memory/retrieve (control), GET /api/memory/{summary,
-  episodes/{id}, patterns/{id}, skills/{id}} (read), and 8
-  /api/learning/* endpoints (read). Behavior preserved when
-  ENTERPRISE_AUTH_ENABLED=False (default); 401 returned when
-  enterprise auth is on and token is missing/invalid.
-- **CORS production fail-fast**: if `LOKI_DASHBOARD_CORS="*"` AND
-  `LOKI_ENV="production"`, the server now raises `RuntimeError` at
-  import time. Wildcard CORS in dev/test still allowed with the
-  existing warning.
-- **/api/escalations/{filename} realpath check**: replaced the
-  unreachable `if "/" in filename` guard (FastAPI rejects "/" at the
-  router-converter level) with a `realpath` containment check that
-  catches symlink traversal.
-
-### Bash hardening
-
-- **autonomy/sandbox.sh:1323**: switched `docker exec ... bash -c "cd
-  /workspace && $cmd"` to `docker exec -w /workspace ... bash -lc --
-  "$cmd"`. The `-w /workspace` decouples the workdir from `$cmd` so a
-  malformed value cannot corrupt the `cd`; the `--` enforces argv
-  positioning. Trust contract documented in a comment.
-- **autonomy/app-runner.sh:443/459**: tightened the
-  `_validate_app_command` whitelist to `^[A-Za-z0-9_./=\\ -]+$` (no
-  tabs, newlines, glob chars, quotes, parens, braces, tildes,
-  backslashes), and switched `bash -c "$_APP_RUNNER_METHOD"` to `bash
-  -lc -- "$_APP_RUNNER_METHOD"`. Validator now rejects 21 attack
-  classes; legitimate templates (npm/cargo/python/etc.) still
-  accepted (28 tests covering both directions).
-- **autonomy/run.sh:4065-4067**: pre-escaped `$project_name` and
-  `$project_path` for sed RHS using a `printf | sed` pipeline so a
-  project name containing `|`, `&`, or `\` no longer breaks the
-  dashboard HTML template substitution (XSS-into-served-HTML class
-  was theoretically reachable).
-- **autonomy/run.sh:5762**: added a strict whitelist + grep guard
-  before `eval "$LOKI_MONOREPO_TEST_CMD"`. Failing values are
-  treated as inconclusive (gate skipped) instead of executed.
-- **autonomy/run.sh:4434-4435 emoji sweep**: removed two glyphs
-  (U+23F1 stopwatch, U+2713 check) from the runner's status HTML
-  per the CLAUDE.md no-emoji rule (caught by the v7.5.8 R2
-  reviewer).
-
-### Tests
-
-- council_validation: +2 (prototype check, 5MB cap)
-- checkpoint: +2 (control-char rejection, structured event emit)
-- autonomous: +1 (missing required export throws with key name)
-- counter_evidence_validation: +1 (malicious proofType filtered)
-- findings_injector: +1 (regex with empty groups)
-- doctor: +2 (parallel python imports, non-null fallback)
-- mcp/test_path_validation.py (new): +2 (safe_path_join rejects
-  dot-dot, loki_findings skips malicious listdir entry)
-- mcp/test_phase1_tools: +1 (LEARNINGS_CORRUPT envelope; existing
-  test tightened to require code field)
-- dashboard/test_phase1_endpoints: +3 (auth-required smoke,
-  symlink-traversal 400, CORS prod fail-fast)
-- tests/test-app-runner-injection.sh (new): 28 cases covering 21
-  rejection classes + 7 acceptance forms
-- tests/test-run-sh-quoting.sh (new): 19 cases for sed escape +
-  LOKI_MONOREPO_TEST_CMD whitelist
-
-All 703 bun tests pass. 37 python tests pass. 14/14 CLI tests on
-both Bun and bash routes. local-ci 20/20 GREEN.
-
-### Documentation
-
-Parallel 8-agent doc audit. Files updated:
-- README.md: gate count corrected to 11, Docker tag pinned to
-  v7.5.8, healing/memory/MCP claims with file pointers, `loki run`
-  deprecation noted, `loki heal` row added.
-- SKILL.md: split conflated table into Implemented + Planned +
-  Deprecated; documented Phase 1 RARV-C env vars; added skill-vs-
-  memory progressive-disclosure naming clarification.
-- CLAUDE.md: line counts in the file map updated against grep-
-  verified positions; vscode-extension marked deprecated; Phase 1
-  RARV-C env vars section added; `loki run` deprecation note.
-- docs/INSTALLATION.md: v7.5.0+ Phase 1 framing as shipped (default-
-  on since v7.5.3); install commands re-verified.
