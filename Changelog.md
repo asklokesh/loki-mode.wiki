@@ -11,6 +11,82 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.5.6] - 2026-04-29
+
+PATCH release. Addresses 5-agent council findings against v7.5.5 (all
+five reviewers approved-with-concerns; no rejects). Fixes the long-
+standing CI Bun Parity failure (5 runs red since v7.5.1), hardens the
+new file lock against fd leaks and symlink sentinel attacks, and adds
+the Phase 1 env-var discovery surface to `loki internal --help`. No
+behavior changes for users on the default flow.
+
+### Code
+
+- **R3 #1 HIGH (CI bun-parity 5-runs-red)**: ported the
+  `scripts/local-ci.sh` doctor parity normalization into
+  `.github/workflows/bun-parity.yml`. The local-only normalization had
+  been masking a route-dependent diff on developer Macs since v7.5.1
+  added the "Runtime route:" doctor section -- bash route reports
+  `Bash`, Bun route reports `Bun`, and the block can never be byte-
+  identical across the two routes. Workflow now strips the Runtime
+  route block, the Phase 1 artifacts block (added in v7.5.5 #204), and
+  normalizes Summary counts before diffing.
+- **R1 #1 MED (file-lock fd / sentinel leak)**:
+  `loki-ts/src/util/atomic.ts:tryAcquire` wrapped `writeSync` in
+  try/catch so an ENOSPC / EIO / EBADF failure no longer leaks the
+  open fd or leaves the sentinel on disk. Without this, a single
+  failed write could block every future acquirer until `staleMs`
+  elapsed.
+- **R1 #2 MED + R4 #1 LOW (TOCTOU + symlink in stale-reap)**:
+  `reapStaleLock` now opens the sentinel once, reads pid + mtime via
+  `fstat`/`readSync` on the same fd (closing the same-inode-swap
+  TOCTOU window), and refuses symlinked sentinels via `lstat`. A
+  malicious local user with write access to `.loki/quality/` can no
+  longer plant a symlink to make the lock look stale and steal it.
+  Before reaping, the path is re-`stat`ed to detect a fresh holder
+  who took over between the open and the stat.
+- **R5 #1 MED (operator discovery)**: `loki internal --help` now
+  documents the four Phase 1 env vars (`LOKI_INJECT_FINDINGS`,
+  `LOKI_OVERRIDE_COUNCIL`, `LOKI_AUTO_LEARNINGS`, `LOKI_HANDOFF_MD`)
+  plus the related override-council knobs. Operators have an on-CLI
+  discovery path to the toggles that drive the RARV-C closure flow.
+
+### Tests
+
+- Added 2 tests to `loki-ts/tests/util/file_lock.test.ts`: sync-mode
+  external-holder timeout and symlink sentinel rejection (with decoy-
+  target preservation check).
+
+### Process
+
+- **R2 #1 LOW emoji sweep**: replaced 9 leftover emoji bullets in the
+  historical CHANGELOG entries (v6.x patches) with `[OK]` text labels
+  per the CLAUDE.md hard rule. No emoji remain in `CHANGELOG.md`.
+
+### Council deferred (not blocking ship)
+
+- R1 #4 corruption-logging in `readCounts`: the lock makes the
+  corruption window much smaller, but a silently-reset counters file
+  could still mask a same-instant disk failure. Tracked separately.
+- R1 #5 sync-mode contention / stale paths: only happy-path + throw +
+  external-holder timeout covered. Sync stale-takeover not yet
+  exercised by tests.
+- R5 #3 `findings_iters` field-name ambiguity: kept the v7.5.5 name
+  to avoid a same-week public-API rename. Will revisit in v7.6.0
+  alongside other phase1 schema work.
+- R5 #4-#6: pause_signal as enum, full gate listing, bare-internal
+  exit code -- all minor / nit; deferred.
+
+### NOT tested in this release
+
+- Real-user UAT against the v7.5.6 npm/Docker/brew tarballs (post-
+  release distribution validation runs after the workflow completes).
+- Telemetry SDK integration for the phase1 status fields.
+- Phase 6 bash sunset still gated on the 30-day clean soak.
+- The two flagged module bugs from v7.5.5 #203 (corrupt-JSON envelope
+  in `loki_learnings`; unreachable `/` guard in
+  `/api/escalations/{filename}`) remain deferred.
+
 ## [7.5.5] - 2026-04-28
 
 PATCH release. Closes the four follow-ups left open in v7.5.4: a
@@ -78,79 +154,3 @@ status fields are additive.
 - **`loki internal` help dispatch**: 5 new tests in
   `loki-ts/tests/commands/internal_help.test.ts` spawn the CLI as a
   subprocess so the dispatch path is exercised end-to-end (bare
-  `internal`, `--help`, `-h`, `help`, and the unknown-subcommand
-  error envelope).
-
-### Process
-
-- **doctor_runtime_route flake fix**: the four B23 tests in
-  `loki-ts/tests/commands/doctor_runtime_route.test.ts` were timing
-  out at 5s on a loaded laptop because `runDoctor` spawns ~30
-  subprocesses each with a 5s budget. Bumped per-test timeout to 30s
-  so the full doctor run completes deterministically; root cause is
-  documented in a comment.
-
-### Doc + dead-code cleanup (#205)
-
-- Reframed v5.0.0 mention in `SKILL.md` as "stable since" so the
-  flagship-product line does not falsely imply v5 is current.
-- Updated `CLAUDE.md` Top-Level File Map line counts to reflect actual
-  file sizes (autonomy/loki 10,820 -> 23,049, autonomy/run.sh
-  8,766 -> 12,170, completion-council.sh 1,403 -> 1,771,
-  dashboard/server.py 4,482 -> 5,952, mcp/server.py 1,439 -> 2,282,
-  memory/* updated to current).
-- Added CHANGELOG link to `wiki/Home.md` Current Version line for
-  click-through.
-- Removed dead `findSkillDir` from `loki-ts/src/util/paths.ts` (zero
-  callers across the codebase).
-
-### NOT tested in this release
-
-- Real-user UAT against the v7.5.5 npm/Docker/brew tarballs (post-
-  release distribution validation runs after the release workflow
-  completes).
-- Telemetry SDK integration for the new `phase1` status fields (no
-  dashboard yet consumes them; will land in a follow-up release).
-- Phase 6 bash sunset is still gated on the 30-day clean soak per the
-  Bun migration plan; v7.5.5 keeps both routes alive.
-- The two flagged module bugs from #203 (corrupt-JSON envelope in
-  `loki_learnings`; unreachable `/` guard in
-  `/api/escalations/{filename}`) are intentionally not patched in
-  this release -- they will be addressed in a separate small PR after
-  the council reviews.
-
-## [7.5.4] - 2026-04-29
-
-PATCH release. Wires real provider-backed override council judges
-(replaces the deterministic stub from v7.5.0-v7.5.3) and dispatches a
-3-LLM panel by default for blind-review-style consensus on disputed
-findings.
-
-### Code
-
-- **Real provider-backed override judges** (closes the v7.5.3
-  CHANGELOG-deferred item): the override council now resolves a panel
-  of provider-backed judges via the existing `providers.ts`
-  abstraction. Each judge is a fast-tier provider invocation with a
-  deterministic prompt asking APPROVE_OVERRIDE / REJECT_OVERRIDE. On
-  any infrastructure failure (provider CLI missing, invoke threw,
-  response unparseable) the slot fails-safe to REJECT_OVERRIDE so a
-  hung provider cannot silently approve a bypass.
-- **3-LLM panel by default**: panel composition is `[claude, gemini,
-  codex]` so a model-specific bias does not sweep the panel. Override
-  council aggregates votes via the existing 2-of-3 majority rule.
-  Set `LOKI_OVERRIDE_JUDGES=claude,gemini` (csv) to customize, or
-  `LOKI_OVERRIDE_PANEL_SIZE=1` for single-judge mode (cost control).
-- **Stub-judge fallback preserved**: `LOKI_OVERRIDE_REAL_JUDGE=0`
-  forces stub-only execution. Used by the integration tests for
-  hermeticity. Stub also fires automatically when no providers
-  resolve (e.g. a fresh install with no CLIs configured).
-
-### Process
-
-- **Stash residue cleared**: the mid-session `git stash` from v7.5.3
-  authoring was inspected (just my own WIP, no upstream changes) and
-  dropped. `git stash list` no longer contains my session entries.
-
-### Verified locally
-
