@@ -11,6 +11,67 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.5.4] - 2026-04-29
+
+PATCH release. Wires real provider-backed override council judges
+(replaces the deterministic stub from v7.5.0-v7.5.3) and dispatches a
+3-LLM panel by default for blind-review-style consensus on disputed
+findings.
+
+### Code
+
+- **Real provider-backed override judges** (closes the v7.5.3
+  CHANGELOG-deferred item): the override council now resolves a panel
+  of provider-backed judges via the existing `providers.ts`
+  abstraction. Each judge is a fast-tier provider invocation with a
+  deterministic prompt asking APPROVE_OVERRIDE / REJECT_OVERRIDE. On
+  any infrastructure failure (provider CLI missing, invoke threw,
+  response unparseable) the slot fails-safe to REJECT_OVERRIDE so a
+  hung provider cannot silently approve a bypass.
+- **3-LLM panel by default**: panel composition is `[claude, gemini,
+  codex]` so a model-specific bias does not sweep the panel. Override
+  council aggregates votes via the existing 2-of-3 majority rule.
+  Set `LOKI_OVERRIDE_JUDGES=claude,gemini` (csv) to customize, or
+  `LOKI_OVERRIDE_PANEL_SIZE=1` for single-judge mode (cost control).
+- **Stub-judge fallback preserved**: `LOKI_OVERRIDE_REAL_JUDGE=0`
+  forces stub-only execution. Used by the integration tests for
+  hermeticity. Stub also fires automatically when no providers
+  resolve (e.g. a fresh install with no CLIs configured).
+
+### Process
+
+- **Stash residue cleared**: the mid-session `git stash` from v7.5.3
+  authoring was inspected (just my own WIP, no upstream changes) and
+  dropped. `git stash list` no longer contains my session entries.
+
+### Verified locally
+
+- `bun test` (loki-ts/, with bunfig.toml repo-root scope): 654/0.
+- `bun run typecheck`: clean.
+- `bash -n autonomy/run.sh autonomy/loki`: clean.
+
+### Honest pending (not in v7.5.4, deferred to v7.5.5+)
+
+- Cross-process flock on `gate-failure-count.json` (parallel
+  worktrees) -- needs flock/sqlite primitive.
+- End-to-end `loki start <prd>` against a synthetic PRD with stub
+  provider, verifying bash phase1-hooks fire correctly under real
+  autonomous-loop conditions. The unit test exercises `runCodeReview`
+  directly, not the full bash code path.
+- Tests for the 3 new MCP tools and 4 new dashboard endpoints from
+  v7.5.3 (currently zero coverage).
+- `loki status --json` Phase 1 artifact integration (text mode has it
+  since v7.5.3; JSON mode does not).
+- `loki internal` help text -- currently absent from `loki help`.
+- Documentation drift fixes (SKILL.md "New in v5.0.0", CLAUDE.md
+  outdated line counts, wiki/Home.md changelog cross-link).
+- Dead code removal (`findSkillDir` in `loki-ts/src/util/paths.ts`).
+- Real-user UAT (agentbudget-user re-run) -- requires external action.
+- Cursor agent-kanban dashboard parity audit -- next-cycle scope.
+- Phase 6 bash sunset (multi-week Part A plan).
+
+14 version locations bumped 7.5.3 -> 7.5.4.
+
 ## [7.5.3] - 2026-04-29
 
 MINOR-impact patch. **Embedded-by-default UX**: per the explicit user
@@ -93,64 +154,3 @@ with `LOKI_INJECT_FINDINGS=0` etc.
 - `bash -n autonomy/run.sh autonomy/loki`: clean.
 - `python3 ast.parse` for mcp/server.py and dashboard/server.py: clean.
 - End-to-end: `bun loki-ts/dist/loki.js internal phase1-hooks reflect 3`
-  against a synthetic .loki/quality/reviews/ tree wrote both
-  findings-3.json and relevant-learnings.json correctly.
-
-### Honest gaps still open (deferred)
-
-- **Real provider-backed override judges**: stub-judge remains the
-  default. Targeting v7.5.4 / v7.6.0.
-- Cross-process gate-failure-count.json race (parallel worktrees).
-- 3-LLM panel for override council. Today is single-LLM-stub.
-- Real-user UAT.
-- Telemetry on flag adoption.
-
-14 version locations bumped 7.5.2 -> 7.5.3.
-
-## [7.5.2] - 2026-04-29
-
-PATCH release. Closes 10 of the 36 honest-audit gaps from the v7.5.1
-post-ship review. New tests for B1/B3/B4/B18/B23 fixes shipped in
-v7.5.0/v7.5.1; new `loki rollback` CLI wires the previously-dead
-checkpoint API; doctor now reports active runtime + Python 3.12 status;
-shell.ts gains SIGKILL escalation + timer-cleanup; episode_bridge no
-longer silently swallows python failures; rarv.ts is now actually
-called from the autonomous loop; ADR-001 + STATE-MACHINES.md
-cherry-picked from feat/bun-migration so referenced paths resolve on
-main; counter-evidence walkthrough documented end-to-end.
-
-### Code fixes
-
-- **Override council activation (#3)**: drop the redundant
-  `LOKI_INJECT_FINDINGS=1` requirement. `LOKI_OVERRIDE_COUNCIL=1` now
-  works standalone. Pre-v7.5.2 the override path was double-gated; an
-  operator setting only `LOKI_OVERRIDE_COUNCIL` saw nothing happen.
-- **shell.ts SIGTERM -> SIGKILL escalation (#6)**: pre-v7.5.2 a
-  subprocess that ignored SIGTERM deadlocked the await Promise.all
-  forever. Now SIGTERM first, SIGKILL after 2s grace.
-- **shell.ts timer leak on rejection (#7)**: pre-v7.5.2 if the
-  `Response(proc.stdout).text()` rejected, `clearTimeout` never ran
-  and the timer kept firing. Wrapped in try/finally so timers are
-  always released.
-- **episode_bridge silent failures (#5)**: pre-v7.5.2 callers
-  discarded the structured `EpisodeBridgeResult`, so a python3
-  ImportError or chromadb crash was completely invisible. Now logged
-  via an injectable `bridgeFailureLog` sink (defaults to stderr).
-- **rarv.ts wired into autonomous.ts (#9a, dead code H4)**: pre-v7.5.2
-  `getRarvPhaseName` and `getRarvTier` had zero production callers
-  even though the bash route at autonomy/run.sh:10515 logged the
-  phase per iteration. The Bun loop now logs the same RARV phase +
-  tier for parity.
-- **executeRollback ENOENT on fresh project (uncovered by new
-  rollback CLI tests)**: pre-v7.5.2 the function assumed `.loki/queue/`
-  + `.loki/state/` already existed; restoring into a fresh repo
-  failed. Now mkdirSync(parent, recursive) before each copy.
-
-### New surfaces
-
-- **`loki rollback <subcmd>` (#9c, dead code H4)**: the entire
-  checkpoint rollback API at `loki-ts/src/runner/checkpoint.ts`
-  shipped in Part A Phase 4 but had no CLI command. v7.5.2 wires it
-  through `loki-ts/src/commands/rollback.ts` and the `bin/loki`
-  shim's routed list. Subcommands: `list`, `show <id>`, `to <id>`,
-  `latest`. Ten test cases cover every branch.
