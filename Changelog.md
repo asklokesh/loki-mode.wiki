@@ -15,6 +15,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.5.13] - 2026-04-29
+
+PATCH release. Test-suite fix-up. v7.5.12 published successfully to
+npm/Docker/brew, but the post-publish ShellCheck workflow failed on
+the two new test files Dev6/Dev7 added in v7.5.12. No code/runtime
+behavior changes.
+
+### Fixed
+
+- **tests/test-static-analysis-tsconfig.sh:20**: a comment containing
+  the literal word `shellcheck` at the start of a line was misparsed
+  by ShellCheck as a `# shellcheck` directive (SC1073/1072). Reworded
+  to "ShellCheck" (capital S).
+- **tests/cli/test_stale_pid_cleanup.sh:49,80,109**: 3 `cd "$dir"`
+  invocations without an `|| exit` guard (SC2164). Added explicit
+  `|| exit N` per cd.
+
+### Tests
+
+- Both files re-checked with `shellcheck` -> CLEAN.
+- Both test scripts still pass: 4/4 stale-pid + 6/6 static-analysis-
+  tsconfig.
+- local-ci 20/20 PASS.
+
+### NOT tested in this release
+
+- Real-user UAT against v7.5.13 npm/Docker/brew tarballs.
+- Phase 6 bash sunset still gated on the 30-day clean soak.
+
 ## [7.5.12] - 2026-04-29
 
 PATCH release. **Real-user adoption fixes** triggered by the user
@@ -125,32 +154,3 @@ of-life regressions.
 - **Dashboard React null guards**: 7 components fixed for
   `TypeError: Cannot read properties of undefined`:
   loki-cost-dashboard.js, loki-learning-dashboard.js,
-  loki-memory-browser.js, loki-tool-insights.js, loki-analytics.js,
-  loki-provider-health.js, loki-task-board.js. Pattern: `Number(x
-  ?? 0).toFixed(N)`, `(x ?? 0).toLocaleString()`, `(x ??
-  '?').charAt(0)`, `String(x ?? '').substring(0, N)`. Bundle mirror
-  in `dashboard/static/index.html`.
-- **Exit-code propagation audit**: `autonomy/run.sh:10968-10984`.
-  Provider exits 130 (SIGINT), 143 (SIGTERM), 137 (SIGKILL) now
-  emit `provider_interrupted` events with the signal name. Forensic
-  clarity for users who see a half-finished iteration.
-- **Stale lock cleanup on hard-kill**: `autonomy/loki:1382-1402`.
-  `cmd_start` now does an explicit pre-exec stale-PID check on
-  `.loki/loki.pid`. Live PID -> error + clear message; stale ->
-  log + remove + continue. Test
-  `tests/cli/test_stale_pid_cleanup.sh` (4 assertions, all pass).
-
-### Documentation
-
-- README header is **"Loki Mode aka Autonomi"** (per v7.5.11) with
-  spec-formats expandable section.
-- npm package.json description includes all 5 providers and 11
-  quality gates with spec framing.
-- GitHub repo description + 19 topics live (per v7.5.11).
-
-### Verified false positives (not changed; documented for honesty)
-
-- LOKI_CODEX_OUTPUT_LAST default (v7.5.9): both routes default ON.
-- status flag-parsing infinite loop (v7.5.9): early-return per-flag,
-  no infinite path.
-
