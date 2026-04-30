@@ -11,146 +11,146 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [7.5.9] - 2026-04-29
+## [Unreleased]
 
-PATCH release. Closes the remaining low/medium-severity items from the
-v7.5.8 council (R4#1 incomplete `in` migration; R4#3 control-char regex
-extension), reconciles the gate-count documentation across files, and
-hardens checkpoint event emission against cross-process append races.
+(none)
+
+## [7.5.10] - 2026-04-29
+
+PATCH release. Mega-batch second pass: closes the remaining real items
+from the original 20-agent hunt that prior releases deferred. 20-agent
+team across discovery + implementation + review + test + UAT.
 No behavior changes for users on the default flow.
 
 ### Code
 
-- **R4#1 follow-up: `in` operator hardening** in two remaining sites
-  (the v7.5.8 R4 reviewer flagged these as inconsistent with the
-  council.ts switch). Replaced `"tasks" in parsed`
-  (`loki-ts/src/runner/build_prompt.ts:398`) and `"iteration" in o`
-  (`loki-ts/src/runner/checkpoint.ts:512`) with
-  `Object.prototype.hasOwnProperty.call(...)`. JSON-parsed objects
-  inherit from `Object.prototype`, so the bare `in` operator could
-  match prototype-walk hits if the global prototype were ever
-  polluted. No exploit today; defense-in-depth only.
+- **L8#1 cross-namespace memory leak (CRITICAL)**: `MemoryRetrieval`
+  was loading episodes / patterns / skills / anti-patterns from disk
+  without filtering by `_namespace`. A `MemoryRetrieval(namespace="A")`
+  query could return memories belonging to project B. Fixed:
+  - `memory/storage.py` now stamps `_namespace = self._namespace or
+    "default"` on every `save_episode`, `save_pattern`, `save_skill`.
+  - `memory/retrieval.py` adds `_belongs_to_namespace(result)` filter
+    applied in `_keyword_search_episodic`, `_keyword_search_semantic`,
+    `_keyword_search_skills`, `_keyword_search_anti_patterns`,
+    `retrieve_by_temporal`, and `retrieve_by_similarity`.
+  - Legacy entries without `_namespace` are still included with a
+    rate-limited deprecation warning (max 50 across the process) so
+    backward compat is preserved.
+  - 4 new tests in `tests/test_memory_namespace_isolation.py`.
 
-- **R4#3 follow-up: control-char regex extended**
-  (`loki-ts/src/runner/checkpoint.ts:464`). The
-  `validateCheckpointMetadata` rejection regex was
-  `[\x00-\x08\x0a-\x1f]` -- whitelisting tab (\x09). Extended to
-  `[\x00-\x08\x0a-\x1f\x7f-\x9f]` so DEL (\x7f) and the C1 control
-  range (\x80-\x9f) are also rejected. DEL on a TTY can erase prior
-  output; C1 controls in dashboard / log shippers can be
-  misinterpreted as control sequences. Tab still allowed.
+- **L5 BUG-3 state.ts atomic-write race**: `state.ts` had its own
+  inline 70-line `acquireLock`/`releaseLock` that used a 120s mtime
+  threshold with NO process-liveness check. A slow legitimate writer
+  past 120s could be displaced; TOCTOU between `statSync(lockPath)`
+  and `unlinkSync(lockPath)` could let a fresh holder be reaped.
+  Replaced with `withFileLockSync` from `src/util/atomic.ts` (the
+  v7.5.6/R4 hardened primitive: open-once-fstat-on-fd, pid liveness,
+  lstat-rejects-symlinks, re-stat to detect fresh holder). Removed
+  ~70 lines of duplicate locking code.
 
-- **events.jsonl cross-process append serialization**
-  (`loki-ts/src/runner/checkpoint.ts:emitMetadataDroppedEvent`). The
-  v7.5.8 structured event emit used a bare `appendFileSync`. POSIX
-  append is atomic only for writes <PIPE_BUF and not all platforms
-  honor it; under parallel-worktree contention the JSONL lines could
-  interleave. Wrapped the append in `withFileLockSync(eventsPath,
-  ...)` matching the index.jsonl serialization added in v7.5.5.
+- **L5 BUG-9 dashboard phase desync**: `OrchestratorState` declared
+  `currentPhase?: string`, the dashboard polls it every 2s, but the
+  runner only logged the RARV phase to console -- never persisted it.
+  Added `state.ts:updateCurrentPhase(phase, opts)` and wired it in
+  `autonomous.ts` after each iteration's `getRarvPhaseName()`.
+  Implementation reads raw JSON for the merge (NOT the strict
+  `readOrchestratorState` -- caught by R1 review) so it preserves all
+  other top-level keys forward-compatibly. New test asserts iter-3
+  ends with `currentPhase=="VERIFY"` and `iteration:3`.
+
+- **L1#5 + L1#9 intervention HUMAN_INPUT TOCTOU + symlink race**:
+  wrapped the validate-and-consume sequence (lstat -> stat -> read ->
+  rename) in `intervention.ts` in `withFileLockSync(sp.humanInput,
+  ...)`. Re-check inside the lock handles race-on-consume. Closes the
+  symlink-swap window between `existsSync` and `lstat`.
+
+- **L17#3 quality_gates.ts static analysis sequential loop**: was
+  `for...of await run(["bash","-n",f])` -- 50+ files * 30s timeout
+  could take 1500s sequential. Replaced with `Promise.all` chunked
+  parallelism (default 8-wide, overridable via
+  `LOKI_STATIC_ANALYSIS_CONCURRENCY` clamped 1-64). Failure
+  aggregation order preserved; new test asserts 16 files complete in
+  < 4 * single-file-time.
+
+- **L4#10 doctor.ts:218 readlinkSync target init**: `let target = ""`
+  hardened with explanatory comment; broken-symlink test added.
+
+- **L4#4 checkpoint.ts:95 promise chain silent rejection**: added
+  `console.warn("[checkpoint] serialized op rejected:", err)` in the
+  catch arm. Behavior preserved (still swallows so chain not
+  poisoned); failures now visible.
+
+- **L1#7 events.jsonl bash-side append serialization**: added
+  `safe_append_event_jsonl()` helper to `events/emit.sh` that prefers
+  `flock -x` and falls back to atomic `mkdir`-mutex on macOS where
+  flock(1) is not installed. Wired into `autonomy/run.sh` rollback
+  emit (the only direct `>>` site). New
+  `tests/test-events-jsonl-concurrency.sh` covers 10 concurrent
+  appenders -> all 10 lines intact.
+
+- **L9#2 /api/status auth scope**: added
+  `dependencies=[Depends(auth.require_scope("read"))]` to `GET
+  /api/status`. Backward-compat preserved when
+  `ENTERPRISE_AUTH_ENABLED=False` (default).
+
+- **autonomy/run.sh:483 eval audit**: confirmed safe -- Python emits
+  hardcoded `[ -z "${VAR:-}" ] && export VAR=<shlex.quote(value)>`
+  template; var names from hardcoded mapping (not user input);
+  values shlex-quoted. Added security comment block above the eval
+  documenting why it's safe and warning future maintainers not to
+  remove the `shlex.quote()` call.
+
+### Build / supply chain
+
+- **L20#1**: generated `package-lock.json` (was missing -- npm audit
+  was unable to run before this).
+- **L20#2**: bumped Node engine `>=18.0.0` -> `>=20.0.0` in
+  `package.json` and `loki-ts/package.json` (Node 18 EOL passed
+  2025-04).
+- **L20#7**: added `pyyaml>=6.0` to `web-app/requirements.txt` (web-
+  app/server.py imports yaml).
+- **L13#4**: prepublishOnly now appends `&& test -f
+  ../dashboard/static/index.html` to fail-fast if dashboard build
+  silently failed.
+- **protobufjs override fix**: serial-sed accident inflated the
+  `overrides.protobufjs` pin from `>=7.5.5` (the original v7.5.5
+  security floor) up through every release to `>=7.5.10`. Latest
+  protobufjs 7.x is `7.5.6`; constraint `>=7.5.10` would have made
+  install impossible. Reset to `>=7.5.6` (current latest 7.x;
+  satisfies the v7.5.5 security advisory).
 
 ### Documentation
 
-- **Gate-count reconciliation**: `skills/quality-gates.md` is the
-  source of truth and documents 11 gates (Gate 10 = backward
-  compatibility, v6.67.0; Gate 11 = documentation coverage,
-  v6.75.0). Updated `CLAUDE.md:41` ("10-gate" -> "11-gate") and
-  `skills/00-index.md:51` ("10-gate quality system" -> "11-gate
-  quality system" with both gate-10 and gate-11 names cited).
-  README.md and SKILL.md were already at 11.
+- **README.md**: Docker quickstart tag bumped to 7.5.10.
+- **SKILL.md**: Concurrency-and-Security-Hardening section
+  (v7.5.7-v7.5.10) added before the Implemented Features table; cites
+  cross-process locks, MCP path validation, dashboard auth, and bash
+  quoting with file pointers.
+- **CLAUDE.md** (v7.5.9): "10-gate" -> "11-gate" reconciled.
+- **skills/quality-gates.md**: cross-process gate counter (v7.5.5+)
+  section added citing `withFileLockSync`.
+- **skills/healing.md**: checkpoint metadata hardening (v7.5.8)
+  section added.
+- **skills/00-index.md**: "10-gate" -> "11-gate" reconciled.
+- **CHANGELOG.md**: added `## [Unreleased]` section per Keep-a-
+  Changelog convention.
 
 ### Tests
 
-- All 703 bun tests still pass (no new tests required; the regex
-  extension and `in`->`hasOwnProperty` swaps are behavior-preserving
-  for valid input). Existing checkpoint metadata tests cover the
-  control-char path.
+- 708 bun tests pass (was 703; +5 new this release).
+- 42 python tests pass (was 37; +4 namespace isolation, +1 status
+  auth).
+- 14/14 CLI on both Bun and bash routes; 28+19+10 bash injection /
+  quoting / events concurrency.
 
-### Verified false positives (not changed)
+### Council deferred (low / minor; tracked)
 
-- L19#6 "LOKI_CODEX_OUTPUT_LAST default inverted between routes":
-  re-checked both routes. Bash (`providers/codex.sh:204`) uses
-  `[ "${LOKI_CODEX_OUTPUT_LAST:-true}" != "false" ]` -- defaults to
-  ON when unset. Bun (`loki-ts/src/runner/providers.ts:316`) uses
-  `process.env["LOKI_CODEX_OUTPUT_LAST"] !== "false"` -- also
-  defaults to ON when unset (undefined !== "false" is true). Both
-  routes default ON. Original L19 hunt finding was a misread; no
-  fix needed.
-
-- L11#1 "infinite loop in status flag parsing":
-  `loki-ts/src/commands/status.ts` flag parser uses an early-return
-  per-flag pattern, not a popping loop. No infinite-loop path
-  exists; original L11 finding was a misread.
-
-- L17#1 "doctor parallelize tool checks": v7.5.8 already
-  parallelized the python imports leg (the slow path). The tool
-  checks themselves are already wrapped in `Promise.all` at
-  `doctor.ts:274`. No remaining sequential bottleneck.
-
-### NOT tested in this release
-
-- Real-user UAT against v7.5.9 npm/Docker/brew tarballs (post-
-  release distribution validation runs after the workflow completes).
-- Telemetry SDK integration for the phase1 status fields.
-- Phase 6 bash sunset still gated on the 30-day clean soak.
-- Sandbox direct unit-test coverage (still transitive via
-  app-runner-injection.sh).
-
-## [7.5.8] - 2026-04-29
-
-PATCH release. Mega-batch: closes ALL deferred items from v7.5.7 council
-(R1#1, R3#1, R4#1, R4#2) PLUS 8 additional verified high-severity bugs
-from the original 20-agent hunt that were triaged into this batch (MCP
-path-traversal, dashboard auth, bash quoting, doctor parallelization).
-Plus a parallel documentation audit team refreshed all top-level + skill
-+ reference + wiki + architecture docs against v7.5.8 reality. No
-behavior changes for users on the default flow.
-
-### Code
-
-- **council.ts hardening**: replaced the `"task" in entry || "id" in entry`
-  check with `Object.prototype.hasOwnProperty.call(...)` to defend against
-  prototype-pollution payloads (R4#1). Added a 5 MB log-file size cap on
-  the test-log tail-read inside the council voter to prevent OOM on
-  runaway logs (senior-owner R1 surface).
-- **checkpoint.ts hardening**: `validateCheckpointMetadata` now rejects
-  control characters (\x00..\x08, \x0a..\x1f -- whitelisting tab \x09)
-  in id, task_id, git_sha, git_branch, provider, phase fields (R4#2).
-  `rebuildIndex` now emits a structured `checkpoint.metadata.dropped`
-  event to `.loki/events.jsonl` with `{timestamp, type, checkpoint_dir,
-  reason, field}` (R3#1) instead of just a console.warn -- dashboards
-  can now surface corruption.
-- **autonomous.ts safety**: replaced `as unknown as T` cast in the
-  dynamic module loader with a per-key validator that throws a clear
-  error naming the missing required export. Module-not-found still
-  returns null (preserves Phase-4 stub fallback); only contract
-  violations now surface loudly. Behavior change: agents loading
-  modules with missing required keys will fail-fast instead of
-  silently degrading to stubs.
-- **counter_evidence.ts safety**: replaced cast-then-validate with
-  validate-then-narrow on `proofType`. Equivalent rejection set; the
-  type narrowing now happens after membership check.
-- **findings_injector.ts safety**: replaced non-null assertions
-  (`m[1]!`, `m[2]!`, `fileLine[1]!`, `fileLine[2]!`) with explicit
-  group-existence checks. Defensive against future regex-shape
-  changes.
-- **doctor.ts**: parallelized the 3 sequential python module probes
-  (`mcp`, `numpy`, `sentence_transformers`) via `Promise.all`. Worst-
-  case wall time drops from ~75s to ~30s on a cold environment.
-  Replaced 3 non-null assertions on `byCmd.get(...)!.found` with
-  `?.found ?? false` so a removed TOOL_SPECS entry no longer crashes
-  doctor.
-
-### MCP server safety
-
-- **safe_open migration in 4 functions**: `loki_get_hotspots:1885`,
-  `loki_get_co_changes:1943`, `loki_get_doc_coverage:1996`, and
-  `loki_findings:2080` (also switched `os.path.join(review_path,
-  entry)` to `safe_path_join` so a malicious `os.listdir` entry can
-  no longer escape the validated `review_path`).
-- **error envelope normalization**: `loki_code_search` and
-  `loki_code_search_stats` no longer leak raw exception strings on
-  ChromaDB failures. Returns `{"error": "Code search failed",
-  "code": "CHROMA_QUERY_ERROR", "hint": "..."}` (and the stats
-  variant) -- raw exception logged server-side via the existing
-  logger.
-- **loki_learnings corrupt-JSON envelope**: corruption is no longer
+- R1#3 `LOKI_STATIC_ANALYSIS_CONCURRENCY` decimal fractional values
+  silently floor (e.g. "8.9" -> 8). Acceptable.
+- R1#4 events.jsonl mkdir-mutex stale-dir age fallback uses `||
+  echo 0` chain -- if both BSD/GNU stat fail simultaneously, age
+  would compute as huge and force-remove a live lockdir. Probability
+  near zero; flagged for future hardening.
+- R4#1 retrieval.py legacy unstamped entries: minor accept-on-
+  missing-namespace path; not exploitable since storage layer
