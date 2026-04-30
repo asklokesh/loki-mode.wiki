@@ -15,6 +15,103 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.5.11] - 2026-04-29
+
+PATCH release. Documentation-only refresh: rename the user-facing
+umbrella term from "PRD" to "spec", add the supported-spec-formats
+collapsible to README, fix the npm description from 3 providers to 5,
+and update the GitHub repo description plus topics. The README header
+is now "Loki Mode aka Autonomi". No code behavior changes.
+
+### Why
+
+`loki start` actually accepts ~10 input forms (Markdown PRD, JSON,
+YAML/OpenAPI, plain text, GitHub issue URL, GitHub shorthand
+`owner/repo#N`, Jira key `PROJ-456`, GitLab/Azure issue URL, bare
+issue number, OpenSpec change directory, plus auto-detect from
+current directory). Calling all of them "PRD" hides the real
+flexibility and turns away non-PM users with Jira tickets, OpenAPI
+specs, or one-line briefs. "Spec" is the accurate umbrella; PRD
+becomes one form of spec.
+
+### What changed
+
+- **README.md**: header now reads "Loki Mode aka Autonomi". The
+  "How it works" line leads with "Drop a spec" and lists all input
+  forms. Two new CLI examples: `loki start owner/repo#123` and
+  `loki start ./openapi.yaml`. New collapsible section "Supported
+  spec formats" with a 11-row markdown table covering every input
+  form the tool accepts. Docker tag bumped to 7.5.11.
+- **SKILL.md**: opens with "Spec in, product out." Tagline:
+  '"spec" is whatever describes the work: a Markdown PRD, a GitHub
+  issue, an OpenAPI doc, a Jira ticket, a PRD is one form of spec.'
+  Implemented Features table updated.
+- **CLAUDE.md**: project description now "Takes any spec (PRD,
+  GitHub issue, OpenAPI/JSON/YAML, or one-line brief) to fully
+  deployed product." Quick Start adds an issue-mode example.
+- **wiki/**: 12 wiki pages refreshed. Home, Getting-Started, FAQ,
+  Installation, CLI-Reference, Providers, GitHub-Integration,
+  Architecture, Security, Notifications, Use-Cases, API-Reference
+  all use spec framing. Wiki Sync workflow publishes to the
+  GitHub Wiki on push.
+- **dashboard/static/index.html + dashboard-ui/ sources + web-app
+  React components**: every user-visible "PRD" label that was
+  actually generic ("PRD Checklist", "PRD Progress", "Analyzing
+  PRD...", "Write your PRD", "View PRD") becomes "Spec". Internal
+  IDs, API field names, HTTP routes, A2A skill IDs, React
+  component names, and on-disk filename lookups (PRD.md, prd.md)
+  all stay (would be breaking changes). Plan v8 to migrate API
+  fields with backward-compat aliases.
+- **.github/**: discussion templates updated. Specifically
+  `show-and-tell.yml` placeholder now says "Paste your spec (PRD,
+  GitHub issue, OpenAPI, etc.)"; `q-and-a.yml` category renamed
+  "Spec Writing (PRD, GitHub issues, OpenAPI, etc.)". Issue and
+  PR templates had no PRD prompts.
+- **GitHub repo metadata** (via `gh repo edit`): repo description
+  now "Multi-agent autonomous SDLC framework. Spec to deployed
+  app: PRD, GitHub issue, OpenAPI/JSON/YAML, or one-line brief.
+  5 AI providers, 11 quality gates." Added 7 new topics:
+  spec-driven-development, openapi, sdlc, github-issues,
+  anthropic, cline, aider.
+- **npm package.json description**: was "for Claude Code, Codex
+  CLI, and Gemini CLI" (3 providers). Now correctly lists all 5
+  AI providers (Claude Code, OpenAI Codex, Google Gemini, Cline,
+  Aider) and includes the spec framing.
+- **DOCKER_README.md**: value-prop "Transform your PRD" became
+  "Transform your spec"; Docker tag bumped to 7.5.11.
+- **docs/INSTALLATION.md**: Quick Start adds a GitHub issue
+  example; sandbox section reframed for spec files.
+- **docs/cursor-comparison.md + docs/COMPARISON.md**: gate count
+  corrected from 9 to 11; PRD framing replaced with spec framing.
+
+### What was NOT changed (deliberately)
+
+- `loki start --prd FILE` flag (still forces PRD-mode explicitly).
+- `loki init` PRD templates (they ARE PRD templates).
+- Internal bash variables (`$prd_file`, `$prd_context`).
+- TypeScript internal types.
+- API field names (`prd` in request/response payloads, on-disk
+  state files). API rename planned for v8 with backward-compat
+  aliases.
+- A2A protocol skill ID `prd-to-product` (machine-readable
+  contract).
+- React component identifiers (`PRDInput`, `getPRDChecklist`).
+- HTML element IDs and data attributes.
+
+### Tests
+
+All 708 bun tests pass; 42 python tests pass; 14/14 CLI on both
+Bun and bash routes; bash injection / quoting / events
+concurrency suites all green; local-ci 20/20.
+
+### NOT tested in this release
+
+- Real-user UAT against v7.5.11 npm/Docker/brew tarballs (post-
+  release distribution validation runs after the workflow
+  completes).
+- Phase 6 bash sunset still gated on the 30-day clean soak.
+- API field rename to `spec` deferred to v8.
+
 ## [7.5.10] - 2026-04-29
 
 PATCH release. Mega-batch second pass: closes the remaining real items
@@ -57,100 +154,3 @@ No behavior changes for users on the default flow.
   Implementation reads raw JSON for the merge (NOT the strict
   `readOrchestratorState` -- caught by R1 review) so it preserves all
   other top-level keys forward-compatibly. New test asserts iter-3
-  ends with `currentPhase=="VERIFY"` and `iteration:3`.
-
-- **L1#5 + L1#9 intervention HUMAN_INPUT TOCTOU + symlink race**:
-  wrapped the validate-and-consume sequence (lstat -> stat -> read ->
-  rename) in `intervention.ts` in `withFileLockSync(sp.humanInput,
-  ...)`. Re-check inside the lock handles race-on-consume. Closes the
-  symlink-swap window between `existsSync` and `lstat`.
-
-- **L17#3 quality_gates.ts static analysis sequential loop**: was
-  `for...of await run(["bash","-n",f])` -- 50+ files * 30s timeout
-  could take 1500s sequential. Replaced with `Promise.all` chunked
-  parallelism (default 8-wide, overridable via
-  `LOKI_STATIC_ANALYSIS_CONCURRENCY` clamped 1-64). Failure
-  aggregation order preserved; new test asserts 16 files complete in
-  < 4 * single-file-time.
-
-- **L4#10 doctor.ts:218 readlinkSync target init**: `let target = ""`
-  hardened with explanatory comment; broken-symlink test added.
-
-- **L4#4 checkpoint.ts:95 promise chain silent rejection**: added
-  `console.warn("[checkpoint] serialized op rejected:", err)` in the
-  catch arm. Behavior preserved (still swallows so chain not
-  poisoned); failures now visible.
-
-- **L1#7 events.jsonl bash-side append serialization**: added
-  `safe_append_event_jsonl()` helper to `events/emit.sh` that prefers
-  `flock -x` and falls back to atomic `mkdir`-mutex on macOS where
-  flock(1) is not installed. Wired into `autonomy/run.sh` rollback
-  emit (the only direct `>>` site). New
-  `tests/test-events-jsonl-concurrency.sh` covers 10 concurrent
-  appenders -> all 10 lines intact.
-
-- **L9#2 /api/status auth scope**: added
-  `dependencies=[Depends(auth.require_scope("read"))]` to `GET
-  /api/status`. Backward-compat preserved when
-  `ENTERPRISE_AUTH_ENABLED=False` (default).
-
-- **autonomy/run.sh:483 eval audit**: confirmed safe -- Python emits
-  hardcoded `[ -z "${VAR:-}" ] && export VAR=<shlex.quote(value)>`
-  template; var names from hardcoded mapping (not user input);
-  values shlex-quoted. Added security comment block above the eval
-  documenting why it's safe and warning future maintainers not to
-  remove the `shlex.quote()` call.
-
-### Build / supply chain
-
-- **L20#1**: generated `package-lock.json` (was missing -- npm audit
-  was unable to run before this).
-- **L20#2**: bumped Node engine `>=18.0.0` -> `>=20.0.0` in
-  `package.json` and `loki-ts/package.json` (Node 18 EOL passed
-  2025-04).
-- **L20#7**: added `pyyaml>=6.0` to `web-app/requirements.txt` (web-
-  app/server.py imports yaml).
-- **L13#4**: prepublishOnly now appends `&& test -f
-  ../dashboard/static/index.html` to fail-fast if dashboard build
-  silently failed.
-- **protobufjs override fix**: serial-sed accident inflated the
-  `overrides.protobufjs` pin from `>=7.5.5` (the original v7.5.5
-  security floor) up through every release to `>=7.5.10`. Latest
-  protobufjs 7.x is `7.5.6`; constraint `>=7.5.10` would have made
-  install impossible. Reset to `>=7.5.6` (current latest 7.x;
-  satisfies the v7.5.5 security advisory).
-
-### Documentation
-
-- **README.md**: Docker quickstart tag bumped to 7.5.10.
-- **SKILL.md**: Concurrency-and-Security-Hardening section
-  (v7.5.7-v7.5.10) added before the Implemented Features table; cites
-  cross-process locks, MCP path validation, dashboard auth, and bash
-  quoting with file pointers.
-- **CLAUDE.md** (v7.5.9): "10-gate" -> "11-gate" reconciled.
-- **skills/quality-gates.md**: cross-process gate counter (v7.5.5+)
-  section added citing `withFileLockSync`.
-- **skills/healing.md**: checkpoint metadata hardening (v7.5.8)
-  section added.
-- **skills/00-index.md**: "10-gate" -> "11-gate" reconciled.
-- **CHANGELOG.md**: added `## [Unreleased]` section per Keep-a-
-  Changelog convention.
-
-### Tests
-
-- 708 bun tests pass (was 703; +5 new this release).
-- 42 python tests pass (was 37; +4 namespace isolation, +1 status
-  auth).
-- 14/14 CLI on both Bun and bash routes; 28+19+10 bash injection /
-  quoting / events concurrency.
-
-### Council deferred (low / minor; tracked)
-
-- R1#3 `LOKI_STATIC_ANALYSIS_CONCURRENCY` decimal fractional values
-  silently floor (e.g. "8.9" -> 8). Acceptable.
-- R1#4 events.jsonl mkdir-mutex stale-dir age fallback uses `||
-  echo 0` chain -- if both BSD/GNU stat fail simultaneously, age
-  would compute as huge and force-remove a live lockdir. Probability
-  near zero; flagged for future hardening.
-- R4#1 retrieval.py legacy unstamped entries: minor accept-on-
-  missing-namespace path; not exploitable since storage layer
