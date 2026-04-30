@@ -15,142 +15,142 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
-## [7.5.11] - 2026-04-29
+## [7.5.12] - 2026-04-29
 
-PATCH release. Documentation-only refresh: rename the user-facing
-umbrella term from "PRD" to "spec", add the supported-spec-formats
-collapsible to README, fix the npm description from 3 providers to 5,
-and update the GitHub repo description plus topics. The README header
-is now "Loki Mode aka Autonomi". No code behavior changes.
+PATCH release. **Real-user adoption fixes** triggered by the user
+running `loki start` on a real React/Express SaaS project (EC2Renter)
+and hitting 5 user-visible bugs in the first iteration. Triage agent
+found 15 more. 20-agent team (1 lead + 1 senior owner + 10 devs +
+4 reviewers + 2 testers + 2 UAT users + 1 doc agent + 1 triage)
+delivered 12 verified fixes covering both ship-blockers and quality-
+of-life regressions.
 
-### Why
+### User-reported bugs (5)
 
-`loki start` actually accepts ~10 input forms (Markdown PRD, JSON,
-YAML/OpenAPI, plain text, GitHub issue URL, GitHub shorthand
-`owner/repo#N`, Jira key `PROJ-456`, GitLab/Azure issue URL, bare
-issue number, OpenSpec change directory, plus auto-detect from
-current directory). Calling all of them "PRD" hides the real
-flexibility and turns away non-PM users with Jira tickets, OpenAPI
-specs, or one-line briefs. "Spec" is the accurate umbrella; PRD
-becomes one form of spec.
+- **`.tsx` static analysis crash**: `node --check` was invoked on
+  `.tsx` files producing 9 `ERR_UNKNOWN_FILE_EXTENSION` stack traces
+  per iteration. Fixed in BOTH routes:
+  - `autonomy/run.sh:5566`: routes `.ts/.tsx` to `tsc --noEmit
+    --allowJs --jsx preserve --target esnext` if `tsc` on PATH;
+    skips with informational log otherwise.
+  - `loki-ts/src/runner/quality_gates.ts:266-271`: defensive filter
+    excludes `.ts/.tsx` from the node-check enumeration.
+  - Regression test: a fixture dir with `foo.tsx` no longer crashes
+    the gate.
+- **App Runner false-FAILED on Docker Compose**: containers actually
+  started (`Container ec2renter-postgres Started`) but the dashboard
+  showed FAILED. Root cause: brittle one-liner at
+  `autonomy/app-runner.sh:506` did not poll for state transitions.
+  Replaced with `_app_runner_compose_running_count()` helper that
+  polls `docker compose ps --format '{{.State}}'` for 30s
+  (`LOKI_COMPOSE_HEALTH_TIMEOUT` configurable). Logs full
+  `docker compose ps` output on failure for postmortem. Also added
+  `_app_runner_compose_dir()` so health checks `cd` into the actual
+  compose-file directory. New smoke test
+  `tests/test-app-runner-compose.sh` (4 assertions, all pass against
+  real Docker; SKIPs gracefully when Docker is unavailable).
+- **Vague task cards in dashboard**: tasks displayed only "Iteration
+  1" + tag + status with no description, acceptance criteria,
+  notes, or per-iteration logs. Fixed across the stack:
+  - `dashboard/models.py:144-149`: 3 new nullable Text columns
+    (`acceptance_criteria`, `notes`, `logs`) on Task. Idempotent
+    migration in `database.py:_apply_task_enrichment_migration()`
+    (PRAGMA-driven `ALTER TABLE ADD COLUMN`) so legacy SQLite DBs
+    gain the columns on next boot.
+  - `dashboard/server.py:203,167-226`: new `TaskNote` and `TaskLog`
+    Pydantic models; `TaskCreate/Update/Response` extended with
+    the new lists (default `[]`).
+  - `autonomy/run.sh`: `track_iteration_start` now seeds default
+    RARV gate criteria + initial BOOTSTRAP log entry. New
+    `append_iteration_task_log()` helper appends per-phase logs;
+    wired to `set_phase()`.
+  - `loki-ts/src/runner/queues.ts`: `PrdTask` interface gained the
+    optional fields; `populatePrdQueue` seeds defaults.
+  - `dashboard-ui/components/loki-task-board.js`: detail modal now
+    renders Description (markdown), Specification, Acceptance
+    Criteria (checkboxes), Notes (timeline with author + body), and
+    Logs (scrollable monospace grid color-coded by RARV phase).
+    Bundle mirror in `dashboard/static/index.html`.
+  - 3 new tests in `tests/dashboard/test_task_enrichment.py`.
+- **Ctrl+C ignored**: user pressed `^C` 9 times during a `loki start`
+  run; nothing happened. Had to open a new terminal to `loki stop`.
+  Root cause: trap on SIGINT existed but never killed the active
+  provider subprocess (claude / codex / gemini). Fixed in
+  `autonomy/run.sh`:
+  - New `kill_provider_child()` helper: `pkill -TERM -P $$` on
+    direct children + named provider processes, 2s grace, then
+    SIGKILL escalation.
+  - New `LOKI_PROVIDER_ACTIVE` global tracks active invocations.
+  - 3 trap branches updated (STOP-file, double-Ctrl+C escape,
+    perpetual-mode single-Ctrl+C) to call the helper first and
+    print "Loki Mode interrupted -- shutting down".
+  - New `tests/integration/test_sigint_propagation.sh` (4 tests, all
+    pass).
+- **`flock not available` warning on macOS**: bash route used `flock`
+  which Linux-only. Replaced with portable mkdir-mutex. New
+  `autonomy/lib/lock.sh` (140 lines) provides `safe_acquire_lock`,
+  `safe_release_lock`, `safe_with_lock` with stale-PID detection
+  (sentinel + age check + liveness probe), 50ms poll, 5s default
+  timeout. Wired into 4 call sites in `autonomy/run.sh` (queue
+  writes, in-progress task registration, session lock, init
+  detection). The non-atomic-PID warning is gone. Smoke test: 10
+  concurrent appenders preserve 10/10 lines.
 
-### What changed
+### Triage-found bugs (10 of 15 highest-severity, fixed)
 
-- **README.md**: header now reads "Loki Mode aka Autonomi". The
-  "How it works" line leads with "Drop a spec" and lists all input
-  forms. Two new CLI examples: `loki start owner/repo#123` and
-  `loki start ./openapi.yaml`. New collapsible section "Supported
-  spec formats" with a 11-row markdown table covering every input
-  form the tool accepts. Docker tag bumped to 7.5.11.
-- **SKILL.md**: opens with "Spec in, product out." Tagline:
-  '"spec" is whatever describes the work: a Markdown PRD, a GitHub
-  issue, an OpenAPI doc, a Jira ticket, a PRD is one form of spec.'
-  Implemented Features table updated.
-- **CLAUDE.md**: project description now "Takes any spec (PRD,
-  GitHub issue, OpenAPI/JSON/YAML, or one-line brief) to fully
-  deployed product." Quick Start adds an issue-mode example.
-- **wiki/**: 12 wiki pages refreshed. Home, Getting-Started, FAQ,
-  Installation, CLI-Reference, Providers, GitHub-Integration,
-  Architecture, Security, Notifications, Use-Cases, API-Reference
-  all use spec framing. Wiki Sync workflow publishes to the
-  GitHub Wiki on push.
-- **dashboard/static/index.html + dashboard-ui/ sources + web-app
-  React components**: every user-visible "PRD" label that was
-  actually generic ("PRD Checklist", "PRD Progress", "Analyzing
-  PRD...", "Write your PRD", "View PRD") becomes "Spec". Internal
-  IDs, API field names, HTTP routes, A2A skill IDs, React
-  component names, and on-disk filename lookups (PRD.md, prd.md)
-  all stay (would be breaking changes). Plan v8 to migrate API
-  fields with backward-compat aliases.
-- **.github/**: discussion templates updated. Specifically
-  `show-and-tell.yml` placeholder now says "Paste your spec (PRD,
-  GitHub issue, OpenAPI, etc.)"; `q-and-a.yml` category renamed
-  "Spec Writing (PRD, GitHub issues, OpenAPI, etc.)". Issue and
-  PR templates had no PRD prompts.
-- **GitHub repo metadata** (via `gh repo edit`): repo description
-  now "Multi-agent autonomous SDLC framework. Spec to deployed
-  app: PRD, GitHub issue, OpenAPI/JSON/YAML, or one-line brief.
-  5 AI providers, 11 quality gates." Added 7 new topics:
-  spec-driven-development, openapi, sdlc, github-issues,
-  anthropic, cline, aider.
-- **npm package.json description**: was "for Claude Code, Codex
-  CLI, and Gemini CLI" (3 providers). Now correctly lists all 5
-  AI providers (Claude Code, OpenAI Codex, Google Gemini, Cline,
-  Aider) and includes the spec framing.
-- **DOCKER_README.md**: value-prop "Transform your PRD" became
-  "Transform your spec"; Docker tag bumped to 7.5.11.
-- **docs/INSTALLATION.md**: Quick Start adds a GitHub issue
-  example; sandbox section reframed for spec files.
-- **docs/cursor-comparison.md + docs/COMPARISON.md**: gate count
-  corrected from 9 to 11; PRD framing replaced with spec framing.
+- **Doc gate hard-required CLAUDE.md + SKILL.md** (ship-blocker for
+  every external user): `loki-ts/src/runner/quality_gates.ts:1100-
+  1115` (listDocFiles) made `CLAUDE.md` and `SKILL.md` `required:
+  false`. Only `README.md` is required. Comment explains they are
+  loki-mode-internal artifacts. New regression test for user-style
+  repo with only README.md.
+- **Static analysis hardcoded to loki-mode repo layout** (ship-
+  blocker): `quality_gates.ts:242-308` (runStaticAnalysis) replaced
+  hardcoded `autonomy/*.sh + scripts/*.js` with diff-based
+  enumeration mirroring the bash route. Chain: `git diff --name-only
+  HEAD~1 HEAD` -> `git diff --cached` -> `git ls-files`. Filters to
+  `.sh|.js|.mjs|.cjs`, skips `.ts/.tsx` (handled by Dev9 below),
+  skips deletions. Single-commit and shallow-clone fallbacks
+  covered.
+- **TS gate ignored tsconfig.json paths**: `autonomy/run.sh:5678-
+  5747` (TS branch). When tsconfig.json exists, runs `tsc --noEmit
+  -p .` ONCE inside `${TARGET_DIR}` so `paths`/`baseUrl`/`types`
+  resolve. Errors filtered to changed files only; pre-existing
+  errors in unchanged files are logged but not blocking. Fixes the
+  "@/components/x cannot find module" failure on every Next.js /
+  NestJS / monorepo project.
+- **Shellcheck blocked on style severity**: `autonomy/run.sh:5790-
+  5798`. Added `-S error` so only error severity blocks. Honors
+  `.shellcheckrc` automatically.
+- **Dashboard React null guards**: 7 components fixed for
+  `TypeError: Cannot read properties of undefined`:
+  loki-cost-dashboard.js, loki-learning-dashboard.js,
+  loki-memory-browser.js, loki-tool-insights.js, loki-analytics.js,
+  loki-provider-health.js, loki-task-board.js. Pattern: `Number(x
+  ?? 0).toFixed(N)`, `(x ?? 0).toLocaleString()`, `(x ??
+  '?').charAt(0)`, `String(x ?? '').substring(0, N)`. Bundle mirror
+  in `dashboard/static/index.html`.
+- **Exit-code propagation audit**: `autonomy/run.sh:10968-10984`.
+  Provider exits 130 (SIGINT), 143 (SIGTERM), 137 (SIGKILL) now
+  emit `provider_interrupted` events with the signal name. Forensic
+  clarity for users who see a half-finished iteration.
+- **Stale lock cleanup on hard-kill**: `autonomy/loki:1382-1402`.
+  `cmd_start` now does an explicit pre-exec stale-PID check on
+  `.loki/loki.pid`. Live PID -> error + clear message; stale ->
+  log + remove + continue. Test
+  `tests/cli/test_stale_pid_cleanup.sh` (4 assertions, all pass).
 
-### What was NOT changed (deliberately)
+### Documentation
 
-- `loki start --prd FILE` flag (still forces PRD-mode explicitly).
-- `loki init` PRD templates (they ARE PRD templates).
-- Internal bash variables (`$prd_file`, `$prd_context`).
-- TypeScript internal types.
-- API field names (`prd` in request/response payloads, on-disk
-  state files). API rename planned for v8 with backward-compat
-  aliases.
-- A2A protocol skill ID `prd-to-product` (machine-readable
-  contract).
-- React component identifiers (`PRDInput`, `getPRDChecklist`).
-- HTML element IDs and data attributes.
+- README header is **"Loki Mode aka Autonomi"** (per v7.5.11) with
+  spec-formats expandable section.
+- npm package.json description includes all 5 providers and 11
+  quality gates with spec framing.
+- GitHub repo description + 19 topics live (per v7.5.11).
 
-### Tests
+### Verified false positives (not changed; documented for honesty)
 
-All 708 bun tests pass; 42 python tests pass; 14/14 CLI on both
-Bun and bash routes; bash injection / quoting / events
-concurrency suites all green; local-ci 20/20.
+- LOKI_CODEX_OUTPUT_LAST default (v7.5.9): both routes default ON.
+- status flag-parsing infinite loop (v7.5.9): early-return per-flag,
+  no infinite path.
 
-### NOT tested in this release
-
-- Real-user UAT against v7.5.11 npm/Docker/brew tarballs (post-
-  release distribution validation runs after the workflow
-  completes).
-- Phase 6 bash sunset still gated on the 30-day clean soak.
-- API field rename to `spec` deferred to v8.
-
-## [7.5.10] - 2026-04-29
-
-PATCH release. Mega-batch second pass: closes the remaining real items
-from the original 20-agent hunt that prior releases deferred. 20-agent
-team across discovery + implementation + review + test + UAT.
-No behavior changes for users on the default flow.
-
-### Code
-
-- **L8#1 cross-namespace memory leak (CRITICAL)**: `MemoryRetrieval`
-  was loading episodes / patterns / skills / anti-patterns from disk
-  without filtering by `_namespace`. A `MemoryRetrieval(namespace="A")`
-  query could return memories belonging to project B. Fixed:
-  - `memory/storage.py` now stamps `_namespace = self._namespace or
-    "default"` on every `save_episode`, `save_pattern`, `save_skill`.
-  - `memory/retrieval.py` adds `_belongs_to_namespace(result)` filter
-    applied in `_keyword_search_episodic`, `_keyword_search_semantic`,
-    `_keyword_search_skills`, `_keyword_search_anti_patterns`,
-    `retrieve_by_temporal`, and `retrieve_by_similarity`.
-  - Legacy entries without `_namespace` are still included with a
-    rate-limited deprecation warning (max 50 across the process) so
-    backward compat is preserved.
-  - 4 new tests in `tests/test_memory_namespace_isolation.py`.
-
-- **L5 BUG-3 state.ts atomic-write race**: `state.ts` had its own
-  inline 70-line `acquireLock`/`releaseLock` that used a 120s mtime
-  threshold with NO process-liveness check. A slow legitimate writer
-  past 120s could be displaced; TOCTOU between `statSync(lockPath)`
-  and `unlinkSync(lockPath)` could let a fresh holder be reaped.
-  Replaced with `withFileLockSync` from `src/util/atomic.ts` (the
-  v7.5.6/R4 hardened primitive: open-once-fstat-on-fd, pid liveness,
-  lstat-rejects-symlinks, re-stat to detect fresh holder). Removed
-  ~70 lines of duplicate locking code.
-
-- **L5 BUG-9 dashboard phase desync**: `OrchestratorState` declared
-  `currentPhase?: string`, the dashboard polls it every 2s, but the
-  runner only logged the RARV phase to console -- never persisted it.
-  Added `state.ts:updateCurrentPhase(phase, opts)` and wired it in
-  `autonomous.ts` after each iteration's `getRarvPhaseName()`.
-  Implementation reads raw JSON for the merge (NOT the strict
-  `readOrchestratorState` -- caught by R1 review) so it preserves all
-  other top-level keys forward-compatibly. New test asserts iter-3
