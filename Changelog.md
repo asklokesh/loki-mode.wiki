@@ -15,6 +15,93 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.5.14] - 2026-05-03
+
+MINOR release. Adds an optional, opt-in architectural-drift gate that wraps
+the external `sentrux` Rust CLI (https://github.com/sentrux/sentrux). Zero
+behavior change for users who do not install sentrux; zero touch to the
+iteration hot path in this release.
+
+### Why
+
+Loki's existing 11 quality gates and 3-reviewer council catch correctness
+and behavioral regressions, but no current gate produces a deterministic
+per-iteration architectural-drift number. sentrux scores codebase structure
+(modularity, acyclicity, depth, equality, redundancy) into one 0-10000
+signal with a `gate --save` baseline plus `gate` compare workflow. We do
+not bundle the binary, do not auto-install, and do not modify the iteration
+loop in this release. Users opt in via the new `loki sentrux` subcommand
+and a `loki doctor` line that reports presence.
+
+### Added
+
+- **autonomy/lib/sentrux-gate.sh** (new helper, ~150 LOC).
+  Public functions: `sentrux_available`, `sentrux_version`,
+  `sentrux_baseline_save`, `sentrux_baseline_quality`, `sentrux_gate_diff`.
+  Reads `.sentrux/baseline.json` directly via python3 (already a hard
+  Loki dependency) and parses `sentrux gate` stdout. Defensive against the
+  inconsistent v0.5.7 exit code on DEGRADED -- helper relies on text parse,
+  not exit status.
+- **autonomy/loki: cmd_sentrux**. New subcommand `loki sentrux baseline|gate|status|help`.
+  - `baseline [<path>]`: writes `<path>/.sentrux/baseline.json`.
+  - `gate [<path>]`: parses verdict (OK/DEGRADED/UNKNOWN), exits 1 on DEGRADED,
+    2 on UNKNOWN or when sentrux is unavailable.
+  - `status [<path>]`: prints version + baseline quality.
+  Subcommand wired into the dispatch table next to `doctor`.
+- **autonomy/loki: cmd_doctor sentrux check**. One line in the optional-services
+  section reports `sentrux <version>` (PASS) or "not installed" (WARN). Mirrors
+  the existing ChromaDB and MiroFish optional-service entries. JSON output
+  unchanged (consistent with how ChromaDB/MiroFish are handled).
+- **tests/test-sentrux-gate.sh** (new). 15 unit assertions exercising every
+  parser + JSON-reader path: missing binary, missing baseline, malformed JSON,
+  missing `quality_signal` field, OK verdict, DEGRADED verdict despite non-zero
+  exit code, empty stdout, output without a Quality line. Uses a fake on-PATH
+  `sentrux` binary so the test runs anywhere.
+- **tests/integration/test_sentrux_real.sh** (new). 6 assertions against the
+  REAL sentrux binary on a synthesized degradation fixture. Skips cleanly with
+  PASS when sentrux is not on PATH (matches opt-in posture).
+
+### Verified locally
+
+- `bash tests/test-sentrux-gate.sh` -- 15/15 PASS.
+- `bash tests/integration/test_sentrux_real.sh` -- 6/6 PASS with sentrux
+  v0.5.7 on PATH; 1/1 PASS (graceful skip) without.
+- `bash autonomy/loki sentrux help|status|baseline|gate <fixture>` --
+  exercised end-to-end against /tmp fixtures, exit codes verified
+  (0 OK, 1 DEGRADED, 2 unavailable/UNKNOWN).
+- `bash autonomy/loki doctor` -- sentrux line renders correctly with and
+  without the binary on PATH.
+- `bash -n` + `shellcheck -S error` clean on the helper, the subcommand
+  block, both new tests, and `autonomy/loki` as a whole.
+
+### NOT tested in this release (honest list)
+
+- Iteration-loop integration. The helper is NOT wired into
+  `run_autonomous()` in this release. Doing so safely requires a real-PRD
+  smoke test (provider credits + 5+ minute wall-clock), which is out of
+  scope for this patch. Tracked for v7.5.15+.
+- Bun route. The helper and subcommand are bash-only in v7.5.14.
+  `LOKI_LEGACY_BASH=0` users see the same behavior because dispatch is in
+  `autonomy/loki` which both routes share.
+- Real `loki start <prd>` end-to-end. The new subcommand is standalone;
+  it does not interact with any existing iteration code path.
+- Multi-language coverage at scale. sentrux supports 52 languages via
+  tree-sitter; we exercised TypeScript only in the integration fixture.
+- MCP server integration. sentrux exposes 9 MCP tools; none are wired
+  into Loki's MCP server. Deferred.
+- Linux. Binary tested on darwin-arm64 only (the dev machine). The CI
+  matrix runs on linux-x86_64 and will surface any platform-specific
+  parsing issues against the fake binary used in the unit test.
+
+### Migration / rollback
+
+No migration required. Users without sentrux installed see one new WARN
+line in `loki doctor` (mirroring how ChromaDB/MiroFish are reported). To
+opt in, install sentrux via `brew install sentrux/tap/sentrux` or the
+upstream curl installer, then run `loki sentrux baseline` in any project.
+
+To roll back: `npm install -g loki-mode@7.5.13`. No state migrations.
+
 ## [7.5.13] - 2026-04-29
 
 PATCH release. Test-suite fix-up. v7.5.12 published successfully to
@@ -67,90 +154,3 @@ of-life regressions.
   - Regression test: a fixture dir with `foo.tsx` no longer crashes
     the gate.
 - **App Runner false-FAILED on Docker Compose**: containers actually
-  started (`Container ec2renter-postgres Started`) but the dashboard
-  showed FAILED. Root cause: brittle one-liner at
-  `autonomy/app-runner.sh:506` did not poll for state transitions.
-  Replaced with `_app_runner_compose_running_count()` helper that
-  polls `docker compose ps --format '{{.State}}'` for 30s
-  (`LOKI_COMPOSE_HEALTH_TIMEOUT` configurable). Logs full
-  `docker compose ps` output on failure for postmortem. Also added
-  `_app_runner_compose_dir()` so health checks `cd` into the actual
-  compose-file directory. New smoke test
-  `tests/test-app-runner-compose.sh` (4 assertions, all pass against
-  real Docker; SKIPs gracefully when Docker is unavailable).
-- **Vague task cards in dashboard**: tasks displayed only "Iteration
-  1" + tag + status with no description, acceptance criteria,
-  notes, or per-iteration logs. Fixed across the stack:
-  - `dashboard/models.py:144-149`: 3 new nullable Text columns
-    (`acceptance_criteria`, `notes`, `logs`) on Task. Idempotent
-    migration in `database.py:_apply_task_enrichment_migration()`
-    (PRAGMA-driven `ALTER TABLE ADD COLUMN`) so legacy SQLite DBs
-    gain the columns on next boot.
-  - `dashboard/server.py:203,167-226`: new `TaskNote` and `TaskLog`
-    Pydantic models; `TaskCreate/Update/Response` extended with
-    the new lists (default `[]`).
-  - `autonomy/run.sh`: `track_iteration_start` now seeds default
-    RARV gate criteria + initial BOOTSTRAP log entry. New
-    `append_iteration_task_log()` helper appends per-phase logs;
-    wired to `set_phase()`.
-  - `loki-ts/src/runner/queues.ts`: `PrdTask` interface gained the
-    optional fields; `populatePrdQueue` seeds defaults.
-  - `dashboard-ui/components/loki-task-board.js`: detail modal now
-    renders Description (markdown), Specification, Acceptance
-    Criteria (checkboxes), Notes (timeline with author + body), and
-    Logs (scrollable monospace grid color-coded by RARV phase).
-    Bundle mirror in `dashboard/static/index.html`.
-  - 3 new tests in `tests/dashboard/test_task_enrichment.py`.
-- **Ctrl+C ignored**: user pressed `^C` 9 times during a `loki start`
-  run; nothing happened. Had to open a new terminal to `loki stop`.
-  Root cause: trap on SIGINT existed but never killed the active
-  provider subprocess (claude / codex / gemini). Fixed in
-  `autonomy/run.sh`:
-  - New `kill_provider_child()` helper: `pkill -TERM -P $$` on
-    direct children + named provider processes, 2s grace, then
-    SIGKILL escalation.
-  - New `LOKI_PROVIDER_ACTIVE` global tracks active invocations.
-  - 3 trap branches updated (STOP-file, double-Ctrl+C escape,
-    perpetual-mode single-Ctrl+C) to call the helper first and
-    print "Loki Mode interrupted -- shutting down".
-  - New `tests/integration/test_sigint_propagation.sh` (4 tests, all
-    pass).
-- **`flock not available` warning on macOS**: bash route used `flock`
-  which Linux-only. Replaced with portable mkdir-mutex. New
-  `autonomy/lib/lock.sh` (140 lines) provides `safe_acquire_lock`,
-  `safe_release_lock`, `safe_with_lock` with stale-PID detection
-  (sentinel + age check + liveness probe), 50ms poll, 5s default
-  timeout. Wired into 4 call sites in `autonomy/run.sh` (queue
-  writes, in-progress task registration, session lock, init
-  detection). The non-atomic-PID warning is gone. Smoke test: 10
-  concurrent appenders preserve 10/10 lines.
-
-### Triage-found bugs (10 of 15 highest-severity, fixed)
-
-- **Doc gate hard-required CLAUDE.md + SKILL.md** (ship-blocker for
-  every external user): `loki-ts/src/runner/quality_gates.ts:1100-
-  1115` (listDocFiles) made `CLAUDE.md` and `SKILL.md` `required:
-  false`. Only `README.md` is required. Comment explains they are
-  loki-mode-internal artifacts. New regression test for user-style
-  repo with only README.md.
-- **Static analysis hardcoded to loki-mode repo layout** (ship-
-  blocker): `quality_gates.ts:242-308` (runStaticAnalysis) replaced
-  hardcoded `autonomy/*.sh + scripts/*.js` with diff-based
-  enumeration mirroring the bash route. Chain: `git diff --name-only
-  HEAD~1 HEAD` -> `git diff --cached` -> `git ls-files`. Filters to
-  `.sh|.js|.mjs|.cjs`, skips `.ts/.tsx` (handled by Dev9 below),
-  skips deletions. Single-commit and shallow-clone fallbacks
-  covered.
-- **TS gate ignored tsconfig.json paths**: `autonomy/run.sh:5678-
-  5747` (TS branch). When tsconfig.json exists, runs `tsc --noEmit
-  -p .` ONCE inside `${TARGET_DIR}` so `paths`/`baseUrl`/`types`
-  resolve. Errors filtered to changed files only; pre-existing
-  errors in unchanged files are logged but not blocking. Fixes the
-  "@/components/x cannot find module" failure on every Next.js /
-  NestJS / monorepo project.
-- **Shellcheck blocked on style severity**: `autonomy/run.sh:5790-
-  5798`. Added `-S error` so only error severity blocks. Honors
-  `.shellcheckrc` automatically.
-- **Dashboard React null guards**: 7 components fixed for
-  `TypeError: Cannot read properties of undefined`:
-  loki-cost-dashboard.js, loki-learning-dashboard.js,
