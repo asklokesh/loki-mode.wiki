@@ -15,6 +15,81 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.5.17] - 2026-05-04
+
+PATCH release. 7 bugs found via end-to-end testing of v7.5.16 against the real
+loki CLI (Bun route). Each bug was tasked individually under the one-agent-one-bug
+model, with 3 blind reviewers per fix (correctness + boundary + anti-fabrication).
+All 21 reviewers returned APPROVE unanimously.
+
+### Fixed
+
+- **BUG-001 since validation order** (`dashboard/server.py`). The `/api/council/transcripts`
+  endpoint short-circuited on missing transcripts dir BEFORE validating the `since`
+  query param, so `?since=garbage` returned 200 with empty list when no transcripts
+  on disk. Fix: move ISO8601 parsing to run before the missing-dir early return.
+- **BUG-002 Bun Python 3.12 micro version** (`loki-ts/src/commands/doctor.ts`). The
+  Bun-route Python 3.12 probe requested only `major.minor` and displayed `3.12`
+  instead of full `3.12.X`. Fix: probe also requests `micro`. Restores parity
+  with bash route which already shows `3.12.13`.
+- **BUG-003 iter_min negative values** (`dashboard/server.py`).
+  `?iter_min=-5` returned ALL records (no validation). Fix: add
+  `Query(default=None, ge=0)`. Now returns 422 on negative; positive and zero
+  still accepted.
+- **BUG-004 sentrux setup hint redirected to wrong subcommand** (`autonomy/loki`).
+  When sentrux binary not on PATH, `loki sentrux gate` said "Run 'loki sentrux
+  baseline' for setup hints" -- but baseline ALSO needs sentrux. Fix: every
+  not-installed branch now shows `brew install sentrux/tap/sentrux` + curl install
+  line + GitHub URL. `init-rules` correctly does NOT show install hint.
+- **BUG-005 bash transcript writer hardcoded threshold** (`autonomy/completion-council.sh`).
+  `council_write_transcript()` hardcoded `'threshold': 2` in its python3 heredoc
+  instead of reading the dynamic `effective_threshold` from `council_vote()` scope.
+  Fix: pass effective_threshold as 5th arg (default 0 backward-compat); 5 call
+  sites updated.
+- **BUG-006 single-record corrupt JSON returns 500 vs list skips** (`dashboard/server.py`).
+  List endpoint silently skipped corrupt JSON; single-record raised
+  HTTPException 500. Fix: single-record returns 410 Gone with detail naming the
+  iteration_id.
+- **BUG-007 latest_id KeyError on missing iteration_id** (`dashboard/server.py`).
+  `records[0]["iteration_id"]` could KeyError if a transcript shipped without the
+  field. Fix: per-file loop now skips records with missing or non-string
+  `iteration_id` (with logger.warning); return uses `.get()` defense-in-depth.
+
+### Verified locally
+
+- All 7 bug-fix test suites green (totals after merge: 17 dashboard pytest,
+  720 Bun, 200 bash council threshold, 155 sentrux setup hints, plus pre-existing).
+- `bash scripts/local-ci.sh` 21/21 PASS.
+- 21 blind reviewers (3 per fix x 7 fixes) all returned APPROVE; zero CONCERNs.
+- Bun dist rebuilt; bun-parity matrix passes.
+- 13 version files at 7.5.17 (vscode-extension intentionally skipped per
+  CLAUDE.md v7.2.0 deprecation).
+
+### Verified end-to-end on the real loki CLI before push
+
+- All 4 v7.5.14/15 sentrux features work after `bun install -g loki-mode@7.5.16`:
+  help, init-rules, doctor --json sentrux entry, web/dashboard help cross-refs.
+- `/api/council/transcripts` endpoint returns correct shape on empty + seeded
+  state; 404 on missing single record; 422 on bounds violations.
+- The 4 dashboard/server.py merges (BUG-001, 003, 006, 007) had one trivial
+  conflict in the test file (different methods at same line); resolved by
+  keeping both methods.
+
+### NOT in this release (honest list)
+
+- Dashboard panel visual smoke (Dev C couldn't browser-test); covered indirectly
+  by the new component being present in `dashboard/static/index.html`.
+- Real-PRD end-to-end exercise of the v7.5.16 council writer (would burn
+  provider credits); only synthetic transcripts have been written via the
+  test harness.
+- The 3 retrospective docs (audit, postmortem, failure-modes) still pending
+  unanimous reviewer approval; will ship in a separate retro bundle.
+
+### Migration / rollback
+
+No migration. Each fix is additive or strict bug correction. Rollback:
+`npm install -g loki-mode@7.5.16`. No state migrations.
+
 ## [7.5.16] - 2026-05-04
 
 PATCH release. Adds council transcript persistence across both bash and Bun council paths, a REST API to query transcripts, and a live dashboard panel. Motivation: YC demo readiness -- a partner clicking through the dashboard can now see the full multi-reviewer council record (who voted what, whether the devil's advocate triggered, and whether it flipped the outcome) without digging into raw log files.
@@ -79,78 +154,3 @@ two new API endpoints, one new dashboard panel. Existing behavior is unchanged.
 
 Rollback: `npm install -g loki-mode@7.5.15`.
 
-## [7.5.15] - 2026-05-03
-
-MINOR release. 8 coordinated improvements landed via parallel sub-agent fleet.
-Closes most of the v7.5.12 council-deferred backlog and the v7.5.14 sentrux
-follow-ups. Zero breaking changes; every new behavior is opt-in or additive.
-
-### Added
-
-- **Sentrux iteration-loop wire-in** (autonomy/run.sh, opt-in via
-  `LOKI_SENTRUX_GATE=1`, default OFF). Two helper functions
-  (`_loki_sentrux_iteration_start`, `_loki_sentrux_iteration_end`) save a
-  baseline at iteration start and emit a structured Finding JSON to
-  `.loki/state/findings-sentrux-<iter>.json` on DEGRADED verdict.
-  No-op when sentrux not on PATH; single env-check cost when flag unset.
-  Tests: `tests/test-sentrux-iteration-wireup.sh` (7/7 PASS).
-- **Dashboard `/api/quality/architecture` endpoint** (dashboard/server.py).
-  Globs `.loki/state/findings-sentrux-*.json`, returns sorted series with
-  `{series, current, samples}` shape. Resilient to missing dir, empty state,
-  corrupt files, non-object payloads. Tests: 5/5 PASS.
-- **`loki sentrux init-rules [<path>] [--force]`** (autonomy/loki cmd_sentrux).
-  Scaffolds a conservative `.sentrux/rules.toml` with `max_cycles=0`,
-  `no_god_files=true`, `max_cc=30` and commented layer-enforcement examples.
-  Refuses to overwrite existing files unless `--force`. Tests: 9/9 PASS.
-- **`loki doctor --json` includes sentrux state** (autonomy/loki +
-  loki-ts/src/commands/doctor.ts). New top-level `sentrux` field
-  `{found, version, status, required: "optional"}`. Sibling of `checks`/`disk`
-  -- intentionally NOT counted in `summary` so existing dashboard consumers
-  remain byte-compatible. bun-parity matrix passes. Tests: 13/13 PASS.
-- **Escalations sidebar UI** (dashboard-ui/components/loki-escalations.js).
-  Surfaces the existing `/api/escalations` server-side feature that had no
-  UI. Polls list, click to view markdown body, keyboard shortcut `e`.
-  Tests: 13/13 PASS.
-- **`loki web` and `loki dashboard` --help clarification** (autonomy/loki).
-  Each command's help block now explains the relationship between the two
-  (Purple Lab on port 57375 vs Operations Dashboard on port 57374) -- closes
-  the v7.5.12 UAT "loki web vs dashboard confusion" gap.
-- **`.github/workflows/sentrux-real.yml`** -- new workflow, manual
-  + nightly schedule, runs `tests/integration/test_sentrux_real.sh` against
-  the real binary on Linux. `continue-on-error: true`, does not block any
-  other workflow.
-
-### Fixed
-
-- **Pytest gate timeout wrapper** (autonomy/run.sh `enforce_test_coverage` +
-  new `_loki_run_pytest_with_timeout`). Wraps the pytest invocation with
-  `gtimeout`/`timeout` (configurable via `LOKI_PYTEST_TIMEOUT`, default 300s).
-  Distinguishes exit code 124 (timeout) from genuine test failure. Degrades
-  gracefully when neither timeout binary is available. Closes Triage #14.
-  Tests: 5/5 PASS.
-- **Episode JSON load resilience** (memory/storage.py `_load_json`). Per-file
-  try/except now catches `json.JSONDecodeError`, `UnicodeDecodeError`, and
-  `OSError`. Logs a warning, skips the file, continues -- one corrupt file
-  no longer breaks the entire memory load. All callers (`engine.py`,
-  `retrieval.py`, `consolidation.py`) inherit the fix via the centralized
-  loader. Closes Triage #15. Tests: 8/8 PASS.
-- **Linux CI coverage for sentrux unit test** (tests/run-all-tests.sh +
-  scripts/local-ci.sh). The bash-only `tests/test-sentrux-gate.sh` was not
-  in the explicit Linux test runner allow-list; now it is. Real-binary
-  integration test correctly remains gated to the new manual workflow.
-  Tests: 4/4 PASS.
-- **All 7 new v7.5.15 test suites wired into tests/run-all-tests.sh**.
-  Devil's Advocate review caught that 7 of 8 new tests were only invoked
-  manually and would silently rot. Fixed via direct registration plus two
-  small wrapper scripts (`tests/dashboard/run_quality_architecture_tests.sh`,
-  `tests/memory/run_episode_load_resilience_tests.sh`) so the bash runner
-  surfaces pytest failures alongside bash failures. Final tests/run-all-tests.sh
-  exit: 24/25 PASS (the single failure is pre-existing `pip install mcp` env
-  gap on the dev machine, unrelated to this release).
-
-### Verified locally before push
-
-- All 7 new test suites green: 15+9+7+13+5+13+4 = 66/66 PASS.
-- `bash scripts/local-ci.sh` -- 20/20 PASS (will re-verify after final
-  release commit).
-- All branches merged via 6 standard `git merge --no-ff` operations; the
