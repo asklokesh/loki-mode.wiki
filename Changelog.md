@@ -15,6 +15,100 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.5.22] - 2026-05-22
+
+PATCH release. Phase D of the v7.5.18 -> v7.5.27 arc. Wires Claude Code's
+`--mcp-config <paths...>` and `--include-hook-events` flags into Loki's
+Claude provider invocation. Default-on when CLI supports them; hook
+events stream into `.loki/events.jsonl` via the existing event bus
+for dashboard visibility. No new CLI subcommands.
+
+### Added
+
+- **`loki-ts/src/providers/mcp_config.ts`** (new, ~98 lines). Exports
+  `mcpConfigPath(targetDir)`, `userMcpConfigPath()`, `buildMcpConfigArgv`.
+  Per-iteration writes `.loki/mcp-config.json` bundling the loki-mode
+  MCP server entry (matches project `.mcp.json` shape). Detects
+  `~/.claude/mcp.json` user overlay and emits both paths when present.
+  No env-var expansion in the written file (security: no `${...}`
+  patterns survive).
+- **`autonomy/lib/mcp-config.sh`** (new, ~111 lines). Bash mirror.
+  Functions: `loki_mcp_config_path`, `loki_user_mcp_config_path`,
+  `loki_mcp_config_argv`. Same bundle shape, same overlay detection,
+  same security posture (no shell expansion in written JSON).
+- **`loki-ts/tests/providers/mcp_config.test.ts`** (new, ~94 lines).
+  6 tests covering bundle write, idempotency, overlay detection,
+  argv composition.
+- **`tests/test-mcp-config.sh`** (new, ~213 lines). 16 bash assertions
+  covering helper parity, no-overlay path, with-overlay path, auto-flag
+  emission gated on CLI support, `LOKI_HOOK_EVENTS=off` opt-out.
+- **`tests/test-parity-mcp-config.sh`** (new, ~151 lines). 4 cross-route
+  assertions: bash and Bun emit the same path-token count, same order
+  (Loki bundle first, user overlay second), bundle bytes are
+  canonical-JSON identical.
+- **`dashboard/server.py`** -- `_read_events` accepts optional
+  `type_prefix` parameter; council transcripts handler accepts
+  `?type_prefix=` query param and exposes a new `hook_events` key in
+  the response when set. Backward compatible: unset behavior unchanged.
+
+### Changed
+
+- **`providers/claude.sh::_loki_build_claude_auto_flags`** -- sources
+  the mcp-config helper. Appends `--mcp-config` followed by each path
+  as a SEPARATE argv element (Commander variadic shape `<configs...>`,
+  per Dev-C parity finding). Appends `--include-hook-events` as a
+  boolean flag when supported AND `LOKI_HOOK_EVENTS != off`.
+- **`loki-ts/src/providers/claude_flags.ts::buildAutoFlags`** -- mirror.
+  Spread paths via `out.push(...)` instead of one space-joined value.
+  Same opt-out via `process.env.LOKI_HOOK_EVENTS`.
+- **`autonomy/run.sh`** (+47 lines around line 10852) -- embedded
+  Python tee-parser learns the `hook_event` record type. New
+  `append_hook_event(event_name, payload)` writes a
+  `{"type":"claude_hook_<lower>", "source":"claude_cli",
+  "timestamp":"<iso>", "payload":<record>}` envelope to
+  `.loki/events.jsonl` via `fcntl.flock` on the existing
+  `.loki/events.jsonl.lock` sentinel. Honors
+  `LOKI_HOOK_EVENTS=off`.
+
+### Verified locally before commit
+
+- `bash scripts/local-ci.sh` -- 21/21 PASS.
+- `bash tests/test-mcp-config.sh` -- 16/16 PASS.
+- `bash tests/test-parity-mcp-config.sh` -- 4/4 PASS.
+- `bash tests/test-claude-flags.sh` -- 29/29 PASS (no regression).
+- `bash tests/test-voter-agents-json.sh` -- 17/17 PASS (no regression).
+- `cd loki-ts && bun test tests/providers/mcp_config.test.ts` -- 6/6 PASS.
+- `cd loki-ts && bun test tests/providers/claude_flags.test.ts` -- 33/33
+  PASS (29 existing + 4 new Phase D).
+- `cd loki-ts && bun run typecheck` clean.
+- `python3 -c "import ast; ast.parse(open('dashboard/server.py').read())"`
+  clean.
+
+### NOT tested (honest disclosures)
+
+- Live `claude --mcp-config <paths> --include-hook-events` invocation
+  against the installed CLI v2.1.148. Static argv composition is
+  parity-tested across bash and Bun (4/4 pass) and the flag-support
+  check is conservative (only emits when `claude --help` advertises).
+  But we have not yet observed the hook-event records arriving in
+  `.loki/events.jsonl` from a real claude run. Synthetic injection
+  through the python tee-parser is unit-tested; end-to-end is deferred
+  to first user-driven session.
+- Behavior when `~/.claude/mcp.json` uses the `servers` top-level key
+  instead of `mcpServers`. We pass the user file through unchanged; if
+  Claude rejects either shape, the overlay fails silently and only the
+  Loki bundle remains in effect.
+- Dashboard UI tab for the new `hook_events` response key. API-only in
+  this release; UI tab deferred to v7.5.23+ per architect plan.
+
+### Migration
+
+- No action required for users on Claude CLI versions that support
+  both flags: Loki picks up the upgrade automatically.
+- Users who want to suppress hook events: `export LOKI_HOOK_EVENTS=off`.
+- Users who want to override the MCP server bundle: edit the project
+  `.mcp.json` or drop a `~/.claude/mcp.json` -- both are detected.
+
 ## [7.5.21] - 2026-05-22
 
 PATCH release. Phase C of the v7.5.18 -> v7.5.27 arc. Replaces the ad-hoc
@@ -60,97 +154,3 @@ opt-in env vars.
   `.loki/council/verdicts/<role>-iter-<iter>.json` AND the existing
   `votes/round-N.json` so the legacy aggregator keeps working unchanged.
 - **`loki-ts/tests/council/finding_schema.test.ts`** (new, ~165 lines).
-  14 tests covering schema parsing, validation of all required + optional
-  fields, vote enum rejection, confidence range, multi-response parse,
-  malformed JSON, balanced-brace extraction from mixed prose+JSON.
-- **`loki-ts/tests/council/voter_agents.test.ts`** (new, ~180 lines).
-  7 tests covering voter slug emission, prompt iteration + PRD-hint
-  embedding, devil's-advocate base-findings summary, dispatch success
-  with canned response, dispatch throws on malformed JSON, dispatch
-  throws on non-zero exit, dispatch throws on missing voter slug.
-- **`tests/test-voter-agents-json.sh`** (new, ~160 lines). 17 bash
-  assertions covering JSON shape parity with TS, model-per-voter
-  expectations, schema-path resolution, and dispatch-fallback behavior
-  on missing flag support or missing claude binary.
-
-### Changed
-
-- **`loki-ts/src/runner/council.ts`** -- extended `CouncilEvaluateContext`
-  with an optional `claudeRunner` injection point (production code leaves
-  this undefined; tests pass a fake runner). `councilEvaluate()` now
-  prefers the `--agents <json>` dispatch path when `voters` is not
-  explicitly set AND (the runner is injected OR the installed CLI
-  advertises both `--agents` and `--json-schema`). On any failure, falls
-  through to the existing heuristic loop with a warning log. The
-  heuristic path is preserved as the safety net and stays the default
-  when claude is unavailable.
-- **`autonomy/completion-council.sh::council_evaluate`** -- inserted a
-  dispatch-then-fallback block BEFORE the existing
-  `council_aggregate_votes` call. On success, reads the verdict from the
-  per-voter file the dispatch helper wrote; on any failure, falls
-  through to the existing per-voter member loop. Managed council path,
-  transcript writer, and aggregator are untouched.
-
-### Verified locally before commit
-
-- `bash tests/test-voter-agents-json.sh` -- 17/17 PASS.
-- `bash tests/test-claude-flags.sh` -- 29/29 PASS (no regression from
-  Phase B/E helpers).
-- `cd loki-ts && bun test tests/council/` -- 21/21 PASS (14 schema + 7
-  voter agents).
-- `cd loki-ts && bun test tests/runner/council.test.ts` -- 20/20 PASS
-  (was 19, +1 new injected-runner regression test).
-- `cd loki-ts && bun test` -- 760 PASS / 0 fail across 57 files. Note:
-  `tests/commands/doctor.test.ts` ChromaDB-PASS-branch is a known flake
-  (depends on port 8100 being free during full-suite run; passes in
-  isolation). Not introduced by Phase C.
-- `cd loki-ts && bun run typecheck` clean.
-- `bash scripts/local-ci.sh` -- 21/21 PASS.
-
-### NOT tested (honest disclosures)
-
-- Live `claude --agents <json> --json-schema <path> -p <topPrompt>`
-  invocation against the installed Claude CLI v2.1.148. The dispatch
-  helper is gated on `loki_claude_flag_supported` so an unsupported CLI
-  silently degrades; we have not yet seen a real multi-voter response
-  parse end-to-end. Architect noted this in TESTING ASSUMPTIONS section
-  of the design doc: if Claude only multiplexes via the `agents`
-  subcommand (not `-p` mode), the helper will throw on every iteration
-  and the orchestrator will fall back to heuristic on every iteration
-  (no functional regression, just no upgrade benefit).
-- Behavior on Claude versions where `--agents` accepts a different JSON
-  shape (e.g. if upstream renames frontmatter fields). The dispatch
-  throws and falls back; no version-pinning enforcement in Loki today.
-- Devil's-advocate 4th-voter dispatch is NOT auto-wired in this phase
-  (primitive shipped, integration follows). The deterministic
-  `councilDevilsAdvocate` at `loki-ts/src/runner/council.ts:269+` is
-  unchanged.
-
-### Migration
-
-- No action required for users. Phase C is default-on when the installed
-  Claude CLI supports both flags AND the heuristic-voter set is not
-  explicitly overridden by `councilEvaluate` callers.
-- Users on older Claude CLIs (lacking `--agents` or `--json-schema`):
-  behavior is identical to v7.5.20 (heuristic voter loop).
-
-## [7.5.20] - 2026-05-22
-
-PATCH release. Phase E of the v7.5.18 -> v7.5.27 arc, plus the v7.5.19 Phase A
-follow-up patch (3 gemini refs the integration agent missed in `src/`).
-
-Phase E wires Claude Code's `--exclude-dynamic-system-prompt-sections` flag
-into Loki's provider invocation. Per-machine sections (cwd, env, memory paths,
-git status) move from the system prompt into the first user message. This
-improves cross-iteration and cross-user prompt cache reuse because the system
-prompt becomes stable. Default-on when the installed Claude CLI supports the
-flag. Suppress with `LOKI_DYNAMIC_PROMPT_SECTIONS=keep`. No new CLI subcommand.
-No new opt-in env var unless the user wants the old behavior.
-
-### Added
-
-- **`providers/claude.sh::_loki_build_claude_auto_flags`** -- appends
-  `--exclude-dynamic-system-prompt-sections` (boolean flag, no value) when
-  the installed Claude CLI advertises the flag AND
-  `LOKI_DYNAMIC_PROMPT_SECTIONS` is not set to `keep`. Default behavior is
-  "on when supported" -- nothing to enable.
