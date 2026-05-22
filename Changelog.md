@@ -15,6 +15,121 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.5.24] - 2026-05-22
+
+PATCH release. Phase G of the v7.5.18 -> v7.5.27 arc. LSP-backed MCP
+proxy + subdirectory-scoped CLAUDE.md walker. When any supported
+language server is on PATH (typescript-language-server, pylsp, gopls,
+rust-analyzer), Loki auto-registers an `lsp-proxy` MCP server that
+exposes `lsp_find_references`, `lsp_go_to_definition`, and
+`lsp_symbol_at_position` tools. Subdir walker extends Phase F's
+parent/member CLAUDE.md walker with ancestor-walk (root-to-leaf) up to
+the nearest `.git/` directory. No new CLI subcommands. No new opt-in
+env vars.
+
+### Added
+
+- **`mcp/lsp_proxy.py`** (new, 713 lines, stdlib-only). MCP server
+  proxying LSP requests to language-specific binaries. Stdlib-only
+  (no new pip deps): `json`, `subprocess`, `shutil`, `threading`,
+  `os`, `pathlib`. LSP wire protocol implemented with proper
+  Content-Length framing (per LSP spec, not line-delimited).
+  - 3 MCP tools: `lsp_find_references`, `lsp_go_to_definition`,
+    `lsp_symbol_at_position`.
+  - 4 supported languages: TS/TSX/JS/JSX (typescript-language-server),
+    Python (pylsp), Go (gopls), Rust (rust-analyzer).
+  - Lazy spawn on first matching tool call, kept alive per session,
+    3-stage shutdown (shutdown -> exit -> SIGTERM after 2s grace ->
+    SIGKILL).
+  - PIDs recorded at `.loki/lsp/pids.json` so `loki doctor` can reap
+    stragglers.
+  - `_NoopFastMCP` fallback so the module imports cleanly in test
+    environments where the FastMCP SDK is absent; production launch
+    surfaces the error explicitly.
+- **`mcp/tests/test_lsp_proxy.py`** (new, 377 lines, 19 tests). 5
+  test suites: LangMap+Detection, WireFraming, ToolDispatch,
+  Cleanup, LSPClientShutdown. Uses fake LSP subprocesses for
+  request/response framing verification.
+- **`tests/test-lsp-proxy.sh`** (new, ~180 LOC, 9 assertions).
+  Verifies LSP detection in the bash MCP-config helper, idempotent
+  bundle rewrite, single `lsp-proxy` entry even when multiple LSPs
+  detected.
+- **`autonomy/lib/project-graph.sh`** extended with subdir walker
+  (lines 503-660). New `_lpg_find_git_root` helper (ascends at most
+  8 levels, stops at `$HOME` or first ancestor with `.git/`).
+  `load_app_graph_context` now emits subdir layers root-to-leaf with
+  `<!-- LOKI_LAYER:subdir path=... -->` markers. Dedupe via
+  tracked-set of absolute CLAUDE.md paths (parent + subdir
+  collision -> emitted once). Existing 32KB total + 16KB per-layer
+  caps preserved.
+- **`tests/test-project-graph.sh`** -- 4 new subdir-walker
+  assertions (now 24/24 total).
+
+### Changed
+
+- **`autonomy/lib/mcp-config.sh::loki_mcp_config_path`** -- detects
+  any of the 4 supported LSP binaries via `command -v` and injects a
+  single `lsp-proxy` entry into the bundle when at least one is
+  present. The proxy routes by language at runtime, so multiple
+  detected binaries still yield one entry. Idempotent-write
+  preserved via `cmp -s` byte comparison.
+- **`loki-ts/src/providers/mcp_config.ts`** -- Bun mirror. Pure
+  PATH walk (stdlib `node:fs` + `node:path`) to detect any of the 4
+  LSP binaries, then `buildBundle(lspDetected)` injects the same
+  `lsp-proxy` entry when found. Byte-identical to bash output (parity
+  test still passes).
+- **`loki-ts/tests/providers/mcp_config.test.ts`** -- new
+  PATH-stub setup so existing tests are deterministic regardless of
+  whether the test machine has an LSP installed. New test
+  `injects lsp-proxy entry when an LSP binary is on PATH` validates
+  the Phase G code path.
+- **`.mcp.json`** -- registered `loki-mode-lsp-proxy` alongside
+  `loki-mode` for discoverability.
+
+### Verified locally before commit
+
+- `bash scripts/local-ci.sh` -- 21/21 PASS.
+- `bash tests/test-lsp-proxy.sh` -- 9/9 PASS.
+- `bash tests/test-project-graph.sh` -- 24/24 PASS (20 Phase F + 4
+  new Phase G).
+- `bash tests/test-parity-mcp-config.sh` -- 4/4 PASS (bash + Bun
+  emit byte-identical bundles with AND without LSP detected).
+- `bash tests/test-mcp-config.sh` -- 16/16 PASS (no regression).
+- `bash tests/test-claude-md-walker.sh` -- 13/13 PASS (no regression).
+- `bash tests/test-claude-flags.sh` -- 29/29 PASS (no regression).
+- `bash tests/test-voter-agents-json.sh` -- 17/17 PASS (no regression).
+- `cd loki-ts && bun test tests/providers/mcp_config.test.ts` --
+  7/7 PASS (6 existing + 1 new Phase G).
+- `python3 -m unittest mcp.tests.test_lsp_proxy` -- 19/19 PASS.
+- `cd loki-ts && bun run typecheck` clean.
+
+### NOT tested (honest disclosures)
+
+- Real LSP server interaction. The `LSPClient` wire framing is
+  unit-tested against fake subprocesses; we have not yet run the
+  proxy against `typescript-language-server` or `pylsp` and observed
+  Hover / Location results round-trip from a real language server.
+  Deferred to first user-driven session.
+- LSP behavior across versions. The wire protocol is stable but
+  initialize-capabilities differ between LSP releases; tests use
+  generic JSON-RPC mocks.
+- Subdir walker on Windows path separators. Bash + `_lpg_find_git_root`
+  use POSIX path semantics; not verified on Windows.
+- Codebases > 1M LOC. The subdir walker caps at 32KB total, so large
+  CLAUDE.md fragments are silently truncated at the cap boundary.
+
+### Migration
+
+- No action required for users without an LSP installed: Loki
+  behaves exactly as v7.5.23.
+- Users who install `typescript-language-server`, `pylsp`, `gopls`,
+  or `rust-analyzer` AFTER updating to v7.5.24 will see the
+  `lsp-proxy` entry appear automatically on next `loki start`.
+- The subdir CLAUDE.md walker activates whenever Loki is launched
+  from inside a subdirectory of a `.git/` project, regardless of
+  `LOKI_PROJECT_GRAPH_ROOT` (Phase F's parent/member walker still
+  takes precedence when a graph is detected).
+
 ## [7.5.23] - 2026-05-22
 
 PATCH release. Phase F of the v7.5.18 -> v7.5.27 arc. Cross-project
@@ -39,118 +154,3 @@ read from the user environment.
     Cap 32KB total, 16KB per layer.
   - Cache at `<target>/.loki/state/project-graph.json` keyed by
     sha256(sorted [mtime+path] of all app.json found). Hot-path skips
-    python3 (~25ms saved per cache hit), uses `stat`+`awk` instead.
-- **`loki-ts/src/project_graph.ts`** (new, ~243 lines). Bun mirror.
-  Exports `discoverProjectGraph(targetDir): AppGraphResult | null` and
-  `applyProjectGraphEnv(result)`. Parent-rooted manifest WINS per
-  architect (matches bash); fall back to target manifest only when
-  parent has none.
-- **`memory/app_graph.py`** (new, ~151 lines). Class `AppGraph` with
-  `from_env()`, `from_app_json()`, `get_shared_memory_path()`,
-  `get_members()`. Wraps `CrossProjectIndex` for app-scoped lookups.
-- **`tests/fixtures/project-graph/acme/`** -- 3-member fixture
-  (ui+api+service) for tests.
-- **`tests/test-project-graph.sh`** (new, ~263 lines, 20 tests):
-  discovery, cache, mismatch logging, schema/regex rejection,
-  graph-without-self-manifest, etc.
-- **`tests/test-claude-md-walker.sh`** (new, ~179 lines, 13 tests):
-  markers, content, per-layer + total caps, backward compat.
-- **`tests/test-parity-project-graph.sh`** (new, ~100 lines, 3 tests):
-  bash + Bun routes agree on app_id, root, member set.
-- **`loki-ts/tests/runner/project_graph.test.ts`** (new, 7 tests).
-- **`memory/tests/test_app_graph.py`** (new, 5 tests).
-
-### Changed
-
-- **`autonomy/loki::cmd_start`** lines 1487-1497 -- before `exec
-  "$RUN_SH"`, source the project-graph helper and call
-  `loki_project_graph_discover`. The exec is unchanged.
-- **`autonomy/run.sh::build_prompt`** lines 9234-9248 -- after
-  `memory_context` injection, call `load_app_graph_context` and append
-  the result as `APP_GRAPH_CONTEXT` in the prompt. Backward
-  compatible: unset `LOKI_PROJECT_GRAPH_ROOT` -> empty string.
-- **`memory/storage.py`** line 67 -- `_root_path` now honors
-  `LOKI_MEMORY_BASE_PATH` env override (when set, members of the same
-  app graph point at the shared memory dir). Backward compatible:
-  unset env -> original behavior. No symlinks created; the override is
-  pure env-driven.
-- **`loki-ts/src/project_graph.ts`** -- parent-rooted manifest wins
-  (architect rule); was originally target-first which broke bash
-  parity. Fixed during integration when
-  `tests/test-parity-project-graph.sh` flagged the divergence.
-
-### app.json schema (NEW, v1)
-
-```json
-{
-  "schema_version": 1,
-  "app_id": "myapp",
-  "name": "Optional friendly name",
-  "members": ["ui", "api", "service"],
-  "shared_memory_dir": ".loki-shared/memory"
-}
-```
-
-Lives at `<parent>/.loki/app.json` (canonical). Optional thin pointers
-at `<member>/.loki/app.json` for sibling-first discovery.
-
-### Verified locally before commit
-
-- `bash scripts/local-ci.sh` -- 21/21 PASS.
-- `bash tests/test-project-graph.sh` -- 20/20 PASS.
-- `bash tests/test-claude-md-walker.sh` -- 13/13 PASS.
-- `bash tests/test-parity-project-graph.sh` -- 3/3 PASS.
-- `bash tests/test-mcp-config.sh` -- 16/16 PASS (no regression).
-- `bash tests/test-claude-flags.sh` -- 29/29 PASS (no regression).
-- `bash tests/test-voter-agents-json.sh` -- 17/17 PASS (no regression).
-- `cd loki-ts && bun test tests/runner/project_graph.test.ts` -- 7/7
-  PASS.
-- `python3 -m unittest memory.tests.test_app_graph` -- 5/5 PASS.
-- `cd loki-ts && bun test` -- 777 PASS / 0 fail.
-- `cd loki-ts && bun run typecheck` clean.
-
-### NOT tested (honest disclosures)
-
-- Live `loki start` with a real 3-repo app graph (not a fixture). The
-  bash + Bun unit + parity tests confirm the discovery + walker logic;
-  the end-to-end smoke from a real PRD + 3 sibling repos was not run.
-- Behavior when `.loki/app.json` is added DURING an active `loki start`
-  session. Cache invalidates on next run; mid-session pickup is not
-  implemented.
-- Discovery on Windows path separators. The implementation uses
-  `python3 os.path.realpath` and bash `cd ../`, neither verified on
-  Windows.
-- Scaling beyond 10 members. Current tests max at 3 members.
-
-### Migration
-
-- No action required. Without a `.loki/app.json` marker, Loki behaves
-  exactly as v7.5.22 (no graph context, member-local memory).
-- To opt into cross-project context: drop a `.loki/app.json` at the
-  parent of related repos with `schema_version: 1` and `app_id`.
-
-## [7.5.22] - 2026-05-22
-
-PATCH release. Phase D of the v7.5.18 -> v7.5.27 arc. Wires Claude Code's
-`--mcp-config <paths...>` and `--include-hook-events` flags into Loki's
-Claude provider invocation. Default-on when CLI supports them; hook
-events stream into `.loki/events.jsonl` via the existing event bus
-for dashboard visibility. No new CLI subcommands.
-
-### Added
-
-- **`loki-ts/src/providers/mcp_config.ts`** (new, ~98 lines). Exports
-  `mcpConfigPath(targetDir)`, `userMcpConfigPath()`, `buildMcpConfigArgv`.
-  Per-iteration writes `.loki/mcp-config.json` bundling the loki-mode
-  MCP server entry (matches project `.mcp.json` shape). Detects
-  `~/.claude/mcp.json` user overlay and emits both paths when present.
-  No env-var expansion in the written file (security: no `${...}`
-  patterns survive).
-- **`autonomy/lib/mcp-config.sh`** (new, ~111 lines). Bash mirror.
-  Functions: `loki_mcp_config_path`, `loki_user_mcp_config_path`,
-  `loki_mcp_config_argv`. Same bundle shape, same overlay detection,
-  same security posture (no shell expansion in written JSON).
-- **`loki-ts/tests/providers/mcp_config.test.ts`** (new, ~94 lines).
-  6 tests covering bundle write, idempotency, overlay detection,
-  argv composition.
-- **`tests/test-mcp-config.sh`** (new, ~213 lines). 16 bash assertions
