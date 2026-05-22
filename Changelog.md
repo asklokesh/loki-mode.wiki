@@ -15,6 +15,84 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.5.25] - 2026-05-22
+
+PATCH release. Phase I of the v7.5.18 -> v7.5.27 arc. OpenRouter /
+Ollama / any Anthropic-compatible endpoint routing via the existing
+`ANTHROPIC_BASE_URL` env var convention. Loki already does NOT
+intercept or strip this env var (Claude Code reads it natively); this
+release adds the one missing piece: a `LOKI_MODEL_OVERRIDE` env that
+lets the user specify the alt-provider's model name (e.g.
+`anthropic/claude-3.5-sonnet` for OpenRouter, `qwen2.5-coder:32b` for
+Ollama). Both bash and Bun routes honor the override; doctor warns
+when an alt endpoint is set without an override.
+
+### Added
+
+- **`providers/claude.sh::resolve_model_for_tier`** -- after the
+  existing tier resolution + LOKI_MAX_TIER ceiling, `LOKI_MODEL_OVERRIDE`
+  wins ONLY when `ANTHROPIC_BASE_URL` is also set. This means
+  Anthropic-native invocations (no BASE_URL) keep using
+  opus/sonnet/haiku aliases unchanged, while alt-provider runs route to
+  the user's chosen model.
+- **`loki-ts/src/runner/providers.ts::claudeProvider`** -- mirror
+  override in the Bun route. Same gate: BASE_URL AND OVERRIDE both set.
+- **`loki-ts/src/commands/doctor.ts`** -- new "ANTHROPIC_BASE_URL"
+  check in the API keys section. PASS when set; WARN when set without
+  `LOKI_MODEL_OVERRIDE` (aliases may not resolve on alt-provider);
+  PASS-with-detail when both set.
+- **`tests/test-anthropic-base-url.sh`** (new, 9 assertions). Covers:
+  no-override defaults preserved across 3 tiers, BASE_URL alone does
+  not override (no risk of accidentally rerouting Anthropic-native),
+  OVERRIDE alone (no BASE_URL) is ignored, both-set wins across 3
+  tiers, Ollama-style local endpoint accepted.
+
+### Verified locally before commit
+
+- `bash scripts/local-ci.sh` -- 21/21 PASS.
+- `bash tests/test-anthropic-base-url.sh` -- 9/9 PASS.
+- `bash tests/test-claude-flags.sh` -- 29/29 PASS (no regression).
+- `bash tests/test-voter-agents-json.sh` -- 17/17 PASS (no regression).
+- `bash tests/test-mcp-config.sh` -- 16/16 PASS (no regression).
+- `cd loki-ts && bun test ./tests/commands/doctor.test.ts` -- 34/34 PASS.
+- `cd loki-ts && bun run typecheck` clean.
+
+### NOT tested (honest disclosures)
+
+- Live OpenRouter invocation. Routing primitive (ANTHROPIC_BASE_URL +
+  LOKI_MODEL_OVERRIDE) is unit-tested; we have not yet run
+  `claude --dangerously-skip-permissions --model <openrouter-id> -p ...`
+  with ANTHROPIC_BASE_URL pointing at OpenRouter and observed a
+  successful response. Deferred to first user-driven session.
+- Live Ollama invocation (same as above; OpenRouter and Ollama share
+  the same code path).
+- Not tested against LiteLLM proxy.
+- Not tested with custom auth headers (some alt-providers require
+  additional `Authorization` header beyond `ANTHROPIC_API_KEY`).
+- Not tested across every OpenRouter model (we test the routing
+  primitive, not each downstream model's behavior).
+
+### Migration
+
+- No action required for users on Anthropic-native Claude. Behavior
+  unchanged when `ANTHROPIC_BASE_URL` is unset.
+- To route to OpenRouter:
+  ```bash
+  export ANTHROPIC_BASE_URL=https://openrouter.ai/api/v1
+  export ANTHROPIC_API_KEY=<your-openrouter-key>
+  export LOKI_MODEL_OVERRIDE=anthropic/claude-sonnet-4.5
+  loki start ./prd.md
+  ```
+- To route to local Ollama (v0.14+):
+  ```bash
+  export ANTHROPIC_BASE_URL=http://localhost:11434/v1
+  export ANTHROPIC_API_KEY=ollama
+  export LOKI_MODEL_OVERRIDE=qwen2.5-coder:32b
+  loki start ./prd.md
+  ```
+- `loki doctor` will report the configured endpoint + warn if
+  `LOKI_MODEL_OVERRIDE` is missing.
+
 ## [7.5.24] - 2026-05-22
 
 PATCH release. Phase G of the v7.5.18 -> v7.5.27 arc. LSP-backed MCP
@@ -76,81 +154,3 @@ env vars.
 - **`loki-ts/src/providers/mcp_config.ts`** -- Bun mirror. Pure
   PATH walk (stdlib `node:fs` + `node:path`) to detect any of the 4
   LSP binaries, then `buildBundle(lspDetected)` injects the same
-  `lsp-proxy` entry when found. Byte-identical to bash output (parity
-  test still passes).
-- **`loki-ts/tests/providers/mcp_config.test.ts`** -- new
-  PATH-stub setup so existing tests are deterministic regardless of
-  whether the test machine has an LSP installed. New test
-  `injects lsp-proxy entry when an LSP binary is on PATH` validates
-  the Phase G code path.
-- **`.mcp.json`** -- registered `loki-mode-lsp-proxy` alongside
-  `loki-mode` for discoverability.
-
-### Verified locally before commit
-
-- `bash scripts/local-ci.sh` -- 21/21 PASS.
-- `bash tests/test-lsp-proxy.sh` -- 9/9 PASS.
-- `bash tests/test-project-graph.sh` -- 24/24 PASS (20 Phase F + 4
-  new Phase G).
-- `bash tests/test-parity-mcp-config.sh` -- 4/4 PASS (bash + Bun
-  emit byte-identical bundles with AND without LSP detected).
-- `bash tests/test-mcp-config.sh` -- 16/16 PASS (no regression).
-- `bash tests/test-claude-md-walker.sh` -- 13/13 PASS (no regression).
-- `bash tests/test-claude-flags.sh` -- 29/29 PASS (no regression).
-- `bash tests/test-voter-agents-json.sh` -- 17/17 PASS (no regression).
-- `cd loki-ts && bun test tests/providers/mcp_config.test.ts` --
-  7/7 PASS (6 existing + 1 new Phase G).
-- `python3 -m unittest mcp.tests.test_lsp_proxy` -- 19/19 PASS.
-- `cd loki-ts && bun run typecheck` clean.
-
-### NOT tested (honest disclosures)
-
-- Real LSP server interaction. The `LSPClient` wire framing is
-  unit-tested against fake subprocesses; we have not yet run the
-  proxy against `typescript-language-server` or `pylsp` and observed
-  Hover / Location results round-trip from a real language server.
-  Deferred to first user-driven session.
-- LSP behavior across versions. The wire protocol is stable but
-  initialize-capabilities differ between LSP releases; tests use
-  generic JSON-RPC mocks.
-- Subdir walker on Windows path separators. Bash + `_lpg_find_git_root`
-  use POSIX path semantics; not verified on Windows.
-- Codebases > 1M LOC. The subdir walker caps at 32KB total, so large
-  CLAUDE.md fragments are silently truncated at the cap boundary.
-
-### Migration
-
-- No action required for users without an LSP installed: Loki
-  behaves exactly as v7.5.23.
-- Users who install `typescript-language-server`, `pylsp`, `gopls`,
-  or `rust-analyzer` AFTER updating to v7.5.24 will see the
-  `lsp-proxy` entry appear automatically on next `loki start`.
-- The subdir CLAUDE.md walker activates whenever Loki is launched
-  from inside a subdirectory of a `.git/` project, regardless of
-  `LOKI_PROJECT_GRAPH_ROOT` (Phase F's parent/member walker still
-  takes precedence when a graph is detected).
-
-## [7.5.23] - 2026-05-22
-
-PATCH release. Phase F of the v7.5.18 -> v7.5.27 arc. Cross-project
-context discovery: when Loki detects sibling repos (`../ui`, `../api`,
-`../service`, etc.) that share an `.loki/app.json` marker, treats them
-as one logical app with layered CLAUDE.md walking and shared
-`.loki-shared/memory/` dir. Path-based discovery only (not semantic).
-No new CLI subcommands. No new user-facing env vars. The 4 internal
-env vars (LOKI_PROJECT_GRAPH_*) are set by Loki at start and never
-read from the user environment.
-
-### Added
-
-- **`autonomy/lib/project-graph.sh`** (new, ~570 lines). Functions:
-  - `loki_project_graph_discover <target_dir>` -- runs the discovery
-    algorithm, exports `LOKI_PROJECT_GRAPH_ROOT`,
-    `LOKI_PROJECT_GRAPH_APP_ID`, `LOKI_PROJECT_GRAPH_MEMBERS`,
-    `LOKI_PROJECT_GRAPH_SHARED_MEMORY_DIR`. Returns 0 always; empty
-    vars when no manifest found.
-  - `load_app_graph_context` -- reads parent + member + scope-aware
-    CLAUDE.md, concatenates with `<!-- LOKI_LAYER:... -->` markers.
-    Cap 32KB total, 16KB per layer.
-  - Cache at `<target>/.loki/state/project-graph.json` keyed by
-    sha256(sorted [mtime+path] of all app.json found). Hot-path skips
