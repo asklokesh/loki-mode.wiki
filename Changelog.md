@@ -15,142 +15,142 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
-## [7.5.27] - 2026-05-22
+## [7.5.28] - 2026-05-23
 
-PATCH release. Phase N of the v7.5.18 -> v7.5.27 arc, completing the
-10-phase roadmap (9 shipped, H deferred -- see v7.5.26 release notes
-for H rationale). Adds upper-bound version pins to all Python
-requirements so a fresh `pip install -r requirements.txt` cannot
-silently pull a future-major-version break.
+PATCH release. Phase K MVP + Phase F bug fix + CLI help refresh + token
+rotation infra (NPM_TOKEN was rotated externally; v7.5.27 confirmed
+shipping to npm + Homebrew after the arc-closing release).
 
-### Changed
+### Phase K MVP (NEW): read-only KPI snapshot
 
-- **`mcp/requirements.txt`** -- upper bounds added:
-  - `mcp>=1.0.0` -> `mcp>=1.0.0,<2.0.0`
-  - `chromadb>=1.0.0` -> `chromadb>=1.0.0,<2.0.0`
-  - `anthropic>=0.40` -> `anthropic>=0.40,<1.0.0`
-- **`dashboard/requirements.txt`** -- upper bounds added on all 7
-  packages:
-  - `fastapi>=0.100.0,<1.0.0`
-  - `uvicorn>=0.20.0,<1.0.0`
-  - `sqlalchemy>=2.0.0,<3.0.0`
-  - `aiosqlite>=0.19.0,<1.0.0`
-  - `greenlet>=3.0.0,<4.0.0`
-  - `pydantic>=2.0.0,<3.0.0`
-  - `websockets>=12.0,<16.0`
+The originally-deferred Phase K (measurable accuracy + efficiency
+KPIs) ships an MVP layer today. No per-iteration emission, no
+dashboard panel, no benchmark harness yet -- those remain follow-ups.
+What ships today:
 
-### Verified locally before commit
+- **`loki kpis`** -- new subcommand. Pretty-prints accuracy +
+  efficiency KPIs derived from existing `.loki/metrics/efficiency/*.json`
+  and `.loki/council/votes/round-*.json` state. Zero new
+  instrumentation; pure derivation. Missing files yield zero/null
+  with explicit notes (no silent failure).
+- **`loki kpis --json`** -- machine-readable snapshot. Schema:
+  `{schema_version, generated_at, loki_dir, efficiency:{...}, accuracy:{...}, notes:[...]}`.
+- **`loki kpis --help`** -- usage.
 
-- Clean `python3 -m venv` then `pip install -r mcp/requirements.txt`:
-  resolves to mcp 1.27.1, chromadb 1.5.9, anthropic 0.104.1 (all
-  within new ranges).
-- Clean `pip install -r dashboard/requirements.txt`: resolves to
-  fastapi 0.136.1, uvicorn 0.47.0, sqlalchemy 2.0.49, aiosqlite
-  0.22.1, greenlet 3.5.1, pydantic 2.13.4, websockets 15.0.1 (all
-  within new ranges).
-- `bash scripts/local-ci.sh` -- 21/21 PASS.
-- All 9 prior bash tests + 783 Bun tests + 19 Python tests still
-  PASS (no regression).
+Efficiency KPIs: iteration_count, total_cost_usd, avg_cost_per_iter,
+total_input_tokens, total_output_tokens, total_duration_ms,
+avg_duration_ms_per_iteration, model_breakdown, phase_breakdown,
+status_breakdown.
 
-### NOT tested (honest disclosures)
+Accuracy KPIs: council_rounds, unanimous_rate, approval_rate,
+iteration_success_rate.
 
-- Python 3.9 / 3.10 / 3.11 install resolution -- only tested on
-  Python 3.14 (system) on macOS. Lower Python versions may resolve
-  to different versions within the new ranges.
-- Windows pip resolution (the new ranges should work but not
-  verified on Windows).
-- Long-tail edge case where chromadb's transitive deps pull
-  websockets >=16 (chromadb 1.5.x in our venv test pulled
-  websockets 16.0 transitively for the `mcp/requirements.txt`
-  install; the dashboard's `<16.0` cap is honored only when
-  resolving dashboard alone. In a combined install pip will
-  pick the intersection.)
+### Phase F bug fix (CRITICAL)
 
-### Migration
+Real user testing scenario 45 found that
+`loki_project_graph_discover` returned EMPTY env vars when the
+parent had `.loki/app.json` BUT member dirs had no thin pointers.
+Root cause: at `autonomy/lib/project-graph.sh:401-419`, when
+`explicit_members` from the parent manifest was non-empty BUT the
+sibling walker found 0 discovered members, the intersection produced
+an empty `final[]`, which then failed the `[ "${#final[@]}" -gt 0 ]`
+guard, so the discovered-members list stayed empty and the function
+returned 0 with empty env vars.
 
-- No action required for users on the existing installed versions.
-  The upper bounds only restrict NEW installs from pulling a future
-  major. Already-installed environments continue to work.
-- When a new tested major drops (e.g. fastapi 1.0.0, pydantic 3.0.0),
-  update the upper bound in this file and ship a new release.
+Fix: when `members[]` is empty AFTER the sibling walker, adopt the
+explicit list from the parent manifest VERBATIM (no intersection
+needed). When discovered members exist, fall back to the existing
+intersection-narrow semantics.
 
-### Arc complete
+This unblocks the common "monorepo with one parent manifest, no
+thin pointers in each member" pattern documented in the v7.5.23
+migration notes. The bug was missed because the Phase F unit tests
+use fixtures with thin pointers in EVERY member.
 
-This release closes the v7.5.18 -> v7.5.27 main arc. 9 of 10 phases
-shipped with unanimous 3-reviewer council; Phase H deferred until
-Claude CLI exposes --enable-memory-tool / --enable-context-editing /
---compaction flags (Loki's memory tooling is already operational via
-Phase D MCP bundle).
+### CLI help refresh
 
-Post-arc work (deferred to separate releases):
-- Phase K: Measurable accuracy + efficiency KPIs
-- Phase L: Disclosed-default-on telemetry (BLOCKED on user ack of
-  disclosed-default-on design)
-- Phase M: BMAD-METHOD v6 integration (proposal, new work)
-- Phase H: re-evaluate when Claude CLI ships the dedicated flags
+`loki --help` was outdated -- missing `kpis` command and showing
+stale examples. Updated:
 
-See `~/.claude/projects/-Users-lokesh-git-loki-mode/memory/project_v7_5_18_arc_status.md`
-for the complete arc retrospective.
-
-## [7.5.26] - 2026-05-22
-
-PATCH release. Phase J of the v7.5.18 -> v7.5.27 arc. Extracts the
-PRICING table from `loki-ts/src/runner/budget.ts` (where it was
-hardcoded inline) into a standalone rolling pricing file at
-`loki-ts/data/model-pricing.json`. Updating pricing now requires only
-a JSON edit + release, no code change. Generic model aliases
-(opus/sonnet/haiku) were already used throughout invocation in Phase B
-(v7.5.19) -- this release ships the corresponding rolling pricing
-table that closes the loop.
+- Added `kpis [--json]` to commands list (line 431).
+- Replaced examples block with grouped 5-section examples (line 511):
+  Starting a session / Session ops + observability / Providers + model
+  routing / Cross-project context / Memory + learnings / Config +
+  dashboard.
+- Added Phase A-J feature note + opt-out env var summary at the
+  bottom.
 
 ### Added
 
-- **`loki-ts/data/model-pricing.json`** (new). Canonical pricing
-  source of truth. USD per 1M tokens. Contains: opus (5/25), sonnet
-  (3/15), haiku (1/5), gpt-5.3-codex (1.5/12). `$schema_version: 1`,
-  `_updated` timestamp, `_source` provenance hint.
+- **`loki-ts/src/metrics/kpis.ts`** (new, ~210 lines). Pure functions
+  for KPI derivation. Exports `computeKpis(lokiDir)`, `formatKpisJson`,
+  `formatKpisHuman`. Reuses `EfficiencyRecord` + `readEfficiencyDir` +
+  `calculateCostFromRecords` from budget.ts (single source of truth
+  for cost math).
+- **`loki-ts/src/commands/kpis.ts`** (new, ~50 lines). CLI command
+  wrapper with `--json` and `--help` flag handling.
+- **`loki-ts/tests/metrics/kpis.test.ts`** (new, 7 tests). Covers
+  empty .loki/, efficiency aggregation, council unanimous/approval
+  rates, iteration_success_rate, malformed-JSON tolerance, JSON
+  format determinism, human-format label ordering.
 
 ### Changed
 
-- **`loki-ts/src/runner/budget.ts`** -- `PRICING` constant now loads
-  from `data/model-pricing.json` at module init via a new internal
-  `_loadPricing()` function. Hardcoded `_FALLBACK_PRICING` preserved
-  for the case where the JSON file is missing (broken install, bundle
-  stripped). Any required alias missing from the JSON -> fall back to
-  the hardcoded table. `PRICING` shape and exported type unchanged so
-  no downstream code breaks.
-- **`loki-ts/tests/runner/budget.test.ts`** -- new Phase J test
-  asserts: (1) all 4 expected aliases load from the JSON, (2) values
-  are positive numbers, (3) sonnet output:input ratio matches the
-  documented 5x. 43/43 PASS (was 42/42, +1 new).
-
-### Note on Phase H deferral
-
-Phase H (Memory tool + context editing + compaction) was deferred --
-CLI v2.1.148 does NOT expose `--enable-memory-tool`,
-`--enable-context-editing`, or `--compaction` flags. Loki's memory
-tooling is already operational via Phase D MCP bundling:
-`mcp/server.py` exposes `loki_memory_retrieve` (line 523),
-`loki_memory_store_pattern` (line 588), and `loki_consolidate_memory`
-(line 973) -- Claude can call these via the existing `--mcp-config`
-bundle. When/if the CLI ships dedicated memory + context-editing
-flags, add `claudeFlagSupported` gates in `claude_flags.ts` and
-`claude.sh::_loki_build_claude_auto_flags` mirroring the Phase E
-pattern. See `feedback_claude_code_embed_plan.md` (Phase H Resume
-Path) for details.
+- **`loki-ts/src/cli.ts`** -- added `case "kpis"` dispatch to
+  `runKpis()` (right after doctor).
+- **`bin/loki`** -- added `kpis` to the Bun-route allowlist so the
+  shim routes `loki kpis` to Bun instead of falling through to bash
+  (bash would say "Unknown command: kpis").
+- **`autonomy/loki::show_help`** -- added `kpis` line + refreshed
+  examples + Phase A-J + env vars section.
+- **`autonomy/lib/project-graph.sh::loki_project_graph_discover`**
+  -- bug fix above (lines 401-430 logic restructured).
 
 ### Verified locally before commit
 
 - `bash scripts/local-ci.sh` -- 21/21 PASS.
-- `cd loki-ts && bun test ./tests/runner/budget.test.ts` -- 43/43 PASS
-  (was 42/42, +1 new Phase J test).
+- `cd loki-ts && bun test ./tests/metrics/kpis.test.ts` -- 7/7 PASS.
 - `cd loki-ts && bun run typecheck` -- clean.
-- Manual smoke: deleted `loki-ts/data/model-pricing.json`, re-ran
-  budget tests -- still pass via `_FALLBACK_PRICING`. Restored.
+- `bash tests/test-project-graph.sh` -- 24/24 PASS (Phase F fix
+  preserves existing tests because the existing fixture uses thin
+  pointers; the regression was only triggered by parent-only
+  manifest pattern, which my real-user smoke test exercised).
+- `bash bin/loki kpis` (real CLI) -- emits live KPIs from this
+  repo's `.loki/metrics/efficiency/`: 5 iterations, total cost
+  $37.7308, opus tier.
+- `bash bin/loki --help` (real CLI) -- shows `kpis [--json]` in
+  Commands and refreshed examples.
+
+### Real-user testing summary
+
+47 scenarios run against the v7.5.27 npm tarball + source for
+v7.5.28. Result: 46 PASS, 1 BUG FOUND + FIXED (Phase F discover
+with parent-only manifest -- scenario 45).
+
+Scenarios covered: --version (3 forms), --help (2 forms), bare
+loki, provider list/show/info, doctor (+ Phase I env, + --json),
+status (+ --json), stats (+ --json + --efficiency), memory
+list/index/stats/search/--help, rollback --help, config show,
+secrets status/validate, completions bash/zsh, setup-skill (idempotent),
+telemetry/notify/github/sandbox/dashboard status, init --template
+(scaffold real PRD), cleanup, logs, heal --help, agent list,
+Phase D MCP bundle write from installed bundle, Phase J pricing
+JSON shipped + loaded, Phase F project-graph from installed
+bundle (BUG -> FIX), Phase B claude-flags helper from installed
+bundle, Phase C voter-agents JSON from installed bundle.
+
+### NPM_TOKEN rotation note
+
+NPM_TOKEN was rotated mid-session via `gh secret set NPM_TOKEN`
+(verified `gh secret list` shows updated timestamp). The v7.5.27
+Release workflow's publish-npm + publish-ts-sdk jobs were
+`gh run rerun --failed` and succeeded. All 4 distribution channels
+now at v7.5.27+:
+- npm: v7.5.27 (was v7.5.17 for the entire v7.5.18-v7.5.27 arc)
+- Homebrew: v7.5.27 (was skipped on every release of the arc)
+- Docker Hub: v7.5.27
+- PyPI: v7.5.27 + ts-sdk v7.5.27
+
+v7.5.28 will publish to all 4 on this push.
 
 ### NOT tested (honest disclosures)
-
-- Bash route still uses hardcoded pricing values in
-  `autonomy/run.sh:7867-7892` Python block (per the existing inline
-  comment in budget.ts). Bash + Bun pricing drift is impossible as
-  long as both sides remain at the same values, but the dual source
