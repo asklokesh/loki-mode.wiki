@@ -15,6 +15,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.5.26] - 2026-05-22
+
+PATCH release. Phase J of the v7.5.18 -> v7.5.27 arc. Extracts the
+PRICING table from `loki-ts/src/runner/budget.ts` (where it was
+hardcoded inline) into a standalone rolling pricing file at
+`loki-ts/data/model-pricing.json`. Updating pricing now requires only
+a JSON edit + release, no code change. Generic model aliases
+(opus/sonnet/haiku) were already used throughout invocation in Phase B
+(v7.5.19) -- this release ships the corresponding rolling pricing
+table that closes the loop.
+
+### Added
+
+- **`loki-ts/data/model-pricing.json`** (new). Canonical pricing
+  source of truth. USD per 1M tokens. Contains: opus (5/25), sonnet
+  (3/15), haiku (1/5), gpt-5.3-codex (1.5/12). `$schema_version: 1`,
+  `_updated` timestamp, `_source` provenance hint.
+
+### Changed
+
+- **`loki-ts/src/runner/budget.ts`** -- `PRICING` constant now loads
+  from `data/model-pricing.json` at module init via a new internal
+  `_loadPricing()` function. Hardcoded `_FALLBACK_PRICING` preserved
+  for the case where the JSON file is missing (broken install, bundle
+  stripped). Any required alias missing from the JSON -> fall back to
+  the hardcoded table. `PRICING` shape and exported type unchanged so
+  no downstream code breaks.
+- **`loki-ts/tests/runner/budget.test.ts`** -- new Phase J test
+  asserts: (1) all 4 expected aliases load from the JSON, (2) values
+  are positive numbers, (3) sonnet output:input ratio matches the
+  documented 5x. 43/43 PASS (was 42/42, +1 new).
+
+### Note on Phase H deferral
+
+Phase H (Memory tool + context editing + compaction) was deferred --
+CLI v2.1.148 does NOT expose `--enable-memory-tool`,
+`--enable-context-editing`, or `--compaction` flags. Loki's memory
+tooling is already operational via Phase D MCP bundling:
+`mcp/server.py` exposes `loki_memory_retrieve` (line 523),
+`loki_memory_store_pattern` (line 588), and `loki_consolidate_memory`
+(line 973) -- Claude can call these via the existing `--mcp-config`
+bundle. When/if the CLI ships dedicated memory + context-editing
+flags, add `claudeFlagSupported` gates in `claude_flags.ts` and
+`claude.sh::_loki_build_claude_auto_flags` mirroring the Phase E
+pattern. See `feedback_claude_code_embed_plan.md` (Phase H Resume
+Path) for details.
+
+### Verified locally before commit
+
+- `bash scripts/local-ci.sh` -- 21/21 PASS.
+- `cd loki-ts && bun test ./tests/runner/budget.test.ts` -- 43/43 PASS
+  (was 42/42, +1 new Phase J test).
+- `cd loki-ts && bun run typecheck` -- clean.
+- Manual smoke: deleted `loki-ts/data/model-pricing.json`, re-ran
+  budget tests -- still pass via `_FALLBACK_PRICING`. Restored.
+
+### NOT tested (honest disclosures)
+
+- Bash route still uses hardcoded pricing values in
+  `autonomy/run.sh:7867-7892` Python block (per the existing inline
+  comment in budget.ts). Bash + Bun pricing drift is impossible as
+  long as both sides remain at the same values, but the dual source
+  of truth invites future drift. Eliminating bash-side hardcoded
+  pricing is follow-up work (Phase J would have done this with bash
+  reading the same JSON, but the bash Python block would need a JSON
+  parse step that adds complexity for unclear gain on the bash path
+  that is being deprecated in favor of Bun).
+- No bash/Bun pricing parity test. The dual-source-of-truth concern
+  above means a parity test would catch drift, but the test would
+  need to assert all 4 alias values match across both sides. Trivial
+  follow-up.
+
+### Migration
+
+- No action required. PRICING values are unchanged. The only
+  difference is that they now load from a JSON file instead of being
+  hardcoded in TypeScript. Users / scripts that read `PRICING` from
+  the public TypeScript export continue to work without modification.
+
 ## [7.5.25] - 2026-05-22
 
 PATCH release. Phase I of the v7.5.18 -> v7.5.27 arc. OpenRouter /
@@ -75,82 +154,3 @@ when an alt endpoint is set without an override.
 - Not tested against LiteLLM proxy.
 - Not tested with custom auth headers (some alt-providers require
   additional `Authorization` header beyond `ANTHROPIC_API_KEY`).
-- Not tested across every OpenRouter model (we test the routing
-  primitive, not each downstream model's behavior).
-- No bash/Bun cross-route parity test (e.g. assert both routes emit
-  the same `--model <value>` for an identical env). Both routes are
-  individually tested with the same env semantics, but a true parity
-  test (like `tests/test-parity-mcp-config.sh`) is not in this
-  release. The override gate logic is small (2 env vars, AND-gated)
-  so drift risk is low; explicit parity test deferred to a follow-up.
-- Doctor's new ANTHROPIC_BASE_URL section has no dedicated unit
-  test in `tests/commands/doctor.test.ts`. The existing 34-test
-  doctor suite still passes (no regression), but the new conditional
-  branches (no env, env only, env + override) are only exercised by
-  the manual smoke verification above. Adding 3 unit tests is
-  trivial follow-up work.
-
-### Migration
-
-- No action required for users on Anthropic-native Claude. Behavior
-  unchanged when `ANTHROPIC_BASE_URL` is unset.
-- To route to OpenRouter:
-  ```bash
-  export ANTHROPIC_BASE_URL=https://openrouter.ai/api/v1
-  export ANTHROPIC_API_KEY=<your-openrouter-key>
-  export LOKI_MODEL_OVERRIDE=anthropic/claude-sonnet-4.5
-  loki start ./prd.md
-  ```
-- To route to local Ollama (v0.14+):
-  ```bash
-  export ANTHROPIC_BASE_URL=http://localhost:11434/v1
-  export ANTHROPIC_API_KEY=ollama
-  export LOKI_MODEL_OVERRIDE=qwen2.5-coder:32b
-  loki start ./prd.md
-  ```
-- `loki doctor` will report the configured endpoint + warn if
-  `LOKI_MODEL_OVERRIDE` is missing.
-
-## [7.5.24] - 2026-05-22
-
-PATCH release. Phase G of the v7.5.18 -> v7.5.27 arc. LSP-backed MCP
-proxy + subdirectory-scoped CLAUDE.md walker. When any supported
-language server is on PATH (typescript-language-server, pylsp, gopls,
-rust-analyzer), Loki auto-registers an `lsp-proxy` MCP server that
-exposes `lsp_find_references`, `lsp_go_to_definition`, and
-`lsp_symbol_at_position` tools. Subdir walker extends Phase F's
-parent/member CLAUDE.md walker with ancestor-walk (root-to-leaf) up to
-the nearest `.git/` directory. No new CLI subcommands. No new opt-in
-env vars.
-
-### Added
-
-- **`mcp/lsp_proxy.py`** (new, 713 lines, stdlib-only). MCP server
-  proxying LSP requests to language-specific binaries. Stdlib-only
-  (no new pip deps): `json`, `subprocess`, `shutil`, `threading`,
-  `os`, `pathlib`. LSP wire protocol implemented with proper
-  Content-Length framing (per LSP spec, not line-delimited).
-  - 3 MCP tools: `lsp_find_references`, `lsp_go_to_definition`,
-    `lsp_symbol_at_position`.
-  - 4 supported languages: TS/TSX/JS/JSX (typescript-language-server),
-    Python (pylsp), Go (gopls), Rust (rust-analyzer).
-  - Lazy spawn on first matching tool call, kept alive per session,
-    3-stage shutdown (shutdown -> exit -> SIGTERM after 2s grace ->
-    SIGKILL).
-  - PIDs recorded at `.loki/lsp/pids.json` so `loki doctor` can reap
-    stragglers.
-  - `_NoopFastMCP` fallback so the module imports cleanly in test
-    environments where the FastMCP SDK is absent; production launch
-    surfaces the error explicitly.
-- **`mcp/tests/test_lsp_proxy.py`** (new, 377 lines, 19 tests). 5
-  test suites: LangMap+Detection, WireFraming, ToolDispatch,
-  Cleanup, LSPClientShutdown. Uses fake LSP subprocesses for
-  request/response framing verification.
-- **`tests/test-lsp-proxy.sh`** (new, ~180 LOC, 9 assertions).
-  Verifies LSP detection in the bash MCP-config helper, idempotent
-  bundle rewrite, single `lsp-proxy` entry even when multiple LSPs
-  detected.
-- **`autonomy/lib/project-graph.sh`** extended with subdir walker
-  (lines 503-660). New `_lpg_find_git_root` helper (ascends at most
-  8 levels, stops at `$HOME` or first ancestor with `.git/`).
-  `load_app_graph_context` now emits subdir layers root-to-leaf with
