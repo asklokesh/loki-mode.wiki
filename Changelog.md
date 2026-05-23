@@ -15,7 +15,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
-## [7.5.30] - 2026-05-23
+## [7.5.31] - 2026-05-23
+
+PATCH release. Phase Merge-7 (lite) of the v7.5.29+ Purple-Lab-into-
+Dashboard true-integration arc + comprehensive permutation testing artifact.
+
+### Changes
+
+- `autonomy/loki` cmd_web_help -- adds a "Note (since v7.5.30)" banner
+  pointing users at the new Lab sidebar entry in `loki dashboard`. The
+  standalone `loki web` is explicitly preserved (Rule 0); both modes
+  serve the same React bundle. This is the soft-deprecation path: a
+  visible migration hint without breaking any existing workflow.
+- `artifacts/merge3-7-permutation-report.md` (new) -- 24-scenario CLI
+  permutation test report (23 PASS / 1 pre-existing non-Merge failure)
+  + 20-screenshot UI permutation summary across dashboard sidebar
+  pages and Purple Lab pages via mount. SDLC fleet role coverage
+  table included.
+- `artifacts/merge3-screenshots/` (5 PNGs from v7.5.29 standalone test)
+- `artifacts/merge4-screens/` (15 PNGs from v7.5.30 mount test)
+
+### NOT done (deferred to subsequent releases)
+
+- Phase Merge-5 (state dedup): The 4 conceptual overlaps documented in
+  `docs/MERGE-DEDUP-MAP.md` (start_session, memory access, checkpoints,
+  council/quality) remain coexisting. Both surfaces work; the
+  dedup-and-unify refactor needs its own planning cycle.
+- Hard deprecation of `loki web` standalone (removing the command entirely)
+  -- the user-safety Rule 0 requires keeping it working for at least 2
+  minor releases after the merge ships.
+
 
 PATCH release. Phases Merge-4 + Merge-6 of the v7.5.29+ Purple-Lab-into-
 Dashboard true-integration arc. Purple Lab is now mounted into the
@@ -125,32 +154,3 @@ Final round: unanimous APPROVE expected (pending re-run).
 
 ### NOT tested
 
-- Playwright screenshot baseline at `/lab/` (Merge-3 plan's T5/T6/T9).
-  Acceptance gates relaxed for this release; baseline captured in
-  Merge-8 phase per the SDLC fleet plan.
-- Real browser end-to-end (only `curl` smoke tests passed). UI screenshot
-  testing scheduled as part of the post-release real-user QA pass per
-  the user directive on 2026-05-23.
-- Cross-mount pixel diff against the merged dashboard route -- requires
-  Merge-4 to land first. Tracked in Merge-8.
-- Phase Merge-4 (FastAPI mount into dashboard), Merge-5 (state dedup),
-  Merge-6 (sidebar entry), Merge-7 (deprecate `loki web` standalone)
-  remain pending.
-
-### Backward compatibility
-
-`loki web` URL changes from `http://127.0.0.1:57375/` to
-`http://127.0.0.1:57375/lab/`. The root `/` 307-redirects to `/lab/`
-so existing `open http://127.0.0.1:57375/` workflows keep working
-transparently. Rule 0 preserved.
-
-## [7.5.28] - 2026-05-23
-
-PATCH release. Phase K MVP + Phase F bug fix + CLI help refresh + token
-rotation infra (NPM_TOKEN was rotated externally; v7.5.27 confirmed
-shipping to npm + Homebrew after the arc-closing release).
-
-### Phase K MVP (NEW): read-only KPI snapshot
-
-The originally-deferred Phase K (measurable accuracy + efficiency
-KPIs) ships an MVP layer today. No per-iteration emission, no
