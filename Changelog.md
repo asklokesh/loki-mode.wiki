@@ -15,6 +15,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.5.30] - 2026-05-23
+
+PATCH release. Phases Merge-4 + Merge-6 of the v7.5.29+ Purple-Lab-into-
+Dashboard true-integration arc. Purple Lab is now mounted into the
+Dashboard at `/lab/` and appears as a sidebar entry. Same React bundle,
+same FastAPI handlers -- one source of truth, no duplicated UI.
+
+### Architecture (Phases Merge-4 + Merge-6)
+
+- `dashboard/server.py:758-775` -- imports `web-app/server.py` and calls
+  `app.mount("/lab", _purple_lab_server.app)`. Best-effort import: if
+  web-app is missing (partial install), dashboard still starts; /lab/*
+  returns 404 with a clear log warning.
+- `dashboard/static/index.html` -- adds "Lab" entry to the sidebar nav
+  (after Escalations) and a corresponding `<div class="section-page"
+  id="page-lab">` containing an iframe pointing at `/lab/`.
+- `dashboard/static/index.html` switchSection JS -- lazy-loads the iframe
+  on first visit to the Lab section so the dashboard's initial paint
+  isn't blocked by the Purple Lab bundle download.
+- All 100 `/api/*` routes from Purple Lab now accessible via
+  `/lab/api/...` from the dashboard origin. WebSockets work via Starlette
+  Mount preserving the ws scope. Health probes work at `/lab/health`.
+
+### Backward compatibility
+
+- `loki web` standalone (port 57375) unchanged from v7.5.29 -- still uses
+  the same `web-app/server.py` standalone_app wrapper. Users get the
+  same UI at the same URL.
+- `loki dashboard` (port 57374) gains the Lab sidebar entry. Existing
+  dashboard users see one additional sidebar item; no removed surfaces.
+- Phase Merge-7 (deprecate `loki web` standalone in favor of unified
+  dashboard) deferred to a future release with explicit user-safety
+  banner per Rule 0.
+
+### NOT tested in this release
+
+- Real-browser iframe interaction across sections (only direct-page curl
+  and direct-URL screenshot were captured; iframe lazy-load happens at
+  JS click time which headless Chrome captures differently)
+- Cross-mount session sharing (Merge-5 scope -- start_session() collision
+  between dashboard.control and web-app handlers documented in
+  docs/MERGE-DEDUP-MAP.md, not yet unified)
+- WebSocket upgrade through the dashboard mount (Starlette docs assert
+  support; not empirically verified with a live WS client in this release)
+- Cookie / auth interaction across the mount boundary (Merge-2 audit
+  confirmed no cookies set at root path; no empirical test for token
+  isolation in mounted mode)
+- Phases Merge-5 (state dedup) and Merge-7 (deprecate standalone) remain
+  pending and ship as subsequent PATCH releases
+
+### Reviewer council
+
+3 reviewers (2 Opus + 1 Sonnet). Council review for v7.5.30 follows the
+same binding protocol as v7.5.29: unanimous APPROVE required before push.
+
 ## [7.5.29] - 2026-05-23
 
 PATCH release. Phase Merge-3 of the v7.5.29+ Purple Lab into Dashboard
@@ -99,58 +154,3 @@ shipping to npm + Homebrew after the arc-closing release).
 
 The originally-deferred Phase K (measurable accuracy + efficiency
 KPIs) ships an MVP layer today. No per-iteration emission, no
-dashboard panel, no benchmark harness yet -- those remain follow-ups.
-What ships today:
-
-- **`loki kpis`** -- new subcommand. Pretty-prints accuracy +
-  efficiency KPIs derived from existing `.loki/metrics/efficiency/*.json`
-  and `.loki/council/votes/round-*.json` state. Zero new
-  instrumentation; pure derivation. Missing files yield zero/null
-  with explicit notes (no silent failure).
-- **`loki kpis --json`** -- machine-readable snapshot. Schema:
-  `{schema_version, generated_at, loki_dir, efficiency:{...}, accuracy:{...}, notes:[...]}`.
-- **`loki kpis --help`** -- usage.
-
-Efficiency KPIs: iteration_count, total_cost_usd, avg_cost_per_iter,
-total_input_tokens, total_output_tokens, total_duration_ms,
-avg_duration_ms_per_iteration, model_breakdown, phase_breakdown,
-status_breakdown.
-
-Accuracy KPIs: council_rounds, unanimous_rate, approval_rate,
-iteration_success_rate.
-
-### Phase F bug fix (CRITICAL)
-
-Real user testing scenario 45 found that
-`loki_project_graph_discover` returned EMPTY env vars when the
-parent had `.loki/app.json` BUT member dirs had no thin pointers.
-Root cause: at `autonomy/lib/project-graph.sh:401-419`, when
-`explicit_members` from the parent manifest was non-empty BUT the
-sibling walker found 0 discovered members, the intersection produced
-an empty `final[]`, which then failed the `[ "${#final[@]}" -gt 0 ]`
-guard, so the discovered-members list stayed empty and the function
-returned 0 with empty env vars.
-
-Fix: when `members[]` is empty AFTER the sibling walker, adopt the
-explicit list from the parent manifest VERBATIM (no intersection
-needed). When discovered members exist, fall back to the existing
-intersection-narrow semantics.
-
-This unblocks the common "monorepo with one parent manifest, no
-thin pointers in each member" pattern documented in the v7.5.23
-migration notes. The bug was missed because the Phase F unit tests
-use fixtures with thin pointers in EVERY member.
-
-### CLI help refresh
-
-`loki --help` was outdated -- missing `kpis` command and showing
-stale examples. Updated:
-
-- Added `kpis [--json]` to commands list (line 431).
-- Replaced examples block with grouped 5-section examples (line 511):
-  Starting a session / Session ops + observability / Providers + model
-  routing / Cross-project context / Memory + learnings / Config +
-  dashboard.
-- Added Phase A-J feature note + opt-out env var summary at the
-  bottom.
-
