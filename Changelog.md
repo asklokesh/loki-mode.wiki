@@ -15,6 +15,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.7] - 2026-05-24
+
+PATCH release. Real-user end-to-end validation surfaced 3 bugs in the
+B-3 memory-enrichment chain that synthetic tests had missed. All fixed.
+
+### Fixed
+
+- **B-3a v2 (non-git projects)**: v7.6.4 capture-on-completion only
+  worked when target_dir was a git repo. Real-user test on
+  /tmp/loki-validate (no git init) produced `files_modified: []` because
+  `git rev-parse HEAD` failed silently. Now: detect git vs non-git up
+  front; for non-git dirs, use a `find -newer .loki/state/orchestrator.json`
+  snapshot diff with noise-dir exclusion. Belt-and-suspenders: if find
+  returns nothing, fall back to a plain `find -maxdepth 3` listing
+  capped at 50 files. Works in any project, git or not.
+- **B-3b filename mismatch**: v7.6.4 looked for
+  `.loki/metrics/efficiency/iter-N.json` but the actual filename is
+  `iteration-N.json`. Tokens never got loaded into the episode.
+  Now both filenames are checked.
+- **B-3d glob + portability**: `loki memory economics` used `compgen -G`
+  which is bash-only and only matched `iter-*.json`. Switched to
+  portable `ls` checks with both `iteration-*.json` and `iter-*.json`
+  patterns. Python `glob` already dedups via `set()`. Verified end-to-end:
+  real session shows 10,279 tokens, $0.7064 (was "No data" before).
+
+### Verified
+
+- Real session on /tmp/loki-validate (Express PRD, no git init):
+  `loki memory economics` now returns full JSON with iteration count,
+  token totals, cost, model/phase breakdown
+- bash -n autonomy/run.sh + autonomy/loki clean
+- 23/23 local-ci PASS
+
+### NOT tested in this release
+
+- B-3a v2 against a real git repo (the previous git-only path is
+  unchanged so should still work, but no regression test was added)
+- F-3 intelligent USAGE regen quality (separate bug: real-user test
+  showed regen got the port wrong -- said "port 3000" when server.js
+  was on 3001). Tracked as a follow-up; likely needs the planning-tier
+  model to read server.js content instead of just inferring from
+  package.json. Deferred.
+
 ## [7.7.6] - 2026-05-24
 
 PATCH release. Build-system reliability: every release in v7.6.2..v7.7.5
@@ -111,46 +154,3 @@ the v7.6.0 demonstrated workflow now codified as a binding rule.
 
 Per the user mandate "make sure agent teams with senior most developers,
 Loki architects, sdet team and council of reviewers exist and coordinate
-and work in parallel". This release makes the pattern STANDING (not
-session-by-session). Future Claude Code sessions invoking this codebase
-will load `CLAUDE.md` and `skills/sdlc-fleet.md` and follow the same
-6-role pattern automatically.
-
-### Verified
-
-- skills/sdlc-fleet.md exists + readable
-- CLAUDE.md references it in the new Development Guidelines section
-- v7.6.0 reference run section accurately describes what happened
-  (architect plan + 3 parallel engineers + SDET + 2-round council +
-  real-user QA on Python Flask vs dev's Node test)
-- 23/23 local-ci PASS
-
-### NOT tested in this release
-
-- Docs-only release; no runtime code changed.
-
-## [7.7.3] - 2026-05-24
-
-PATCH release. F-3 intelligent USAGE.md regeneration. The static prompt
-template that was shipped in v7.6.0 ensures the in-loop agent writes
-SOMETHING; this hook re-runs a cheap model call with the FINAL project
-state to refine that output (or write it if missing).
-
-### Added
-
-- `_intelligent_usage_regen()` in `autonomy/run.sh`. Triggered right after
-  COMPLETION PROMISE FULFILLED (before memory consolidation). Captures
-  the final project file tree (max 30 files, 3 levels deep), the
-  manifest contents (`package.json`, `requirements.txt`, `pyproject.toml`,
-  `Cargo.toml`, `go.mod`, `composer.json`, `Gemfile`), and the last 10
-  git commits, then calls Claude haiku with a focused prompt asking for
-  a tailored USAGE.md with REAL command names (not generic placeholders).
-  Cost: ~$0.01-0.05 per session. Best-effort: any failure (no provider,
-  network, parse) returns silently without disrupting completion.
-- Default-on per the "no user flag" mandate. Set `LOKI_INTELLIGENT_USAGE=0`
-  to disable.
-
-### Why this matters
-
-The static template gets agents to write something; the regen captures
-the ACTUAL stack -- e.g., if `package.json` has `"scripts": {"dev": "vite"}`,
