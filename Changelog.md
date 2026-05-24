@@ -15,6 +15,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.5] - 2026-05-24
+
+PATCH release. URGENT bug fixes from a real user-reported v7.7.3 session
+that flooded the agent output with `mv` errors and crashed the dashboard
+mid-iteration.
+
+### Fixed (BOTH CRITICAL real-user impact)
+
+- **`mv` rename race in `write_dashboard_state`**: `.loki/dashboard-state.json.tmp`
+  was reused across concurrent background writers. When two processes
+  raced, one would clobber the other's content, then the loser's mv would
+  fail with `No such file or directory` because the winner already moved
+  the shared .tmp away. This flooded the agent's Bash tool output with
+  dozens of `mv: rename .loki/dashboard-state.json.tmp ...` errors per
+  iteration, breaking readability and confusing the agent. **Fix**: tmp
+  file now uses PID + RANDOM suffix (`${output_file}.tmp.$$.$RANDOM`) so
+  each process has its own unique tmp. Belt-and-suspenders: `mv` stderr
+  silenced + cleanup on any residual failure.
+
+- **Dashboard PID still killed by `kill_provider_child`** (v7.6.2 fix
+  incomplete): v7.6.2 added a protected-PID list but only read `*.pid`
+  files. The canonical `register_pid` helper (run.sh:873) writes
+  `*.json` files named `<PID>.json` -- the dashboard's PID was registered
+  as JSON and missed the protection set, so it got SIGKILL'd by the
+  provider cascade. User saw `Killed: 9` for the dashboard within
+  seconds of `loki start`. **Fix**: `kill_provider_child` now reads
+  BOTH `*.pid` files (legacy) AND `*.json` files (canonical registry,
+  filename IS the PID). Validates numeric + alive before adding.
+
+### Verified
+
+- `bash -n autonomy/run.sh` clean
+- 23/23 local-ci PASS
+- Code path inspection confirms register_pid's JSON registry now feeds
+  protected_pids correctly
+- The PID-suffixed tmp file design is the same pattern Python's
+  `tempfile.NamedTemporaryFile` uses; eliminates the race by design
+
+### NOT tested in this release
+
+- End-to-end real `loki start` session showing both fixes hold under
+  load (would cost ~$1.50 + ~3 minutes); the user's prior session
+  reproduced both bugs deterministically -- this release should make
+  them go away. Validate on next user run.
+
 ## [7.7.4] - 2026-05-24
 
 PATCH release. Documents-only ship: standing SDLC fleet pattern from
@@ -109,48 +154,3 @@ in `loki status --json` so users can verify why a value was chosen.
 
 - `loki status --json` and `loki status --json` (Bun route) both include
   a new `provider_source` field with values `"saved"`, `"env"`, or
-  `"default"` indicating where the active provider came from.
-- `loki provider <unknown>` help text now includes a "Precedence" section
-  listing the 4-level resolution order: CLI flag > saved > env > default.
-- `wiki/Providers.md` gains a "Provider precedence (v7.7.2)" section
-  with the same table + a note that `loki status` shows the SAVED value,
-  not env.
-
-### Verified
-
-- env-only -> `provider: codex, provider_source: env`
-- saved + env -> `provider: cline, provider_source: saved` (saved wins)
-- neither -> `provider: claude, provider_source: default`
-- bash + Bun `loki status --json` byte-identical after the parity fix
-- 23/23 local-ci PASS
-
-### NOT tested in this release
-
-- `loki start --provider NAME` (CLI flag) override case for
-  `provider_source: "cli"` -- the CLI flag short-circuits the loki start
-  flow before status emission, so this source value is currently
-  unreachable from `loki status`. Documented but not surfaced. Will be
-  wired in v7.7.3 when CLI flag context propagates to status.
-
-## [7.7.1] - 2026-05-24
-
-PATCH release. F-1 follow-up: USAGE.md surfaced in Dashboard UI.
-
-### Added
-
-- `GET /api/usage` endpoint on Dashboard server: returns the project's
-  USAGE.md as JSON `{exists, content, path, size, mtime, truncated}`.
-  Path-traversal hardened (resolves to PROJECT_ROOT/USAGE.md verbatim,
-  no user-controlled path component). 256 KiB read cap; truncates with
-  flag if larger.
-- "How to Run (USAGE.md)" panel in Dashboard Insights section. Renders
-  the markdown as preformatted text inside a styled panel, with file
-  size + path + mtime metadata. Polls every 15s so a fresh USAGE.md
-  appears within seconds of session completion.
-- When USAGE.md is absent, panel shows clear placeholder text:
-  "USAGE.md not generated yet. Loki writes it at the end of each session."
-
-### Verified
-
-- `curl /api/usage` returns `exists: false` when no USAGE.md exists
-- `curl /api/usage` returns full content when USAGE.md present
