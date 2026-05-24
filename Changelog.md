@@ -15,6 +15,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.2] - 2026-05-24
+
+PATCH release. B-5 fix: provider precedence is now documented and surfaced
+in `loki status --json` so users can verify why a value was chosen.
+
+### Added
+
+- `loki status --json` and `loki status --json` (Bun route) both include
+  a new `provider_source` field with values `"saved"`, `"env"`, or
+  `"default"` indicating where the active provider came from.
+- `loki provider <unknown>` help text now includes a "Precedence" section
+  listing the 4-level resolution order: CLI flag > saved > env > default.
+- `wiki/Providers.md` gains a "Provider precedence (v7.7.2)" section
+  with the same table + a note that `loki status` shows the SAVED value,
+  not env.
+
+### Verified
+
+- env-only -> `provider: codex, provider_source: env`
+- saved + env -> `provider: cline, provider_source: saved` (saved wins)
+- neither -> `provider: claude, provider_source: default`
+- bash + Bun `loki status --json` byte-identical after the parity fix
+- 23/23 local-ci PASS
+
+### NOT tested in this release
+
+- `loki start --provider NAME` (CLI flag) override case for
+  `provider_source: "cli"` -- the CLI flag short-circuits the loki start
+  flow before status emission, so this source value is currently
+  unreachable from `loki status`. Documented but not surfaced. Will be
+  wired in v7.7.3 when CLI flag context propagates to status.
+
 ## [7.7.1] - 2026-05-24
 
 PATCH release. F-1 follow-up: USAGE.md surfaced in Dashboard UI.
@@ -122,35 +154,3 @@ install hint.
 
 - Performance benchmark vs. acceptance criterion #2 (30% retry reduction
   on DXCP onboarding) -- requires running real loki start sessions
-  before/after on a fixture task with hallucination-prone symbols.
-  Honest reason: too costly for a single ship; queued for a follow-up
-  release with a dedicated benchmark runner.
-- Multi-agent diagnostic broadcast (acceptance #3): we share one LSP
-  client per language per process; two agents in PARALLEL WORKTREES get
-  their own process pool. Cross-worktree broadcast deferred to v7.7.1.
-- Out-of-the-box Go + Java (acceptance #4): rust + python (pyright) +
-  typescript work; gopls + jdtls require user install. The detection
-  block in mcp-config.sh covers gopls but not jdtls.
-- Integration test for synthetic fabricated-symbol task (acceptance #5):
-  the tool surface is in place; the system-prompt instruction telling
-  agents WHEN to call check_exists is deferred to v7.7.1 (intelligent
-  prompt update -- per the meta-rule "model decides").
-- The smoke tests above ran against rust-analyzer because that's what's
-  installed locally; pyright + typescript-language-server flow not run
-  end-to-end in this release. Will validate on next user-test cycle.
-
-## [7.6.5] - 2026-05-24
-
-PATCH release. B-3c + B-3d fixes complete the memory enrichment chain
-started in v7.6.4. After this release, episodes, index, and economics
-all reflect real session activity end-to-end.
-
-### Fixed
-
-- **B-3c**: `.loki/memory/index.json topics: []` always empty after a
-  fresh session because the topic update path was only triggered by
-  consolidated patterns. Users had to run `loki memory consolidate`
-  manually for `loki memory index` and the Dashboard Memory Files panel
-  to show anything. Fix: `MemoryEngine.store_episode` now also calls
-  the new `_update_index_with_episode()` which stamps a lightweight
-  topic into `index.json` derived from the episode's phase + goal +
