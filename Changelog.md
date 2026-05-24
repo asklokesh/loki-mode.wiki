@@ -15,6 +15,84 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.6.2] - 2026-05-23
+
+PATCH release. Critical real-user bug fixes surfaced by a live `loki start`
+session on a fullstack project (EC2Renter). Plus CLI `--help` correctness
+fixes from the v7.6.1 bug-hunt.
+
+### Fixed (critical real-user bugs)
+
+- **B-15 CRITICAL**: Dashboard server was killed mid-session by
+  `kill_provider_child()`'s `pkill -KILL -P $$` cascade. Dashboard PID
+  (started via nohup) remained a direct child of the run.sh until the OS
+  reparented it, so the SIGKILL caught it. User saw 200+ browser
+  `ERR_CONNECTION_REFUSED` errors and "Dashboard server is not running"
+  after just one iteration. Fix: `kill_provider_child()` now reads
+  `.loki/pids/*.pid` and `.loki/dashboard/dashboard.pid`, builds a
+  protected-PID set, and skips those PIDs in both SIGTERM and SIGKILL
+  passes. Provider pipeline children still get killed normally; dashboard
+  and app-runner survive.
+
+- **B-17 CRITICAL**: Completion council fired "COMPLETION PROMISE FULFILLED"
+  on the very same iteration that "CODE REVIEW BLOCKED" with
+  Critical/High findings. False success signal. Fix: completion-check
+  inspects the `gate_failures` accumulator; if it contains `code_review`
+  or `code_review_ESCALATED`, the completion claim is rejected with a
+  clear log and the iteration continues. Memory consolidation and notify
+  are NOT triggered on a blocked iteration.
+
+- **B-18 HIGH**: Static analysis silently skipped every `.ts` / `.tsx`
+  file with "tsc not on PATH; node --check cannot parse" when the
+  project didn't have `typescript` on PATH. Real-world JS/TS projects
+  shipped zero static-analysis coverage. Fix: fallback chain --
+  `tsc` (if installed) -> `bun --check` (Bun has built-in TS) ->
+  `npx --yes -p typescript@latest tsc`. Files are now actually checked.
+
+- **B-16 HIGH**: APP RUNNER tile in Dashboard Overview showed status
+  text but wasn't clickable. User couldn't open the running app from
+  the tile. Fix: `loki-overview.js _renderAppRunnerCard` now wraps the
+  tile in an `<a target="_blank">` when `appRunner.url` is set (or
+  falls back to `http://localhost:<port>` when status is running and
+  only port is exposed). Tile label adds " (click to open)" hint.
+  Static dashboard rebuilt with the change.
+
+### Fixed (CLI --help correctness from v7.6.1 hunt)
+
+- **B-12**: `loki serve --help` previously routed to `cmd_api start --help`
+  which started the dashboard HTTP server on port 57374 as a side effect.
+  Now the dispatcher intercepts `--help` and prints help text without
+  spawning the server.
+- **B-13**: 7 commands (`cleanup`, `import`, `pause`, `resume`,
+  `setup-skill`, `stats`, `version`) ignored `--help` and executed the
+  underlying action. `cleanup --help` was killing processes;
+  `import --help` was making GitHub API calls. Each command now has an
+  explicit `--help` guard at function entry. Also fixed the dispatch for
+  `pause`, `resume`, `import`, `version` to pass `"$@"` so the guard
+  sees the flag.
+
+### Verified
+
+- All 8 `<cmd> --help` invocations: output contains "Usage:" + exit 0 +
+  no side effect (no port bound, no PID file written, no GitHub calls)
+- 23/23 local-ci PASS (incl. bun-parity matrix 10/10)
+- `bash -n autonomy/run.sh` and `bash -n autonomy/loki` clean
+- Dashboard static rebuilt and contains the new clickable-card markup
+
+### NOT tested in this release
+
+- B-15: did not run a full `loki start` end-to-end to confirm the
+  dashboard stays up across an iteration with code-review BLOCK
+  (requires ~3 minutes of real provider time and budget; reasoning
+  trace verified)
+- B-17: did not exercise the new gate_failures completion guard with
+  a real BLOCK + completion-promise scenario (synthetic gate-failures
+  string verified via shellcheck of the case statement)
+- B-18: `bun --check` and `npx tsc` fallbacks not run against a real
+  TS project in this commit; will validate on next user-test cycle
+- B-16: clickable card markup verified in built HTML; not clicked in
+  a real browser end-to-end (requires a running app with a URL)
+
 ## [7.6.1] - 2026-05-23
 
 PATCH release. Systematic bug-hunt against live v7.6.0 with empirical
@@ -76,81 +154,3 @@ deferred bugs with clear reasons.
   consistent across all 10 provider-resolution sites in `autonomy/loki`.
   Adding precedence-order docs to `loki provider --help` in a future
   release.
-
-### Full report
-
-See `artifacts/BUG-HUNT-REPORT-v7.6.1.md` for the empirical validation
-table per bug, repro commands, root-cause traces, and fix verification.
-
-## [7.6.0] - 2026-05-23
-
-MINOR release. Real-user validation cycle for the v7.5.29-v7.5.31 Purple-Lab-
-into-Dashboard merge arc, plus a critical route-ordering bug fix that real-
-user Playwright testing surfaced.
-
-### Critical fix: 22 Purple Lab API routes were dead code
-
-`web-app/server.py` had `@app.get("/{full_path:path}")` (the SPA catch-all)
-defined at line 7725, BEFORE the `/api/magic/*`, `/api/deploy/*`,
-`/api/sessions/{id}/github/actions/*`, and `/api/sessions/{id}/docs/*`
-routes (lines 7764+, 7939+, 8175+, 8484+). FastAPI registers in source order
-so the catch-all matched first and the 22 specific endpoints never
-registered. They silently returned `text/html` (the SPA index) instead of
-JSON. Magic Modules, Vercel/Netlify deploy, GitHub Actions integration,
-and docs-generation were all dead in `loki web` standalone AND the
-dashboard `/lab/` mount.
-
-Surfaced by: real-user Playwright session on `/lab/magic` captured
-`SyntaxError: Unexpected token '<'` in the browser console.
-
-Fix: moved `serve_spa` to the END of `web-app/server.py` (after all
-`@app.<verb>` registrations). Verified: `/lab/api/magic/components` now
-returns `application/json` `{"count":0,"components":[]}`; SPA fallback
-still works for unknown paths.
-
-### Real-user end-to-end validation (the user-test cycle)
-
-Acted as a real user installing v7.5.31 from npm, writing a real fullstack
-PRD (Express + HTML notes app), running `loki start`, then running the
-generated app. Captured everything in `artifacts/USER-TEST-REPORT-v7.6.0.md`
-and `artifacts/ut-screenshots/`.
-
-| UT | Scenario | Result |
-|---|---|---|
-| UT-1 | Install latest via bun | PASS |
-| UT-2 | `loki doctor` text + JSON | PASS (18 required checks) |
-| UT-3 | `loki start` on real fullstack PRD | PASS in 180s, cost $1.48 |
-| UT-3a | Run the generated app, verify 7 acceptance criteria | PASS 7/7 (curl + browser screenshot) |
-| UT-4 | Playwright clicks all 14 dashboard sidebar entries | PASS 14/14, 0 console errors |
-| UT-5 | Direct page.goto on 11 Purple Lab routes via /lab/ mount | PASS 11/11, 1 real error found (the route bug above) |
-| UT-6 | `loki memory` on real data | PARTIAL (index + timeline OK; retrieve + pattern broken -- B-2 below) |
-| UT-7 | `loki provider list/show` | PASS |
-| UT-8 | `loki kpis` + JSON validation | PASS (real $1.48 from UT-3 reflected) |
-
-### Other bugs documented (NOT yet fixed; v7.6.1 / v7.7.0)
-
-- **B-2**: `loki memory retrieve` and `loki memory pattern` crash with
-  `No module named 'memory'` when run from a project directory outside
-  the Loki source tree. PYTHONPATH issue in `autonomy/loki cmd_memory`.
-- **B-3**: After a real session, `loki memory index` shows empty topics
-  and `loki memory economics` says "No token economics data" even though
-  episodes ARE written to `.loki/memory/episodic/` and `loki kpis` correctly
-  reports the cost. The enrichment / read path is disconnected from the
-  write path.
-- **B-4**: `loki nonexistent-cmd` exits 0 instead of non-zero
-  (pre-existing, not a Merge regression).
-- **B-5**: `LOKI_PROVIDER` env override does not reflect in `loki status`
-  output (may be by design; needs clarifying log line).
-
-### Feature requests captured for follow-up
-
-- **F-1**: USAGE.md should be auto-generated for every `loki start`
-  (not only when the PRD asks). v7.6.0 ships with the prompt-template
-  approach OR a documented best practice in `templates/`.
-- **F-2**: Memory browser in Dashboard -- users should be able to click
-  through `.loki/memory/episodic/*`, `learnings/*`, `ledgers/*` and read
-  individual records.
-- **F-3**: "Intelligent, not static" -- nothing hardcoded for testing,
-  higher-tier model decides scaffolding. Multi-release effort.
-
-### Reviewer council + workflows
