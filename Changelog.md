@@ -15,6 +15,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.8] - 2026-05-24
+
+PATCH release. v7.7.0 LSP acceptance criterion #5: system prompt now
+instructs agents WHEN to call the LSP grounding tools.
+
+### Added
+
+- `LSP_GROUNDING_INSTRUCTION` in both bash (`autonomy/run.sh:9405`) and
+  TS (`loki-ts/src/runner/build_prompt.ts:222`) prompt templates. The
+  instruction tells agents: (1) before writing any reference to a symbol
+  not already read, call `lsp_check_exists`; (2) after editing a file,
+  call `lsp_get_diagnostics`; (3) for name-based definition lookup, call
+  `lsp_find_definition_by_name`. Skip silently when LSP server absent.
+- Injected in all 6 prompt-stitch sites (4 legacy `echo` modes + 2
+  static-first paths -- degraded + full). Cache-stable: lives in the
+  cache prefix so first-call cost is paid once.
+
+### Verified
+
+- Bash + TS prompt outputs both contain the LSP_GROUNDING line
+- 60/60 build_prompt parity fixtures regenerated and pass (bash + TS
+  byte-identical)
+- 23/23 local-ci PASS
+- The instruction text references the exact MCP tool names registered
+  by mcp/lsp_proxy.py so agents can invoke them without guessing
+
+### NOT tested in this release
+
+- Whether real agents actually call `lsp_check_exists` in practice
+  (the instruction is in the prompt; behavior change requires running
+  real sessions with the lsp-proxy MCP server active + a fabricated-
+  symbol test case)
+- The 30% retry-reduction benchmark from v7.7.0 acceptance #2 is still
+  pending (UT2-5)
+
 ## [7.7.7] - 2026-05-24
 
 PATCH release. Real-user end-to-end validation surfaced 3 bugs in the
@@ -119,38 +154,3 @@ mid-iteration.
 - `bash -n autonomy/run.sh` clean
 - 23/23 local-ci PASS
 - Code path inspection confirms register_pid's JSON registry now feeds
-  protected_pids correctly
-- The PID-suffixed tmp file design is the same pattern Python's
-  `tempfile.NamedTemporaryFile` uses; eliminates the race by design
-
-### NOT tested in this release
-
-- End-to-end real `loki start` session showing both fixes hold under
-  load (would cost ~$1.50 + ~3 minutes); the user's prior session
-  reproduced both bugs deterministically -- this release should make
-  them go away. Validate on next user run.
-
-## [7.7.4] - 2026-05-24
-
-PATCH release. Documents-only ship: standing SDLC fleet pattern from
-the v7.6.0 demonstrated workflow now codified as a binding rule.
-
-### Added
-
-- `skills/sdlc-fleet.md`: the 6-role SDLC fleet pattern (architect,
-  product owner, dev fleet in parallel, SDET, 3-reviewer council with
-  unanimous APPROVE gate, real-user QA). Includes when-to-invoke vs.
-  skip rules, parallel-execution rules, honest-acknowledgements
-  pattern, and a v7.6.0 reference run showing the pattern works
-  end-to-end.
-- `CLAUDE.md` "Standing SDLC fleet pattern" section: binding for any
-  non-trivial change (new feature >3 files, bug fix in agent runtime /
-  council / memory / auto-spawn, MINOR or MAJOR release, cross-route
-  parity change, or anything user-flagged as critical). Skip rules
-  spelled out: typo fixes, docs-only edits, reverts, true emergency
-  hotfixes.
-
-### Why this matters
-
-Per the user mandate "make sure agent teams with senior most developers,
-Loki architects, sdet team and council of reviewers exist and coordinate
