@@ -15,6 +15,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.6.3] - 2026-05-23
+
+PATCH release. B-11 fix.
+
+### Fixed
+
+- **B-11**: `loki quick --help` hung for 10+ seconds because the no-args
+  guard at `cmd_quick` only checked `$# -eq 0`, then fell through to
+  provider invocation with `task_desc="--help"`. Added explicit
+  `--help|-h|help` guard at function entry. Now returns in ~0.4s with
+  proper help text.
+
+### Verified
+
+- `time loki quick --help` -> ~0.4s, exit 0, "Usage:" + examples printed
+- 23/23 local-ci PASS
+
+### NOT tested in this release
+
+- Whether other `cmd_X` functions have the same fall-through-then-invoke
+  pattern (audit deferred to v7.6.4+)
+
 ## [7.6.2] - 2026-05-23
 
 PATCH release. Critical real-user bug fixes surfaced by a live `loki start`
@@ -132,25 +154,3 @@ deferred bugs with clear reasons.
   lower-resolution screenshot. v7.6.1 dashboard shows "v7.6.1"
   correctly. Never had a display bug.
 
-### Deferred to v7.6.2
-
-- **B-3** memory write/read pipeline disconnect (4 sub-bugs: empty
-  action_log, tokens_used=0, topics never extracted, economics reads
-  from different source than kpis). Needs a refactor of the episode
-  writer + topic extractor + economics aggregator.
-- **B-11** `loki quick --help` hangs until timeout.
-- **B-12** `loki serve --help` actually starts the dashboard (terrible
-  UX, not security-critical because dashboard binds 127.0.0.1).
-- **B-13** 7 subcommands (`cleanup`, `import`, `pause`, `resume`,
-  `setup-skill`, `stats`, `version`) ignore `--help` and execute the
-  action. `cleanup` and `import` are mildly destructive.
-- **B-14** audit `mcp/server.py` for the same SPA catch-all class as
-  B-10 (not yet checked).
-
-### By design (doc-only follow-up)
-
-- **B-5** `LOKI_PROVIDER` env doesn't override `loki status` because
-  the saved value in `.loki/state/provider` takes precedence. This is
-  consistent across all 10 provider-resolution sites in `autonomy/loki`.
-  Adding precedence-order docs to `loki provider --help` in a future
-  release.
