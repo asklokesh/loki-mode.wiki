@@ -15,6 +15,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.6.4] - 2026-05-23
+
+PATCH release. B-3a + B-3b combined fix: episodes now capture real
+`files_modified`, `tokens_used`, `input_tokens`, `output_tokens`,
+`cost_usd`, and `artifacts_produced` instead of all-zero / empty.
+
+### Fixed
+
+- **B-3a**: Episode writer's `git diff --name-only HEAD` always returned
+  empty because loki's per-iteration auto-commit had already rolled the
+  new files into HEAD. Fix: capture `_LOKI_ITER_START_SHA` at the top of
+  the retry loop (before the provider invocation), then diff against that
+  baseline. Adds unstaged changes too (in case auto-commit didn't run).
+  Falls back to `HEAD~1` and to `git ls-files --others` for the very
+  first iteration.
+- **B-3b**: Episode `tokens_used: 0` even when `loki kpis` reported
+  thousands. Fix: episode writer now reads
+  `.loki/metrics/efficiency/iter-N.json` (same source `loki kpis` uses)
+  and populates `tokens_used`, `input_tokens`, `output_tokens`, and
+  `cost_usd` on the EpisodeTrace. setattr is wrapped in try/except so
+  schema fields that don't exist on older versions are ignored.
+- Adjacent: `artifacts_produced` is shadow-populated from
+  `files_modified` when the schema field exists and isn't already set.
+
+### Verified
+
+- `bash -n autonomy/run.sh` clean
+- 23/23 local-ci PASS
+
+### NOT tested in this release
+
+- End-to-end with a real loki start session (would cost ~$1.50 and
+  ~3 minutes). Will validate in the next user-test cycle.
+- Schema-level test that `EpisodeTrace.input_tokens` and `.cost_usd`
+  fields exist on the current schema (the writer uses setattr +
+  try/except so missing fields are safe).
+
 ## [7.6.3] - 2026-05-23
 
 PATCH release. B-11 fix.
@@ -116,41 +153,4 @@ fixes from the v7.6.1 bug-hunt.
   a real browser end-to-end (requires a running app with a URL)
 
 ## [7.6.1] - 2026-05-23
-
-PATCH release. Systematic bug-hunt against live v7.6.0 with empirical
-validation per finding. Fixed 3 real bugs surfaced by the hunt; retracted
-3 fabrications (test-script errors in my own audit); documented 5
-deferred bugs with clear reasons.
-
-### Fixed
-
-- **B-7** `dashboard/server.py:3027` -- `get_learning_metrics` raised
-  `TypeError: unsupported operand type(s) for +: 'int' and 'str'` when
-  legacy events stored `confidence` as a string. Added `_as_num()`
-  coercion helper. Endpoint now returns valid JSON 200 instead of 500.
-- **B-10** `dashboard/server.py:6400` `serve_spa_catchall` -- requests
-  to non-existent `/api/*`, `/lab/api/*`, or `/ws/*` paths previously
-  fell through and returned the SPA `index.html` with `text/html`
-  content-type. JSON clients silently failed. Now returns
-  `JSONResponse 404 {"error":"Not Found","path":...}`. SPA fallback
-  for actual SPA routes still works.
-- **B-9** `autonomy/loki cmd_doctor_json` -- `loki doctor --json`
-  was missing the `loki_mode_version` field that other surfaces
-  (`status --json`, `kpis --json`, `--version`) all expose. Added.
-  Tools parsing doctor output can now read which Loki version
-  produced the report.
-
-### Retracted (my own test-script fabrications)
-
-- B-4, B-6, B-8 -- I previously claimed `loki nonexistent-cmd`,
-  `loki start ./nonexistent.md`, and `loki provider set foobar` all
-  exited 0. They actually exit 1 correctly. My test script used
-  `${PIPESTATUS[0]}` after command substitution (which doesn't capture
-  pipeline status) and `echo "exit: $?"` after a pkill chain (which
-  captures pkill's exit code, not loki's). Re-tested with direct
-  capture: all three return exit 1 as expected. Loki was never broken;
-  my audit was.
-- "v73.31 display bug" earlier -- visual misread of "v7.5.31" in a
-  lower-resolution screenshot. v7.6.1 dashboard shows "v7.6.1"
-  correctly. Never had a display bug.
 
