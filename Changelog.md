@@ -15,6 +15,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.3] - 2026-05-24
+
+PATCH release. F-3 intelligent USAGE.md regeneration. The static prompt
+template that was shipped in v7.6.0 ensures the in-loop agent writes
+SOMETHING; this hook re-runs a cheap model call with the FINAL project
+state to refine that output (or write it if missing).
+
+### Added
+
+- `_intelligent_usage_regen()` in `autonomy/run.sh`. Triggered right after
+  COMPLETION PROMISE FULFILLED (before memory consolidation). Captures
+  the final project file tree (max 30 files, 3 levels deep), the
+  manifest contents (`package.json`, `requirements.txt`, `pyproject.toml`,
+  `Cargo.toml`, `go.mod`, `composer.json`, `Gemfile`), and the last 10
+  git commits, then calls Claude haiku with a focused prompt asking for
+  a tailored USAGE.md with REAL command names (not generic placeholders).
+  Cost: ~$0.01-0.05 per session. Best-effort: any failure (no provider,
+  network, parse) returns silently without disrupting completion.
+- Default-on per the "no user flag" mandate. Set `LOKI_INTELLIGENT_USAGE=0`
+  to disable.
+
+### Why this matters
+
+The static template gets agents to write something; the regen captures
+the ACTUAL stack -- e.g., if `package.json` has `"scripts": {"dev": "vite"}`,
+the regenerated USAGE.md says `npm run dev` (not generic `npm start`).
+This is the "model decides" pattern applied to the documentation surface.
+
+### Verified
+
+- `bash -n autonomy/run.sh` clean
+- 23/23 local-ci PASS
+- Function definition + dispatch hook syntactically correct
+- Guard logic for missing `claude` binary verified (returns silently)
+
+### NOT tested in this release
+
+- End-to-end with a real loki start session followed by intelligent regen
+  (would cost ~$1.50 + ~$0.05 in real provider calls; deferred to next
+  user-test cycle)
+- Sanity check on response shape (Markdown opening with `#`) tested
+  with synthetic input but not against real haiku output
+
 ## [7.7.2] - 2026-05-24
 
 PATCH release. B-5 fix: provider precedence is now documented and surfaced
@@ -111,46 +154,3 @@ v7.5.24 Phase G; the new tools inherit that wiring):
   lookup (vs the existing position-based `lsp_go_to_definition`).
   Convenience wrapper: workspace_symbol -> first location.
 
-These augment the 3 existing position-based tools (`lsp_find_references`,
-`lsp_go_to_definition`, `lsp_symbol_at_position`) for a total of 7 LSP
-operations exposed to agents.
-
-### Changed
-
-- `mcp/lsp_proxy.py` LANG_MAP: Python now prefers `pyright-langserver`
-  (Microsoft, faster, stricter types, better workspace/symbol behavior
-  which the new `check_exists` tool depends on). `pylsp` retained as
-  fallback via a `python-pylsp` entry.
-- `autonomy/lib/mcp-config.sh` detection: added `pyright-langserver` to
-  the binary list so the lsp-proxy MCP entry is auto-included when
-  pyright is installed.
-- `autonomy/loki cmd_doctor`: new "LSP servers detected (N): ..." line
-  in the Integrations block. Lists all detected language servers; warns
-  with install hints when none found.
-
-### Auto-spawn behavior (already wired in v7.5.22+)
-
-When any of `typescript-language-server`, `pyright-langserver`, `pylsp`,
-`gopls`, or `rust-analyzer` is on PATH, `loki_mcp_config_path` includes
-the lsp-proxy entry in `.loki/mcp-config.json`. Claude Code auto-loads
-this via `--mcp-config` (passed by the provider runtime since v7.5.22).
-No user config needed -- if the LSP binary is installed, the tool is
-available; if not, the tool returns a clean structured error with an
-install hint.
-
-### Verified
-
-- `python3 -c "import mcp.lsp_proxy"` clean; 7 LSP tool functions
-  registered (3 pre-existing + 4 new)
-- `lsp_check_exists("DefinitelyFabricatedSymbol")` returns `exists: null`
-  + clean error JSON when no matching LSP for workspace; ~600ms cold,
-  faster cached
-- `lsp_workspace_symbols("buildPrompt")` returns the same shape
-- `loki doctor` reports "LSP servers detected (1): rust-analyzer" on
-  this machine (only rust-analyzer installed in my dev env)
-- 23/23 local-ci PASS
-
-### NOT tested in this release
-
-- Performance benchmark vs. acceptance criterion #2 (30% retry reduction
-  on DXCP onboarding) -- requires running real loki start sessions
