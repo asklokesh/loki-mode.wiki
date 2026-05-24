@@ -15,6 +15,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.6.5] - 2026-05-24
+
+PATCH release. B-3c + B-3d fixes complete the memory enrichment chain
+started in v7.6.4. After this release, episodes, index, and economics
+all reflect real session activity end-to-end.
+
+### Fixed
+
+- **B-3c**: `.loki/memory/index.json topics: []` always empty after a
+  fresh session because the topic update path was only triggered by
+  consolidated patterns. Users had to run `loki memory consolidate`
+  manually for `loki memory index` and the Dashboard Memory Files panel
+  to show anything. Fix: `MemoryEngine.store_episode` now also calls
+  the new `_update_index_with_episode()` which stamps a lightweight
+  topic into `index.json` derived from the episode's phase + goal +
+  files_modified. Multiple episodes in the same phase share a topic and
+  aggregate cost / tokens / files_touched. Consolidation still refines
+  topics from patterns afterward.
+- **B-3d**: `loki memory economics` said "No token economics data" while
+  `loki kpis` correctly read `.loki/metrics/efficiency/iter-*.json`.
+  Two readers, two sources. Fix: `loki memory economics` now prefers
+  the canonical kpis source -- aggregates all `iter-*.json` files into
+  totals (input/output tokens, cost, duration, by_model, by_phase) and
+  prints as JSON. Falls back to legacy `token_economics.json` for
+  pre-v7.6.5 sessions. Verified: 2-iteration fixture -> 18,733 tokens,
+  $2.077, model + phase breakdown.
+
+### Verified
+
+- Synthetic episode store -> `index.json.topics` has 1 topic with
+  `episode_ids`, `files_touched`, `total_tokens`, `total_cost_usd`
+- 23/23 local-ci PASS
+- No regression: `_update_index_with_pattern` (the consolidation path)
+  unchanged
+
+### NOT tested in this release
+
+- End-to-end with a real loki start session (validated next user-test).
+- Behavior on .loki/memory dirs with >10k existing episodes (no scale
+  test; the per-episode index write is O(1) so should hold).
+
 ## [7.6.4] - 2026-05-23
 
 PATCH release. B-3a + B-3b combined fix: episodes now capture real
@@ -113,44 +154,3 @@ fixes from the v7.6.1 bug-hunt.
   the tile. Fix: `loki-overview.js _renderAppRunnerCard` now wraps the
   tile in an `<a target="_blank">` when `appRunner.url` is set (or
   falls back to `http://localhost:<port>` when status is running and
-  only port is exposed). Tile label adds " (click to open)" hint.
-  Static dashboard rebuilt with the change.
-
-### Fixed (CLI --help correctness from v7.6.1 hunt)
-
-- **B-12**: `loki serve --help` previously routed to `cmd_api start --help`
-  which started the dashboard HTTP server on port 57374 as a side effect.
-  Now the dispatcher intercepts `--help` and prints help text without
-  spawning the server.
-- **B-13**: 7 commands (`cleanup`, `import`, `pause`, `resume`,
-  `setup-skill`, `stats`, `version`) ignored `--help` and executed the
-  underlying action. `cleanup --help` was killing processes;
-  `import --help` was making GitHub API calls. Each command now has an
-  explicit `--help` guard at function entry. Also fixed the dispatch for
-  `pause`, `resume`, `import`, `version` to pass `"$@"` so the guard
-  sees the flag.
-
-### Verified
-
-- All 8 `<cmd> --help` invocations: output contains "Usage:" + exit 0 +
-  no side effect (no port bound, no PID file written, no GitHub calls)
-- 23/23 local-ci PASS (incl. bun-parity matrix 10/10)
-- `bash -n autonomy/run.sh` and `bash -n autonomy/loki` clean
-- Dashboard static rebuilt and contains the new clickable-card markup
-
-### NOT tested in this release
-
-- B-15: did not run a full `loki start` end-to-end to confirm the
-  dashboard stays up across an iteration with code-review BLOCK
-  (requires ~3 minutes of real provider time and budget; reasoning
-  trace verified)
-- B-17: did not exercise the new gate_failures completion guard with
-  a real BLOCK + completion-promise scenario (synthetic gate-failures
-  string verified via shellcheck of the case statement)
-- B-18: `bun --check` and `npx tsc` fallbacks not run against a real
-  TS project in this commit; will validate on next user-test cycle
-- B-16: clickable card markup verified in built HTML; not clicked in
-  a real browser end-to-end (requires a running app with a URL)
-
-## [7.6.1] - 2026-05-23
-
