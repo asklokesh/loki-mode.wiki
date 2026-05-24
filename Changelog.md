@@ -15,6 +15,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.4] - 2026-05-24
+
+PATCH release. Documents-only ship: standing SDLC fleet pattern from
+the v7.6.0 demonstrated workflow now codified as a binding rule.
+
+### Added
+
+- `skills/sdlc-fleet.md`: the 6-role SDLC fleet pattern (architect,
+  product owner, dev fleet in parallel, SDET, 3-reviewer council with
+  unanimous APPROVE gate, real-user QA). Includes when-to-invoke vs.
+  skip rules, parallel-execution rules, honest-acknowledgements
+  pattern, and a v7.6.0 reference run showing the pattern works
+  end-to-end.
+- `CLAUDE.md` "Standing SDLC fleet pattern" section: binding for any
+  non-trivial change (new feature >3 files, bug fix in agent runtime /
+  council / memory / auto-spawn, MINOR or MAJOR release, cross-route
+  parity change, or anything user-flagged as critical). Skip rules
+  spelled out: typo fixes, docs-only edits, reverts, true emergency
+  hotfixes.
+
+### Why this matters
+
+Per the user mandate "make sure agent teams with senior most developers,
+Loki architects, sdet team and council of reviewers exist and coordinate
+and work in parallel". This release makes the pattern STANDING (not
+session-by-session). Future Claude Code sessions invoking this codebase
+will load `CLAUDE.md` and `skills/sdlc-fleet.md` and follow the same
+6-role pattern automatically.
+
+### Verified
+
+- skills/sdlc-fleet.md exists + readable
+- CLAUDE.md references it in the new Development Guidelines section
+- v7.6.0 reference run section accurately describes what happened
+  (architect plan + 3 parallel engineers + SDET + 2-round council +
+  real-user QA on Python Flask vs dev's Node test)
+- 23/23 local-ci PASS
+
+### NOT tested in this release
+
+- Docs-only release; no runtime code changed.
+
 ## [7.7.3] - 2026-05-24
 
 PATCH release. F-3 intelligent USAGE.md regeneration. The static prompt
@@ -112,45 +154,3 @@ PATCH release. F-1 follow-up: USAGE.md surfaced in Dashboard UI.
 
 - `curl /api/usage` returns `exists: false` when no USAGE.md exists
 - `curl /api/usage` returns full content when USAGE.md present
-- Dashboard rebuilt; "How to Run (USAGE.md)" + "usage-doc-panel" present
-  3 times in static HTML (script + container + meta)
-- 23/23 local-ci PASS
-
-### NOT tested in this release
-
-- Markdown rendering (panel shows preformatted text, not HTML-rendered
-  markdown). Adding a markdown renderer would require shipping the
-  `marked` library; preformatted is sufficient for v7.7.1.
-- Purple Lab `/lab/api/usage` not added; Lab gets it via dashboard mount
-  in v7.6.0+, so `<iframe>` to /lab/ inherits the surface implicitly
-  but a dedicated tab in the Lab React UI is queued for v7.7.2.
-
-## [7.7.0] - 2026-05-24
-
-MINOR release. Intelligent LSP grounding for agents -- auto-spawned per
-detected workspace language, exposed transparently as MCP tools. No env
-var, no flag, no per-language config. Inspired by OpenCode's LSP design
-(studied end-to-end before implementing).
-
-### Added
-
-**4 new agent-facing LSP tools** in `mcp/lsp_proxy.py`, exposed via the
-auto-generated `.loki/mcp-config.json` (wired in v7.5.22 Phase D +
-v7.5.24 Phase G; the new tools inherit that wiring):
-
-- `lsp_check_exists(symbol, kind?, language?)`: cheap workspace symbol
-  search returning `{exists, matches, samples, language, elapsed_ms}`.
-  The single most useful grounding primitive -- agents should call this
-  before writing any reference to a symbol they haven't already read.
-  Optional `kind` filter (function, class, method, etc.).
-- `lsp_get_diagnostics(file)`: returns LSP errors/warnings for a file
-  (drains the LSP push-diagnostics buffer for that file with a short
-  wait). Output: `{diagnostics, count_errors, count_warnings, language,
-  elapsed_ms}`.
-- `lsp_workspace_symbols(query, limit?, language?)`: fuzzy workspace
-  symbol search. Use when an agent knows the concept but not the
-  exact name. Returns up to N matches with kind, container, location.
-- `lsp_find_definition_by_name(symbol, language?)`: name-based definition
-  lookup (vs the existing position-based `lsp_go_to_definition`).
-  Convenience wrapper: workspace_symbol -> first location.
-
