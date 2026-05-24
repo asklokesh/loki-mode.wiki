@@ -15,6 +15,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.6.0] - 2026-05-23
+
+MINOR release. Real-user validation cycle for the v7.5.29-v7.5.31 Purple-Lab-
+into-Dashboard merge arc, plus a critical route-ordering bug fix that real-
+user Playwright testing surfaced.
+
+### Critical fix: 22 Purple Lab API routes were dead code
+
+`web-app/server.py` had `@app.get("/{full_path:path}")` (the SPA catch-all)
+defined at line 7725, BEFORE the `/api/magic/*`, `/api/deploy/*`,
+`/api/sessions/{id}/github/actions/*`, and `/api/sessions/{id}/docs/*`
+routes (lines 7764+, 7939+, 8175+, 8484+). FastAPI registers in source order
+so the catch-all matched first and the 22 specific endpoints never
+registered. They silently returned `text/html` (the SPA index) instead of
+JSON. Magic Modules, Vercel/Netlify deploy, GitHub Actions integration,
+and docs-generation were all dead in `loki web` standalone AND the
+dashboard `/lab/` mount.
+
+Surfaced by: real-user Playwright session on `/lab/magic` captured
+`SyntaxError: Unexpected token '<'` in the browser console.
+
+Fix: moved `serve_spa` to the END of `web-app/server.py` (after all
+`@app.<verb>` registrations). Verified: `/lab/api/magic/components` now
+returns `application/json` `{"count":0,"components":[]}`; SPA fallback
+still works for unknown paths.
+
+### Real-user end-to-end validation (the user-test cycle)
+
+Acted as a real user installing v7.5.31 from npm, writing a real fullstack
+PRD (Express + HTML notes app), running `loki start`, then running the
+generated app. Captured everything in `artifacts/USER-TEST-REPORT-v7.6.0.md`
+and `artifacts/ut-screenshots/`.
+
+| UT | Scenario | Result |
+|---|---|---|
+| UT-1 | Install latest via bun | PASS |
+| UT-2 | `loki doctor` text + JSON | PASS (18 required checks) |
+| UT-3 | `loki start` on real fullstack PRD | PASS in 180s, cost $1.48 |
+| UT-3a | Run the generated app, verify 7 acceptance criteria | PASS 7/7 (curl + browser screenshot) |
+| UT-4 | Playwright clicks all 14 dashboard sidebar entries | PASS 14/14, 0 console errors |
+| UT-5 | Direct page.goto on 11 Purple Lab routes via /lab/ mount | PASS 11/11, 1 real error found (the route bug above) |
+| UT-6 | `loki memory` on real data | PARTIAL (index + timeline OK; retrieve + pattern broken -- B-2 below) |
+| UT-7 | `loki provider list/show` | PASS |
+| UT-8 | `loki kpis` + JSON validation | PASS (real $1.48 from UT-3 reflected) |
+
+### Other bugs documented (NOT yet fixed; v7.6.1 / v7.7.0)
+
+- **B-2**: `loki memory retrieve` and `loki memory pattern` crash with
+  `No module named 'memory'` when run from a project directory outside
+  the Loki source tree. PYTHONPATH issue in `autonomy/loki cmd_memory`.
+- **B-3**: After a real session, `loki memory index` shows empty topics
+  and `loki memory economics` says "No token economics data" even though
+  episodes ARE written to `.loki/memory/episodic/` and `loki kpis` correctly
+  reports the cost. The enrichment / read path is disconnected from the
+  write path.
+- **B-4**: `loki nonexistent-cmd` exits 0 instead of non-zero
+  (pre-existing, not a Merge regression).
+- **B-5**: `LOKI_PROVIDER` env override does not reflect in `loki status`
+  output (may be by design; needs clarifying log line).
+
+### Feature requests captured for follow-up
+
+- **F-1**: USAGE.md should be auto-generated for every `loki start`
+  (not only when the PRD asks). v7.6.0 ships with the prompt-template
+  approach OR a documented best practice in `templates/`.
+- **F-2**: Memory browser in Dashboard -- users should be able to click
+  through `.loki/memory/episodic/*`, `learnings/*`, `ledgers/*` and read
+  individual records.
+- **F-3**: "Intelligent, not static" -- nothing hardcoded for testing,
+  higher-tier model decides scaffolding. Multi-release effort.
+
+### Reviewer council + workflows
+
+Per the binding 3-reviewer protocol (2 Opus + 1 Sonnet). Local-CI runs
+on the changes. All 6 GH workflows tracked post-push.
+
 ## [7.5.31] - 2026-05-23
 
 PATCH release. Phase Merge-7 (lite) of the v7.5.29+ Purple-Lab-into-
@@ -77,80 +153,4 @@ same FastAPI handlers -- one source of truth, no duplicated UI.
 - Phase Merge-7 (deprecate `loki web` standalone in favor of unified
   dashboard) deferred to a future release with explicit user-safety
   banner per Rule 0.
-
-### NOT tested in this release
-
-- Real-browser iframe interaction across sections (only direct-page curl
-  and direct-URL screenshot were captured; iframe lazy-load happens at
-  JS click time which headless Chrome captures differently)
-- Cross-mount session sharing (Merge-5 scope -- start_session() collision
-  between dashboard.control and web-app handlers documented in
-  docs/MERGE-DEDUP-MAP.md, not yet unified)
-- WebSocket upgrade through the dashboard mount (Starlette docs assert
-  support; not empirically verified with a live WS client in this release)
-- Cookie / auth interaction across the mount boundary (Merge-2 audit
-  confirmed no cookies set at root path; no empirical test for token
-  isolation in mounted mode)
-- Phases Merge-5 (state dedup) and Merge-7 (deprecate standalone) remain
-  pending and ship as subsequent PATCH releases
-
-### Reviewer council
-
-3 reviewers (2 Opus + 1 Sonnet). Council review for v7.5.30 follows the
-same binding protocol as v7.5.29: unanimous APPROVE required before push.
-
-## [7.5.29] - 2026-05-23
-
-PATCH release. Phase Merge-3 of the v7.5.29+ Purple Lab into Dashboard
-true-integration arc: Vite rebuild under `/lab/` base + standalone wrapper
-that mounts the Purple Lab FastAPI app at `/lab/` so the rebased React
-bundle routes correctly through the existing API and WebSocket handlers
-when run via `loki web`.
-
-### Architecture (Phase Merge-3 of the merge arc)
-
-The rebuild lays the foundation for embedding Purple Lab as a Dashboard
-sidebar entry in Phase Merge-4. Single source of truth: ONE `web-app/dist/`
-bundle, used by both `loki web` (standalone, port 57375) and the merged
-Dashboard mount (Merge-4). No duplicated UIs.
-
-- `web-app/vite.config.ts` -- adds `base: '/lab/'`. Built assets land at
-  `/lab/assets/*` and bundled JS calls `/lab/api/*` + `/lab/ws` at runtime.
-- `web-app/src/api/client.ts` -- exports `MOUNT_BASE`. `API_BASE` and
-  `WS_URL` derive from `import.meta.env.BASE_URL` so the same source tree
-  works under any mount path.
-- `web-app/src/main.tsx` -- `<BrowserRouter basename>` reads from
-  `BASE_URL` so React Router matches `/lab/...` paths correctly.
-- `web-app/src/pages/MagicPage.tsx`, `web-app/src/components/MagicComponentCard.tsx`,
-  `web-app/src/components/ProjectWorkspace.tsx`, `web-app/src/components/TerminalEmulator.tsx`,
-  `web-app/src/pages/ProjectsPage.tsx` -- all hardcoded `/api/` and `/ws/`
-  literals replaced with `${MOUNT_BASE}/...` so they survive the mount.
-- `web-app/index.html` -- favicon `<link rel="icon" href="/vite.svg" />`
-  removed (asset never existed; would have 404ed under the new base).
-- `web-app/server.py` -- adds `standalone_app` wrapper (`Starlette` with
-  `Mount("/lab", app=app)` + `Route("/", -> /lab/)`). Defense-in-depth
-  strip-shim in `serve_spa` for direct-app invocations. `main()` now runs
-  `uvicorn.run(standalone_app, ...)`.
-- `autonomy/loki` -- `cmd_web_start` browser-open URL + health-check URL
-  updated to include `/lab/` so the readiness probe hits a real endpoint.
-- `package.json` -- `prepublishOnly` extended to rebuild `web-app/dist`
-  and verify `/lab/assets/` is baked into `index.html` before publish.
-- `Dockerfile` -- `COPY web-app/server.py web-app/auth.py web-app/models.py
-  web-app/crypto.py web-app/requirements.txt web-app/migrations/ web-app/dist/`
-  and `pip install -r web-app/requirements.txt` so the image actually
-  ships Purple Lab. Closes a gap where Docker users would get 503
-  responses from `loki web`.
-- `scripts/local-ci.sh` -- adds two new gates: tarball must include
-  `web-app/dist/index.html` (now 4 tracked artifacts, was 3) and dist
-  must be baked with `/lab/assets/`.
-
-### Reviewer council
-
-3 reviewers (2 Opus + 1 Sonnet). Initial round: 1 APPROVE-minor (favicon
-fix) + 2 CONCERN-major (API/WS routing under `/lab/` + Dockerfile +
-local-ci gaps). All concerns addressed via the `standalone_app` wrapper
-+ Dockerfile + local-ci + prepublishOnly updates documented above.
-Final round: unanimous APPROVE expected (pending re-run).
-
-### NOT tested
 
