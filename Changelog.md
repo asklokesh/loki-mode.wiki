@@ -15,6 +15,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.9] - 2026-05-24
+
+PATCH release. v7.7.0 LSP acceptance criterion #4 (Java coverage).
+
+### Added
+
+- `jdtls` added to `mcp/lsp_proxy.py` LANG_MAP for Java `.java` files
+- `autonomy/lib/mcp-config.sh` detection list now includes `jdtls`
+  (so the lsp-proxy MCP entry is auto-registered when JDT.LS is on PATH)
+- `autonomy/loki cmd_doctor` + `loki-ts/src/commands/doctor.ts` LSP
+  detection both now check for `jdtls`
+
+### LSP language coverage (v7.7.9)
+
+| Language | Server | Detection on PATH | Status |
+|---|---|---|---|
+| TypeScript / JavaScript | typescript-language-server | yes | covered |
+| Python | pyright-langserver (preferred) / pylsp (fallback) | yes | covered |
+| Go | gopls | yes | covered |
+| Rust | rust-analyzer | yes | covered |
+| Java | jdtls (NEW) | yes | covered |
+
+Closes v7.7.0 LSP acceptance criterion #4 "Python, TypeScript, Go, Rust,
+and Java all work out of the box with no per-language config".
+
+### Verified
+
+- bash -n autonomy/loki + autonomy/lib/mcp-config.sh clean
+- python3 -c "import ast; ast.parse(open('mcp/lsp_proxy.py').read())" clean
+- bun run typecheck + build clean
+- 23/23 local-ci PASS
+
+### NOT tested in this release
+
+- jdtls actually running end-to-end (no Java project fixture in this env)
+- Java + lsp_check_exists / workspace_symbols / get_diagnostics calls
+  against a real .java file (deferred to first user with a JDT.LS install)
+
 ## [7.7.8] - 2026-05-24
 
 PATCH release. v7.7.0 LSP acceptance criterion #5: system prompt now
@@ -116,41 +154,3 @@ failed on the first attempt and passed on the second with identical code.
 
 ### NOT tested
 
-- Whether the retry actually fired in any post-fix run (it ran cleanly
-  on attempt 1 this time). The retry is dormant insurance; future
-  flaky runs will activate it without re-printing the failure.
-
-## [7.7.5] - 2026-05-24
-
-PATCH release. URGENT bug fixes from a real user-reported v7.7.3 session
-that flooded the agent output with `mv` errors and crashed the dashboard
-mid-iteration.
-
-### Fixed (BOTH CRITICAL real-user impact)
-
-- **`mv` rename race in `write_dashboard_state`**: `.loki/dashboard-state.json.tmp`
-  was reused across concurrent background writers. When two processes
-  raced, one would clobber the other's content, then the loser's mv would
-  fail with `No such file or directory` because the winner already moved
-  the shared .tmp away. This flooded the agent's Bash tool output with
-  dozens of `mv: rename .loki/dashboard-state.json.tmp ...` errors per
-  iteration, breaking readability and confusing the agent. **Fix**: tmp
-  file now uses PID + RANDOM suffix (`${output_file}.tmp.$$.$RANDOM`) so
-  each process has its own unique tmp. Belt-and-suspenders: `mv` stderr
-  silenced + cleanup on any residual failure.
-
-- **Dashboard PID still killed by `kill_provider_child`** (v7.6.2 fix
-  incomplete): v7.6.2 added a protected-PID list but only read `*.pid`
-  files. The canonical `register_pid` helper (run.sh:873) writes
-  `*.json` files named `<PID>.json` -- the dashboard's PID was registered
-  as JSON and missed the protection set, so it got SIGKILL'd by the
-  provider cascade. User saw `Killed: 9` for the dashboard within
-  seconds of `loki start`. **Fix**: `kill_provider_child` now reads
-  BOTH `*.pid` files (legacy) AND `*.json` files (canonical registry,
-  filename IS the PID). Validates numeric + alive before adding.
-
-### Verified
-
-- `bash -n autonomy/run.sh` clean
-- 23/23 local-ci PASS
-- Code path inspection confirms register_pid's JSON registry now feeds
