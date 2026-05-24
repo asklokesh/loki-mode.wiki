@@ -15,6 +15,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.1] - 2026-05-24
+
+PATCH release. F-1 follow-up: USAGE.md surfaced in Dashboard UI.
+
+### Added
+
+- `GET /api/usage` endpoint on Dashboard server: returns the project's
+  USAGE.md as JSON `{exists, content, path, size, mtime, truncated}`.
+  Path-traversal hardened (resolves to PROJECT_ROOT/USAGE.md verbatim,
+  no user-controlled path component). 256 KiB read cap; truncates with
+  flag if larger.
+- "How to Run (USAGE.md)" panel in Dashboard Insights section. Renders
+  the markdown as preformatted text inside a styled panel, with file
+  size + path + mtime metadata. Polls every 15s so a fresh USAGE.md
+  appears within seconds of session completion.
+- When USAGE.md is absent, panel shows clear placeholder text:
+  "USAGE.md not generated yet. Loki writes it at the end of each session."
+
+### Verified
+
+- `curl /api/usage` returns `exists: false` when no USAGE.md exists
+- `curl /api/usage` returns full content when USAGE.md present
+- Dashboard rebuilt; "How to Run (USAGE.md)" + "usage-doc-panel" present
+  3 times in static HTML (script + container + meta)
+- 23/23 local-ci PASS
+
+### NOT tested in this release
+
+- Markdown rendering (panel shows preformatted text, not HTML-rendered
+  markdown). Adding a markdown renderer would require shipping the
+  `marked` library; preformatted is sufficient for v7.7.1.
+- Purple Lab `/lab/api/usage` not added; Lab gets it via dashboard mount
+  in v7.6.0+, so `<iframe>` to /lab/ inherits the surface implicitly
+  but a dedicated tab in the Lab React UI is queued for v7.7.2.
+
 ## [7.7.0] - 2026-05-24
 
 MINOR release. Intelligent LSP grounding for agents -- auto-spawned per
@@ -119,38 +154,3 @@ all reflect real session activity end-to-end.
   to show anything. Fix: `MemoryEngine.store_episode` now also calls
   the new `_update_index_with_episode()` which stamps a lightweight
   topic into `index.json` derived from the episode's phase + goal +
-  files_modified. Multiple episodes in the same phase share a topic and
-  aggregate cost / tokens / files_touched. Consolidation still refines
-  topics from patterns afterward.
-- **B-3d**: `loki memory economics` said "No token economics data" while
-  `loki kpis` correctly read `.loki/metrics/efficiency/iter-*.json`.
-  Two readers, two sources. Fix: `loki memory economics` now prefers
-  the canonical kpis source -- aggregates all `iter-*.json` files into
-  totals (input/output tokens, cost, duration, by_model, by_phase) and
-  prints as JSON. Falls back to legacy `token_economics.json` for
-  pre-v7.6.5 sessions. Verified: 2-iteration fixture -> 18,733 tokens,
-  $2.077, model + phase breakdown.
-
-### Verified
-
-- Synthetic episode store -> `index.json.topics` has 1 topic with
-  `episode_ids`, `files_touched`, `total_tokens`, `total_cost_usd`
-- 23/23 local-ci PASS
-- No regression: `_update_index_with_pattern` (the consolidation path)
-  unchanged
-
-### NOT tested in this release
-
-- End-to-end with a real loki start session (validated next user-test).
-- Behavior on .loki/memory dirs with >10k existing episodes (no scale
-  test; the per-episode index write is O(1) so should hold).
-
-## [7.6.4] - 2026-05-23
-
-PATCH release. B-3a + B-3b combined fix: episodes now capture real
-`files_modified`, `tokens_used`, `input_tokens`, `output_tokens`,
-`cost_usd`, and `artifacts_produced` instead of all-zero / empty.
-
-### Fixed
-
-- **B-3a**: Episode writer's `git diff --name-only HEAD` always returned
