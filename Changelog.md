@@ -15,6 +15,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.14] - 2026-05-27
+
+PATCH release. **Critical LSP regression fix** that has been silently
+broken since v7.7.0. `lsp_get_diagnostics` returned an empty array
+unconditionally because `LSPClient` had no notification reader thread
+and `request()`'s busy-read loop dropped every `publishDiagnostics`
+notification. Surfaced by codebase audit (see `/Users/lokesh/git/loki-
+plan/AUTONOMI-100M-STRATEGY.md` section 1.1 and `docs/plans/UT2-6-LSP-
+DIAGNOSTIC-BROADCAST.md` section 3).
+
+### Fixed
+
+- **`mcp/lsp_proxy.py::LSPClient`**: spawned a dedicated notification
+  reader thread (daemon) at the end of `start()` that owns
+  `proc.stdout` and routes JSON-RPC responses to per-request `Queue`
+  instances keyed by request id. `request()` now writes to stdin and
+  parks on its Queue with timeout, instead of reading stdout directly
+  (which dropped notifications). `textDocument/publishDiagnostics`
+  notifications populate `self.pending_diagnostics: Dict[uri, list]`.
+- **Reader thread lifecycle**: re-spawn after subprocess crash now
+  cleanly stops + joins the old reader, closes stale stdout to unblock
+  the read, drains any pending request waiters with an error sentinel,
+  and clears `pending_diagnostics` + `_opened_uris` + `_initialized`.
+  No thread leak.
+- **Silent reader death drain**: on any reader exit path (stop signal,
+  EOF, exception), the `finally` block drains all outstanding request
+  waiters with `{'error': {'message': 'LSP reader thread exited: ...',
+  'request_id': rid}}` so callers fail fast (was: hang full 5s timeout)
+  and logs a warning with exit reason + drained count.
+- **`lsp_get_diagnostics` consumer**: poll budget bumped from 250ms
+  (5×50ms) to 1s (20×50ms) matching the docstring claim. Removed
+  defensive `hasattr` fallback now that `pending_diagnostics` is
+  guaranteed on the class.
+
+### Added
+
+- `tests/test-lsp-diagnostics-regression.sh`: 5/5 PASS including
+  structural check, end-to-end fake-LSP publishDiagnostics flow via
+  reader thread, request routing via per-id Queue, reader-death drain
+  test (kills subprocess mid-request, asserts error returned <1.5s
+  instead of hanging full 5s+), re-spawn thread-leak test (asserts
+  old reader replaced by new on subprocess crash).
+
+### Verified
+
+- Council: 2 Opus + 1 Sonnet unanimous APPROVE. Opus 2 initial CONCERN
+  on (a) re-spawn thread leak and (b) silent reader death → both
+  remediated with reproducer tests → re-review APPROVE.
+- Test 5/5 PASS locally; AST clean; bash -n clean.
+
+### NOT tested
+
+- Live pyright/typescript-language-server/gopls/rust-analyzer/jdtls
+  end-to-end with real diagnostics (LSP binaries not all on local
+  PATH; synthetic fake-LSP subprocess in test proves the wire protocol
+  routing works correctly).
+- Pyright cold-start (3-6s per upstream docs) vs the 1s poll budget in
+  `lsp_get_diagnostics`. First call on cold pyright may return empty;
+  re-calling after warm should return diagnostics. Not a regression
+  (v7.7.0-v7.7.13 returned empty unconditionally regardless of warmth).
+
+### Strategy context
+
+Strategy doc at `/Users/lokesh/git/loki-plan/AUTONOMI-100M-STRATEGY.md`
+identifies this as the credibility-tax fix that must ship before any
+sales demo. Repo location is intentionally outside the repo to avoid
+public commit; the fix itself is shipped here as a normal PATCH.
+
 ## [7.7.13] - 2026-05-27
 
 PATCH release. Two user-reported P0 bugs on real-user smoke from npm
@@ -86,71 +154,3 @@ and Docker.
 ## [7.7.12] - 2026-05-24
 
 PATCH release. UT2-13 bash-vs-bun route parity fix surfaced by real-user
-validation of v7.7.11 from npm. Without this fix, --provider flag
-write semantics worked but `loki status --json` silently downgraded
-provider_source to "default" for all npm-installed users (because the
-default route is Bun, not bash).
-
-### Fixed
-
-- `loki-ts/src/commands/status.ts` embedded Python now reads
-  `.loki/state/cli-provider` BEFORE the saved/env/default cascade,
-  matching `autonomy/loki::cmd_status_json::_read_cli_provider` byte for
-  byte. Includes provider name validation against {claude, codex, cline,
-  aider} canonical set + PID liveness check via os.kill(pid, 0). Legacy
-  2-field marker format still parses for backward compat.
-- Real-user validation: `bun install -g loki-mode@7.7.11` + manual
-  cli-provider marker check showed bash=cli but bun=default. v7.7.12
-  restores parity: both routes report provider_source=cli identically.
-
-### Added
-
-- `tests/test-status-cli-provider-parity.sh` (9/9 PASS): asserts bash
-  and bun routes report identical provider + provider_source for valid
-  cli-provider marker, invalid provider name (xyz), and dead PID
-  (999999) cases. Runs in local-ci; prevents future bash/bun drift.
-
-### Verified
-
-- Real-user CLI smoke from npm registry: loki --version, loki doctor
-  --json (11 checks valid), loki status --json (parses, fields present),
-  loki provider list (4 providers: claude/codex/cline/aider; Gemini
-  correctly absent per v7.5.18 removal).
-- Both bash route (LOKI_LEGACY_BASH=1) and bun route
-  (BUN_FROM_SOURCE=1) report identical provider_source=cli after
-  v7.7.12 parity fix.
-
-### NOT tested
-
-- Docker image (Docker daemon not running on local machine; relies on
-  Release workflow publish-docker job which the post-release watcher
-  will verify).
-- Real `loki start --provider codex` end-to-end session (would write
-  the cli-provider marker via cmd_start dispatch + run a session; not
-  exercised since the unit + parity tests cover the reader cascade).
-
-## [7.7.11] - 2026-05-24
-
-PATCH release. Bundle of UT2-12 (USAGE markdown render with XSS guard),
-UT2-13 (provider_source "cli" plumbing with name validation + PID liveness),
-bun-parity flake instrumentation, and Forge plan doc extraction from
-closed PR #161. Three-reviewer council (2 Opus + 1 Sonnet) unanimous
-APPROVE after one fix iteration on real defects surfaced by Opus reviewers.
-
-### Added
-
-- **UT2-12 USAGE markdown rendering** (`dashboard-ui/scripts/build-standalone.js`):
-  `renderUsageMarkdown()` function converts USAGE.md fenced code blocks,
-  headings, lists, blockquotes, inline code, bold/italic, and links to
-  HTML. Replaces the `<pre>` text-only panel with a styled `<div class=
-  "usage-md">`. CSS scoped to `.usage-md` so zero style bleed elsewhere.
-  Test: `tests/test-usage-markdown-render.sh` 11/11 PASS.
-- **UT2-12 XSS guard** (council fix from Opus 1 REJECT iteration): link
-  href construction now validates URL against scheme allowlist
-  `^(https?://|mailto:|#|/(?!/))`. `javascript:`, `data:`, `vbscript:`,
-  `file:`, and `//evil.com` protocol-relative URLs render as inert
-  `<code>label (url)</code>` instead of clickable links. USAGE.md absorbs
-  agent output and PRD text; treat as untrusted.
-- **UT2-13 provider_source "cli"** (`autonomy/loki`): `--provider <name>`
-  flag dispatch in `cmd_start` and `cmd_run` writes
-  `.loki/state/cli-provider` so `loki status --json` reports
