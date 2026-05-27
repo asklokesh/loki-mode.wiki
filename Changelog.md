@@ -15,6 +15,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.13] - 2026-05-27
+
+PATCH release. Two user-reported P0 bugs on real-user smoke from npm
+and Docker.
+
+### Fixed
+
+- **`loki start` (no PRD) crashes with `args[@]: unbound variable`**
+  on bash 3.2 (macOS default). User repro on `~/git/anonima`:
+  ```
+  $ loki start
+  Generate PRD from codebase and start? [Y/n] Y
+  Starting Loki Mode...
+  .../autonomy/loki: line 1551: args[@]: unbound variable
+  ```
+  Root cause: under bash 3.2 + `set -u`, `"${args[@]}"` on an empty
+  array throws "unbound variable". The "no PRD" code path never
+  populated `args`, so the exec at line 1551 (and the sandbox exec at
+  line 1451, and the trigger server nohup at line 11302) fired the
+  bug. Fixed by switching to the safe expansion pattern
+  `${args[@]+"${args[@]}"}` which only expands when the array is
+  defined-with-elements. Sites without potential-empty risk
+  (run_args initialized non-empty, etc.) left unchanged.
+
+- **`docker run --rm asklokesh/loki-mode start` exits without taking
+  input.** User repro:
+  ```
+  $ docker run --rm asklokesh/loki-mode start
+  Generate PRD from codebase and start? [Y/n] %
+  ```
+  Root cause: user did not pass `-it` so stdin is closed. The `read
+  -r confirm` returned EOF with empty string; the cmd_start fell
+  through to the same args[@] bug above. Now the cmd_start prompt
+  detects `[ ! -t 0 ]` (non-TTY stdin) and auto-confirms with a
+  clear warning that suggests `docker run -it` or
+  `LOKI_AUTO_CONFIRM=true`.
+
+### Added
+
+- `tests/test-empty-args-no-prd.sh` (6/6 PASS): asserts the safe
+  expansion pattern works on bash 3.2 semantics; asserts the old
+  pattern correctly fails (proving the bug exists); greps for any
+  remaining unsafe exec/nohup/eval array expansions in autonomy/loki;
+  verifies the non-TTY auto-confirm branch + `-t 0` check are
+  present; bash -n syntax validation.
+
+### Verified
+
+- End-to-end reproducer in /tmp/loki-bug-repro: both the user's TTY
+  scenario AND Docker scenario (`< /dev/null` to simulate closed
+  stdin) now get past the previously-crashing point and show the
+  Loki ASCII banner instead of the args[@] error.
+- 6/6 unit assertions on bash 3.2.
+- Real-user repro path manually executed: `loki start` from a fresh
+  directory with no PRD on bash 3.2 + `< /dev/null` (docker emul) =
+  no crash, clear warning, auto-confirmed.
+
+### NOT tested
+
+- Live Docker pull + run of v7.7.13 image (Docker daemon not
+  running on the local machine; relies on Release workflow
+  publish-docker job to push the image, and on the user re-running
+  `docker run --rm asklokesh/loki-mode:7.7.13 start` from their own
+  Docker setup to confirm).
+- `loki start <bad-prd-path>` and other error paths that may have
+  similar empty-array exec paths (only the user-reported sites
+  were audited).
+
 ## [7.7.12] - 2026-05-24
 
 PATCH release. UT2-13 bash-vs-bun route parity fix surfaced by real-user
@@ -86,71 +154,3 @@ APPROVE after one fix iteration on real defects surfaced by Opus reviewers.
 - **UT2-13 provider_source "cli"** (`autonomy/loki`): `--provider <name>`
   flag dispatch in `cmd_start` and `cmd_run` writes
   `.loki/state/cli-provider` so `loki status --json` reports
-  `provider_source: "cli"` for the session. Cascade order: cli > saved
-  > env > default. 24-hour heuristic + PID liveness check. Cleanup hooks
-  in autonomy/run.sh STOP/double-Ctrl+C/normal-end paths (shipped in
-  v7.7.10 via staging race; harmless rm of file that didn't exist yet).
-  Test: `tests/test-provider-source-cli.sh` 8/8 PASS.
-- **UT2-13 provider name validation** (council fix from Opus 2 CONCERN):
-  write sites now wrap in `case "$provider" in claude|codex|cline|aider)
-  ... ;; esac` so a typo like `--provider xyz` cannot pollute status
-  output. Reader (`_read_cli_provider`) also validates against the
-  canonical set before returning, defense in depth.
-- **UT2-13 PID liveness** (council fix from Opus 1 CONCERN): cli-provider
-  marker format extended from `<provider>:<unix_ts>` to
-  `<provider>:<unix_ts>:<pid>`. Reader runs `os.kill(pid, 0)` and treats
-  dead PIDs as stale. Bounds the SIGKILL/crash leak case where 24h
-  heuristic alone misleads. Legacy 2-field format still parses for
-  backward compat.
-- **bun-parity flake instrumentation** (`scripts/local-ci.sh`): on any
-  diff between bash and Bun routes, persist raw + normalized outputs +
-  unified diff to `.loki/local-ci-flake/<UTC-timestamp>/<label>.*` BEFORE
-  the trap wipes the tmp dir. Root cause for the recurring first-attempt
-  flake still NOT identified after 100-iteration tight-loop reproduction
-  attempt, but next real flake will produce evidence on disk for
-  root-cause analysis. Retry wrapper from v7.7.6 preserved unchanged.
-- **Forge plan docs extracted from closed PR #161**: `docs/plans/FORGE-
-  AUTONOMOUS-QUEUE.md` (312 lines) + `docs/plans/ULTRAPLAN-FORGE-BAAS.md`
-  (612 lines). Architectural artifacts preserved for future reference.
-
-### Verified
-
-- 3-reviewer council (2 Opus + 1 Sonnet), unanimous APPROVE after one
-  remediation cycle. First-pass: REJECT (Opus 1, XSS), CONCERN (Opus 2,
-  provider validation), APPROVE (Sonnet). Remediated. Re-review:
-  APPROVE / APPROVE.
-- Test totals: UT2-12 11/11, UT2-13 8/8, local-ci 23/23.
-- bun-parity instrumentation self-tested on 3-entry matrix, no false
-  flake triggers.
-
-### NOT tested
-
-- bun-parity flake root cause: instrumentation shipped, but the next
-  real flake is what produces actionable evidence. Could take 1-5
-  releases before captured.
-- jdtls end-to-end on a real Java fixture (jdtls binary not on local
-  PATH; only LSP detection logic tested).
-- v7.7.10 staging race retro: 3 `rm -f cli-provider` cleanup lines
-  shipped in v7.7.10 before the corresponding write path existed.
-  Harmless (file would be absent) but not a clean ship boundary.
-
-### Cleanup
-
-```
-lsof -ti:57374 | xargs kill -9 2>/dev/null || true
-rm -rf /tmp/loki-* /tmp/test-* /tmp/package /tmp/*.tgz 2>/dev/null || true
-```
-
-## [7.7.10] - 2026-05-24
-
-PATCH release. F-3 USAGE.md port hallucination fix (defect in v7.7.3 intelligent regen).
-
-### Fixed
-
-- `_intelligent_usage_regen` in `autonomy/run.sh` now includes the actual
-  entrypoint file content (server.js / app.py / main.go / etc.) in the haiku
-  prompt, not just `package.json` manifests. Resolves a defect where regen
-  wrote `curl http://localhost:3000` for projects whose `server.js` bound a
-  different port (e.g. `3001`). Detection cascade: `package.json#main` ->
-  `package.json#scripts.start|dev` referenced files -> convention names
-  (server.js, server.ts, index.js, app.js, main.py, app.py, server.py,
