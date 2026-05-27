@@ -15,6 +15,81 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.15] - 2026-05-27
+
+PATCH release. **Critical audit chain verification fix.** The wiki and
+README claim "SHA-256 chain-hashed tamper-evident audit entries." The
+write side correctly chained across rotated daily log files via
+`_recover_last_hash`. The verify side always started from genesis
+`"0"*64`, so any audit log beyond the first-ever silently failed
+verification (false negative). Empirically reproduced on real
+`~/.loki/dashboard/audit/audit-2026-05-04.jsonl` (595 entries; the
+verifier returned `valid=False` while the chain was actually intact).
+
+### Fixed
+
+- **`dashboard/audit.py::verify_log_integrity`**: now accepts an
+  optional `start_hash` parameter (defaults to genesis for backward
+  compat); returns a new `last_hash` field for chain threading;
+  fixed a pre-existing None-return bug on empty files.
+- **New `dashboard/audit.py::verify_all_logs()`**: walks
+  `AUDIT_DIR/audit-*.jsonl` in mtime order (NOT lexicographic --
+  rotated files have name shape `audit-DATE.HHMMSS.jsonl` which sorts
+  BEFORE `audit-DATE.jsonl` because `.1 < .j` in ASCII; the prior
+  global glob would have broken chain ordering for any user who hit
+  size-based rotation). Threads chain hash across files. Skips
+  pre-integrity-era files (integrity hashing was enabled mid-history;
+  pre-integrity logs have no `_integrity_hash` field). Returns
+  aggregate dict with `valid`, `files_checked`, `files_skipped`,
+  `entries_checked`, `first_tampered_file`, `first_tampered_line`,
+  `genesis_file`.
+- **`dashboard/api_v2.py::verify_audit_integrity` endpoint**: was
+  also calling `verify_log_integrity` per-file without threading
+  `start_hash`, so the `/audit/verify` HTTP endpoint gave callers a
+  false sense of security. Now delegates aggregate verdict to
+  `verify_all_logs()`; per-file breakdown still returned for operator
+  visibility but uses mtime sort + threaded `start_hash`.
+- **Pre-integrity skip**: `_file_has_integrity()` helper peeks line 1
+  for `_integrity_hash`; files without it are silently skipped from
+  the chain. Reported in response as `files_skipped` count for
+  transparency.
+
+### Added
+
+- `tests/test-audit-chain-cross-file.sh` (5/5 PASS):
+  - `verify_all_logs` on real production audit dir reports
+    `valid=True, files_checked=23, files_skipped=2,
+    entries_checked=8872, genesis=audit-2026-02-14.jsonl`
+  - Synthetic 2-file chain validates across rotation
+  - Tampering on line 2 detected at correct file + line
+  - Single-file `verify_log_integrity` backward-compat (no
+    `start_hash`) still works on the genesis-anchored first file
+  - Rotated file with `audit-DATE.HHMMSS.jsonl` name sorts in mtime
+    order (locks in the council-flagged regression)
+
+### Verified
+
+- Council: 2 Opus + 1 Sonnet unanimous APPROVE after 1 fix cycle.
+  Opus 1 APPROVE first-pass with non-blocking notes. Opus 2 CONCERN
+  on (a) dead code at function tail, (b) rotated file lexicographic
+  sort -> both fixed, re-review APPROVE. Sonnet CONCERN on (a) same
+  dead code, (b) api_v2.py endpoint not using new function -> both
+  fixed, re-review APPROVE.
+- Local-CI 23/23 PASS first attempt after fixes.
+
+### NOT tested
+
+- Concurrent writers during `verify_all_logs` walk (no file locking;
+  best-effort snapshot; `verify_all_logs` may false-negative on a
+  partial last line if log_event fires mid-read). Document as
+  "verify when quiescent" assumption.
+- Mid-stream pre-integrity boundary (file whose line 1 has no hash
+  but later lines do, e.g. from operator toggling
+  `LOKI_AUDIT_NO_INTEGRITY`). `_file_has_integrity` only peeks line 1
+  so such a file would be wrongly skipped entirely. Realistic only
+  with manual env-var flipping.
+- Real npm-installed package end-to-end smoke (will run post-publish).
+
 ## [7.7.14] - 2026-05-27
 
 PATCH release. **Critical LSP regression fix** that has been silently
@@ -79,78 +154,3 @@ DIAGNOSTIC-BROADCAST.md` section 3).
 ### Strategy context
 
 Strategy doc at `/Users/lokesh/git/loki-plan/AUTONOMI-100M-STRATEGY.md`
-identifies this as the credibility-tax fix that must ship before any
-sales demo. Repo location is intentionally outside the repo to avoid
-public commit; the fix itself is shipped here as a normal PATCH.
-
-## [7.7.13] - 2026-05-27
-
-PATCH release. Two user-reported P0 bugs on real-user smoke from npm
-and Docker.
-
-### Fixed
-
-- **`loki start` (no PRD) crashes with `args[@]: unbound variable`**
-  on bash 3.2 (macOS default). User repro on `~/git/anonima`:
-  ```
-  $ loki start
-  Generate PRD from codebase and start? [Y/n] Y
-  Starting Loki Mode...
-  .../autonomy/loki: line 1551: args[@]: unbound variable
-  ```
-  Root cause: under bash 3.2 + `set -u`, `"${args[@]}"` on an empty
-  array throws "unbound variable". The "no PRD" code path never
-  populated `args`, so the exec at line 1551 (and the sandbox exec at
-  line 1451, and the trigger server nohup at line 11302) fired the
-  bug. Fixed by switching to the safe expansion pattern
-  `${args[@]+"${args[@]}"}` which only expands when the array is
-  defined-with-elements. Sites without potential-empty risk
-  (run_args initialized non-empty, etc.) left unchanged.
-
-- **`docker run --rm asklokesh/loki-mode start` exits without taking
-  input.** User repro:
-  ```
-  $ docker run --rm asklokesh/loki-mode start
-  Generate PRD from codebase and start? [Y/n] %
-  ```
-  Root cause: user did not pass `-it` so stdin is closed. The `read
-  -r confirm` returned EOF with empty string; the cmd_start fell
-  through to the same args[@] bug above. Now the cmd_start prompt
-  detects `[ ! -t 0 ]` (non-TTY stdin) and auto-confirms with a
-  clear warning that suggests `docker run -it` or
-  `LOKI_AUTO_CONFIRM=true`.
-
-### Added
-
-- `tests/test-empty-args-no-prd.sh` (6/6 PASS): asserts the safe
-  expansion pattern works on bash 3.2 semantics; asserts the old
-  pattern correctly fails (proving the bug exists); greps for any
-  remaining unsafe exec/nohup/eval array expansions in autonomy/loki;
-  verifies the non-TTY auto-confirm branch + `-t 0` check are
-  present; bash -n syntax validation.
-
-### Verified
-
-- End-to-end reproducer in /tmp/loki-bug-repro: both the user's TTY
-  scenario AND Docker scenario (`< /dev/null` to simulate closed
-  stdin) now get past the previously-crashing point and show the
-  Loki ASCII banner instead of the args[@] error.
-- 6/6 unit assertions on bash 3.2.
-- Real-user repro path manually executed: `loki start` from a fresh
-  directory with no PRD on bash 3.2 + `< /dev/null` (docker emul) =
-  no crash, clear warning, auto-confirmed.
-
-### NOT tested
-
-- Live Docker pull + run of v7.7.13 image (Docker daemon not
-  running on the local machine; relies on Release workflow
-  publish-docker job to push the image, and on the user re-running
-  `docker run --rm asklokesh/loki-mode:7.7.13 start` from their own
-  Docker setup to confirm).
-- `loki start <bad-prd-path>` and other error paths that may have
-  similar empty-array exec paths (only the user-reported sites
-  were audited).
-
-## [7.7.12] - 2026-05-24
-
-PATCH release. UT2-13 bash-vs-bun route parity fix surfaced by real-user
