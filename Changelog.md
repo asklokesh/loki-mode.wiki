@@ -15,6 +15,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.16] - 2026-05-27
+
+PATCH release. CI workflow fix: v7.7.15's `tests/test-audit-chain-cross-file.sh`
+failed the GitHub Actions "Shell tests" job on shellcheck SC2164
+(`cd /Users/lokesh/git/loki-mode` without `|| exit`). The hardcoded
+absolute path also meant Test 1 (production audit dir verification)
+would have failed even if shellcheck passed, since CI runners do not
+have `~/.loki/dashboard/audit/`.
+
+### Fixed
+
+- `tests/test-audit-chain-cross-file.sh`: portable `cd` via
+  `$(dirname "${BASH_SOURCE[0]}")/..` with `|| exit 1` (resolves
+  shellcheck SC2164). Python interpreter resolved via
+  `command -v python3.12 || command -v python3` instead of hardcoded
+  `/opt/homebrew/bin/python3.12`.
+- Test 1 (production audit dir): now gracefully SKIPs when
+  `~/.loki/dashboard/audit/` is absent or empty (CI runners, fresh
+  installs) instead of failing. Result tally now reports
+  `passed=N failed=N skipped=N` so CI can distinguish "real check
+  passed" vs "no data available."
+
+### Verified
+
+- `shellcheck tests/test-audit-chain-cross-file.sh` clean (zero
+  warnings, zero errors).
+- Test still 5/5 PASS on this dev machine (real audit dir present).
+- On CI runners, expected outcome: Test 1 SKIP + Tests 2-5 PASS.
+
+### NOT tested
+
+- Actual GitHub Actions Shell tests run on the v7.7.16 commit (will
+  verify post-push).
+
 ## [7.7.15] - 2026-05-27
 
 PATCH release. **Critical audit chain verification fix.** The wiki and
@@ -120,37 +154,3 @@ DIAGNOSTIC-BROADCAST.md` section 3).
   'request_id': rid}}` so callers fail fast (was: hang full 5s timeout)
   and logs a warning with exit reason + drained count.
 - **`lsp_get_diagnostics` consumer**: poll budget bumped from 250ms
-  (5×50ms) to 1s (20×50ms) matching the docstring claim. Removed
-  defensive `hasattr` fallback now that `pending_diagnostics` is
-  guaranteed on the class.
-
-### Added
-
-- `tests/test-lsp-diagnostics-regression.sh`: 5/5 PASS including
-  structural check, end-to-end fake-LSP publishDiagnostics flow via
-  reader thread, request routing via per-id Queue, reader-death drain
-  test (kills subprocess mid-request, asserts error returned <1.5s
-  instead of hanging full 5s+), re-spawn thread-leak test (asserts
-  old reader replaced by new on subprocess crash).
-
-### Verified
-
-- Council: 2 Opus + 1 Sonnet unanimous APPROVE. Opus 2 initial CONCERN
-  on (a) re-spawn thread leak and (b) silent reader death → both
-  remediated with reproducer tests → re-review APPROVE.
-- Test 5/5 PASS locally; AST clean; bash -n clean.
-
-### NOT tested
-
-- Live pyright/typescript-language-server/gopls/rust-analyzer/jdtls
-  end-to-end with real diagnostics (LSP binaries not all on local
-  PATH; synthetic fake-LSP subprocess in test proves the wire protocol
-  routing works correctly).
-- Pyright cold-start (3-6s per upstream docs) vs the 1s poll budget in
-  `lsp_get_diagnostics`. First call on cold pyright may return empty;
-  re-calling after warm should return diagnostics. Not a regression
-  (v7.7.0-v7.7.13 returned empty unconditionally regardless of warmth).
-
-### Strategy context
-
-Strategy doc at `/Users/lokesh/git/loki-plan/AUTONOMI-100M-STRATEGY.md`
