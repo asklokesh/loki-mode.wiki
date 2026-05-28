@@ -15,6 +15,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.21] - 2026-05-28
+
+PATCH release. Token economics UI (excellence bar 5). Fifth release in
+the v7.7.17-v7.7.24 memory arc. Surfaces per-retrieval cost + cache hit
+rate + top-accessed patterns in the dashboard + a normalized API.
+
+### Fixed
+
+- `/api/memory/economics` endpoint shape defect: the pre-v7.7.21
+  fallback returned camelCase keys (`discoveryTokens`) that did NOT
+  match the snake_case file (`metrics.discovery_tokens`). Now reads the
+  file correctly, computes cache `hit_rate = cache_hits/(cache_hits+
+  cache_misses)`, surfaces top-10 most-accessed episodes/semantic
+  patterns (ranked by access_count then importance), returns normalized
+  snake_case + backward-compat camelCase aliases + `raw` passthrough.
+
+### Added
+
+- Dashboard "Token Economics" tile in the Memory panel: hit rate %,
+  total tokens, savings %, top-5 retrieved patterns. Auto-refreshes
+  every 30s.
+- `tests/test-memory-economics-endpoint.sh` (9/9 PASS).
+
+### Security / robustness (council fixes)
+
+- **Auth (Opus 2)**: `/api/memory/economics` now carries
+  `Depends(auth.require_scope("read"))` matching sibling memory
+  endpoints (was unauthenticated -- a regression-adjacent gap).
+- **Symlink traversal (Opus 2)**: top-patterns scan replaced recursive
+  glob with `os.walk(followlinks=False)` + realpath containment check
+  (every candidate must resolve under `.loki/memory/`). Prevents a
+  symlink under `episodic/` from exfiltrating outside JSON or
+  amplifying a DoS via a symlink to a huge tree. Mirrors the sibling
+  `get_skill` endpoint's containment. Test 9 plants a symlink to an
+  outside high-access "LEAKED" episode and asserts it does NOT surface.
+- **Scan bound (Opus 1)**: hard `MAX_SCAN=300` files-scanned cap per
+  subdir applied DURING the walk (not just on surfaced results), so a
+  large store + the 30s auto-refresh cannot make the request
+  unboundedly slow.
+- **XSS (Opus 1)**: dashboard tile builds the top-patterns list via DOM
+  `textContent` (createElement + removeChild) instead of `innerHTML`
+  single-char escape. Agent/PRD-derived summaries can no longer inject
+  markup.
+
+### Verified
+
+- Council: 2 Opus + 1 Sonnet unanimous APPROVE after 1 fix cycle.
+  Sonnet APPROVE first-pass. Opus 1 CONCERN (XSS + perf) -> fixed.
+  Opus 2 CONCERN (auth + symlink) -> fixed. Re-review APPROVE.
+- Local-CI: 23/23 PASS.
+
+### NOT tested
+
+- Live dashboard tile render in a browser (grep-verified in built
+  index.html; Playwright not executed).
+- setInterval teardown on SPA re-render (pre-existing pattern shared
+  with loadUsage; minor leak, non-blocking).
+- Real token_economics.json from a multi-iteration session (logic
+  tested against seeded fixtures).
+
 ## [7.7.20] - 2026-05-28
 
 PATCH release. Wakes previously-dead memory code + ships the SessionEnd
@@ -94,63 +154,3 @@ PATCH release. Hotfix for a v7.7.18 capture wedge regression discovered
 on real-user smoke from the npm package: the default Bun route did not
 propagate stdin to the bash fall-through, so
 `echo '{}' | loki memory ingest --from-stdin` silently failed unless
-`LOKI_LEGACY_BASH=1` was set. Without this fix the capture wedge
-primary CLI path was broken for 99% of users.
-
-NOTE: this release is the hotfix-only ship. The "wake dead code" arc
-originally planned for v7.7.19 (per ~/git/loki-plan/MEMORY-IMPROVEMENT-
-PLAN-v7.7.17.md) slides to v7.7.20.
-
-### Fixed
-
-- `loki-ts/src/commands/memory.ts::runMemory` default-case fall-through:
-  was using `run()` from `loki-ts/src/util/shell.ts` which spawns the
-  bash subprocess without inheriting stdin. The shipped npm package
-  always takes the Bun route by default, so piped JSON to
-  `loki memory ingest --from-stdin` was lost. Now uses `Bun.spawn`
-  directly with `stdin: "inherit"`, `stdout: "inherit"`, `stderr:
-  "inherit"` so the bash subprocess sees the full pipe.
-- Timeout cap (1h) preserved via direct `setTimeout` + `proc.kill("SIGKILL")`.
-
-### Verified
-
-- `tests/test-memory-capture-wedge.sh` 9/9 PASS including new Test 9
-  (Bun route stdin propagation regression). The test pipes JSON via
-  `BUN_FROM_SOURCE=1` so it exercises the actual default-route code
-  path that was broken in v7.7.18.
-- Real-user smoke: `bun install -g loki-mode@7.7.18` confirmed the
-  bug pre-fix (json.loads on empty input); fix verified locally; will
-  re-smoke post-v7.7.19 publish.
-
-### NOT tested
-
-- All OTHER bash fall-through commands in loki-ts/src/commands/memory.ts
-  default case use the same fixed path. Other commands (provider,
-  stats, etc.) that may have similar stdin issues NOT audited in this
-  release; will sweep in a follow-up if needed.
-
-## [7.7.18] - 2026-05-28
-
-PATCH release. **Memory capture wedge -- the foundation unlock** for the
-v7.7.17 through v7.7.23 memory improvement arc. Diagnosis at
-~/git/loki-plan/MEMORY-DIAGNOSIS-2026-05-27.md root cause: `auto_capture_
-episode` only fires inside `run_autonomous()` reached via `loki start
-<prd>`. The 167 release sessions in 2026 happened in regular Claude
-Code, never producing episodes. This release adds two voluntary
-capture paths so EVERY developer session can populate `.loki/memory/`.
-
-### Added
-
-- **`memory/ingest.py` (NEW, ~440 LOC)**: two ingest entry points:
-  - `ingest_from_claude_transcript(transcript_path, memory_base)` -> reads
-    a Claude Code session transcript JSONL, extracts tool_use traces,
-    produces an EpisodeTrace with populated action_log + files_read +
-    files_modified. 50 MB file size cap + 50,000 entry cap so a
-    runaway transcript cannot OOM the ingester (council fix Opus 2).
-  - `ingest_from_summary(memory_base, goal, outcome, ...)` -> builds
-    an episode from explicit fields (used by the MCP capture tool).
-  - Secret scrubber + path-aware scrubber on every persisted string
-    (mirrors v7.7.10 + v7.7.17; redacts `.aws/`, `.ssh/`, `.env*`,
-    `id_rsa`, `credentials.json`, etc. with `[REDACTED:sensitive-*]`
-    markers preserving directory context).
-  - Honors `LOKI_MEMORY_CAPTURE_DISABLED=true` escape hatch.
