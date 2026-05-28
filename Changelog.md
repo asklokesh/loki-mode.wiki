@@ -15,6 +15,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.19] - 2026-05-28
+
+PATCH release. Hotfix for a v7.7.18 capture wedge regression discovered
+on real-user smoke from the npm package: the default Bun route did not
+propagate stdin to the bash fall-through, so
+`echo '{}' | loki memory ingest --from-stdin` silently failed unless
+`LOKI_LEGACY_BASH=1` was set. Without this fix the capture wedge
+primary CLI path was broken for 99% of users.
+
+NOTE: this release is the hotfix-only ship. The "wake dead code" arc
+originally planned for v7.7.19 (per ~/git/loki-plan/MEMORY-IMPROVEMENT-
+PLAN-v7.7.17.md) slides to v7.7.20.
+
+### Fixed
+
+- `loki-ts/src/commands/memory.ts::runMemory` default-case fall-through:
+  was using `run()` from `loki-ts/src/util/shell.ts` which spawns the
+  bash subprocess without inheriting stdin. The shipped npm package
+  always takes the Bun route by default, so piped JSON to
+  `loki memory ingest --from-stdin` was lost. Now uses `Bun.spawn`
+  directly with `stdin: "inherit"`, `stdout: "inherit"`, `stderr:
+  "inherit"` so the bash subprocess sees the full pipe.
+- Timeout cap (1h) preserved via direct `setTimeout` + `proc.kill("SIGKILL")`.
+
+### Verified
+
+- `tests/test-memory-capture-wedge.sh` 9/9 PASS including new Test 9
+  (Bun route stdin propagation regression). The test pipes JSON via
+  `BUN_FROM_SOURCE=1` so it exercises the actual default-route code
+  path that was broken in v7.7.18.
+- Real-user smoke: `bun install -g loki-mode@7.7.18` confirmed the
+  bug pre-fix (json.loads on empty input); fix verified locally; will
+  re-smoke post-v7.7.19 publish.
+
+### NOT tested
+
+- All OTHER bash fall-through commands in loki-ts/src/commands/memory.ts
+  default case use the same fixed path. Other commands (provider,
+  stats, etc.) that may have similar stdin issues NOT audited in this
+  release; will sweep in a follow-up if needed.
+
 ## [7.7.18] - 2026-05-28
 
 PATCH release. **Memory capture wedge -- the foundation unlock** for the
@@ -113,44 +154,3 @@ masking any future memory regression. v7.7.17 surfaces those failures.
   `auto_capture_episode` (line 9087), `run_memory_consolidation`
   (line 9136): replaced the silent-fail `except Exception: pass`
   pattern with explicit structured logging to
-  `.loki/memory/.errors.log` via the new `memory.error_log` module.
-  Log itself never raises (outer try/except guards even against
-  module import failure of the logger).
-- `loki doctor --json`: new `memory` field exposes
-  `errors_log_path` + `recent_errors` (last 5) + `recent_error_count`
-  + `status` (pass/warn). Bash + Bun routes emit byte-identical field
-  values (council fix Opus 2: previously bash was relative path, Bun
-  was absolute; locked in by test 9 parity assertion).
-
-### Added
-
-- `memory/error_log.py` (~155 LOC): structured error log helper.
-  Tab-separated single-line records: `timestamp \\t function \\t
-  error_class \\t message \\t traceback_snippet`. Rotates at 10 MB
-  (current -> `.log.1`, shift `.log.1` -> `.log.2` -> `.log.3`, drop
-  oldest). Tail-only read (last 64 KB) so an oversize log cannot OOM
-  the doctor command (council fix Opus 2). Secret scrubber (council
-  fix Opus 2): credential keywords (api_key/secret/password/token/
-  private_key/credential/bearer) replaced with `[REDACTED]`; literal
-  high-entropy token shapes (sk-, ghp_/ghs_, xox*, AIza, AKIA)
-  redacted inline. Mirrors v7.7.10 USAGE.md regen scrubber.
-- `tests/test-memory-error-log.sh` (9/9 PASS):
-  - log_memory_error writes + read_recent_errors reads 2 records
-  - log_memory_error never raises on unwriteable path
-  - read_recent_errors returns [] when no log present
-  - rotation fires at 10 MB threshold
-  - bash doctor --json surfaces memory.recent_errors with seeded record
-  - bun doctor --json same (bash/bun parity)
-  - scrubber redacts sk- tokens + credential keywords before write
-  - tail-only read finds last records in 5 MB+ file (no OOM)
-  - bash + Bun emit identical errors_log_path string
-
-### Verified
-
-- Council: 2 Opus + 1 Sonnet unanimous APPROVE after 1 fix cycle.
-  Opus 1 APPROVE first-pass. Opus 2 CONCERN on (a) doctor OOM risk,
-  (b) path parity break, (c) missing secret scrubber -> all fixed
-  with reproducer tests -> re-review APPROVE. Sonnet APPROVE first-pass.
-- Local-CI: 23/23 PASS first attempt.
-- Test 5/6 exercise the SHIPPED bash + Bun doctor surfaces against a
-  seeded `.errors.log`.
