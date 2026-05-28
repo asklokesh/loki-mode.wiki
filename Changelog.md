@@ -15,6 +15,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.27] - 2026-05-28
+
+PATCH release. A welcome opener (the "magic opener") shown on first run and
+via `loki welcome`, styled in the dashboard design language.
+
+### Added
+
+- **`assets/welcome/welcome.html`** (NEW): a self-contained welcome page
+  using the loki dashboard design tokens (accent #553DE9, DM Serif Display
+  / Inter / JetBrains Mono, glass cards, light + dark). It introduces the
+  product, subtly highlights the RARV-C closure loop, the cross-project
+  memory compounding moat, and the research backing (Anthropic, DeepMind,
+  OpenAI, NVIDIA), and links to autonomi.dev/docs.
+- **Opt-in profile form**: role, company size, and tools. On explicit
+  click it sends an anonymous `welcome_profile` event to the EXISTING
+  PostHog endpoint (us.i.posthog.com, the same public ingest key the
+  install telemetry already uses). The page makes ZERO network calls on
+  load; the submit is the only call. The payload carries only
+  {role, company_size, tools, source, loki_version, distinct_id} and
+  never any prompt, PRD, code, or path content.
+- **`loki welcome`** command: opens the page in a browser, or prints a
+  clean terminal welcome when headless / Docker / CI / no browser.
+- **First-run auto-open (once)**: on the first `loki start`, the welcome
+  opens a single time, gated by a `~/.loki/.welcomed` marker; never
+  repeats, and never auto-opens a browser in CI or non-interactive shells.
+- postinstall now points new users to `loki welcome`.
+
+### Privacy
+
+- Honors `LOKI_TELEMETRY_DISABLED=true` and `DO_NOT_TRACK=1` everywhere:
+  the page is loaded with `?telemetry=off` (form disabled, no capture) and
+  the terminal welcome shows an "analytics off" notice. Disclosed, never
+  covert. We never collect prompts, PRDs, or code.
+
+### Packaging
+
+- `assets/` now ships to npm (added to package.json `files`) and to both
+  Docker images (`COPY assets/` in Dockerfile + Dockerfile.sandbox).
+
+### Tests
+
+- `tests/test-welcome-opener.sh` (NEW, 14/14 PASS): single-network-call
+  guarantee (the only fetch is inside the submit handler, never on load),
+  no-PII payload (asserts the properties object, not the safety comment),
+  opt-out paths, terminal fallback, first-run wiring that verifies the hook
+  is actually CALLED from cmd_start (not just defined), and packaging.
+  Light + dark screenshots verified against the dashboard design tokens
+  (bg #FAFAF7, accent #553DE9).
+
 ## [7.7.26] - 2026-05-28
 
 PATCH release. UX: "more running in the background, less input required."
@@ -105,52 +154,3 @@ a full-stack PRD build, clicking through every dashboard panel).
 ## [7.7.24] - 2026-05-28
 
 PATCH release. Cross-project knowledge "lift" proof + the retrieval fix
-that makes cross-project transfer actually work on natural-language
-goals. Eighth release in the v7.7.17-v7.7.24 memory arc; this one is the
-moat proof.
-
-### Fixed
-
-- **`memory/knowledge_graph.py` query_patterns** now scores by TOKEN
-  OVERLAP, not whole-string substring. The prior code only matched when
-  the entire query string was a literal substring of a pattern field, so
-  a natural-language goal like "make the charge endpoint safe to retry"
-  retrieved nothing from a pattern named "idempotency-key-on-charge".
-  Token overlap (with per-field weights preserved and an exact-substring
-  bonus kept for backward compatibility) lets real goals retrieve real
-  patterns. This silently fixes the two live callers that pass
-  multi-word context: `memory/rag_injector.py` and the in-loop pattern
-  injection at `autonomy/run.sh` -- both previously read an effectively
-  inert cross-project graph on any multi-word query.
-
-### Added
-
-- **`tools/bench_cross_project_lift.py` (NEW)**: the memory moat proof.
-  Seeds two sibling source projects (payments-api, auth-service) and one
-  target project, builds the org knowledge graph in two conditions
-  (target-alone vs target+siblings), and reports retrieval-coverage
-  LIFT over the target's task goals. Measured on the bundled fixture:
-  0/6 goals covered by the target alone -> 3/6 covered once sibling
-  patterns are in the graph (+50 pts, all 3 net-new from siblings).
-  Exits non-zero if lift <= 0 (CI-gateable regression guard).
-- **`tests/test-cross-project-lift.sh` (NEW)**: 4/4 PASS. Covers the
-  query token-overlap fix (NL goal retrieves + exact match preserved),
-  positive lift exit code, lift JSON invariants, and the honesty
-  disclaimer presence.
-
-### Honest scope (no fabrication)
-
-- "Lift" here is a RETRIEVAL-COVERAGE metric using a keyword-overlap
-  relevance proxy. It is NOT a task-success metric: it does not claim
-  fewer iterations, lower cost, or higher correctness on downstream
-  work. Measuring task-success lift needs an end-to-end LLM benchmark,
-  which this offline harness deliberately does not attempt.
-- 3 of the 6 fixture goals still MISS (e.g. "store monetary amounts" vs
-  a pattern phrased "decimal money never float"). These are honest
-  vocabulary-mismatch misses that show the ceiling of keyword retrieval;
-  closing them is what the optional embedding layer is for. The bench
-  does not reword goals to inflate the number.
-
-## [7.7.23] - 2026-05-28
-
-PATCH release. Speed bench (excellence bar 7) + privacy opt-out (bar 6)
