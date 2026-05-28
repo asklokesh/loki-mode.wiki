@@ -15,6 +15,116 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.24] - 2026-05-28
+
+PATCH release. Cross-project knowledge "lift" proof + the retrieval fix
+that makes cross-project transfer actually work on natural-language
+goals. Eighth release in the v7.7.17-v7.7.24 memory arc; this one is the
+moat proof.
+
+### Fixed
+
+- **`memory/knowledge_graph.py` query_patterns** now scores by TOKEN
+  OVERLAP, not whole-string substring. The prior code only matched when
+  the entire query string was a literal substring of a pattern field, so
+  a natural-language goal like "make the charge endpoint safe to retry"
+  retrieved nothing from a pattern named "idempotency-key-on-charge".
+  Token overlap (with per-field weights preserved and an exact-substring
+  bonus kept for backward compatibility) lets real goals retrieve real
+  patterns. This silently fixes the two live callers that pass
+  multi-word context: `memory/rag_injector.py` and the in-loop pattern
+  injection at `autonomy/run.sh` -- both previously read an effectively
+  inert cross-project graph on any multi-word query.
+
+### Added
+
+- **`tools/bench_cross_project_lift.py` (NEW)**: the memory moat proof.
+  Seeds two sibling source projects (payments-api, auth-service) and one
+  target project, builds the org knowledge graph in two conditions
+  (target-alone vs target+siblings), and reports retrieval-coverage
+  LIFT over the target's task goals. Measured on the bundled fixture:
+  0/6 goals covered by the target alone -> 3/6 covered once sibling
+  patterns are in the graph (+50 pts, all 3 net-new from siblings).
+  Exits non-zero if lift <= 0 (CI-gateable regression guard).
+- **`tests/test-cross-project-lift.sh` (NEW)**: 4/4 PASS. Covers the
+  query token-overlap fix (NL goal retrieves + exact match preserved),
+  positive lift exit code, lift JSON invariants, and the honesty
+  disclaimer presence.
+
+### Honest scope (no fabrication)
+
+- "Lift" here is a RETRIEVAL-COVERAGE metric using a keyword-overlap
+  relevance proxy. It is NOT a task-success metric: it does not claim
+  fewer iterations, lower cost, or higher correctness on downstream
+  work. Measuring task-success lift needs an end-to-end LLM benchmark,
+  which this offline harness deliberately does not attempt.
+- 3 of the 6 fixture goals still MISS (e.g. "store monetary amounts" vs
+  a pattern phrased "decimal money never float"). These are honest
+  vocabulary-mismatch misses that show the ceiling of keyword retrieval;
+  closing them is what the optional embedding layer is for. The bench
+  does not reword goals to inflate the number.
+
+## [7.7.23] - 2026-05-28
+
+PATCH release. Speed bench (excellence bar 7) + privacy opt-out (bar 6)
++ secret-scrub-in-memory. Seventh release in the v7.7.17-v7.7.24 memory
+arc.
+
+### Added
+
+- **`tools/bench_memory_retrieval.py` (NEW, bar 7)**: seeds N synthetic
+  episodes, runs M COLD retrievals (fresh MemoryRetrieval+MemoryStorage
+  per iteration, no warm cache), reports p50/p95/p99, exits 1 if
+  p95 > threshold (default 500ms per bar 7). `--episodes/--runs/
+  --threshold-ms/--json`. Self-cleans its temp dir.
+  **HONEST measured status (council Opus 1 fix -- no fabrication):**
+  p95 ~26ms at 200 episodes, ~72ms at 1k (bar 7 MET), but ~1,648ms at
+  10k episodes (bar 7 NOT MET -- 3.3x over). The bar-7 GOAL names 10k;
+  the file-per-episode cold read does not yet scale there. The tool's
+  docstring + --help state this plainly and the tool reports the real
+  verdict at whatever --episodes you run (default 1000, an honest PASS).
+  Closing the 10k gap needs an index/cache layer -- tracked as a future
+  optimization, NOT claimed as done.
+- **Privacy opt-out (bar 6)**: `.loki/config.json`
+  `{"memory": {"disabled": true}}` now disables BOTH capture (ingest)
+  AND retrieval (load_memory_context). `memory/ingest.py
+  ::_capture_disabled(memory_base)` reads the sibling config; both
+  ingest entry points + the MCP capture tool pass memory_base.
+  `autonomy/loki::load_memory_context` gained a config.json gate after
+  the existing LOKI_SKIP_MEMORY gate. Covers the v7.7.20 cross-project
+  augmentation path (gate is before retrieval).
+- **`tests/test-memory-speed-privacy.sh` (5/5 PASS)**: bench percentile
+  report + JSON; bench exit-code gate (0 under / 1 over threshold);
+  config.json opt-out blocks ingest; load_memory_context opt-out wiring;
+  captured episode scrubs keyword secrets + sk-/ghp_ tokens + sensitive
+  paths.
+
+### Verified
+
+- Council: 2 Opus + 1 Sonnet (see commit for verdicts + any fix cycle).
+- Local-CI: 23/23 PASS.
+
+### Known limitation (stated honestly, not fabricated)
+
+- Bar 7 (p95 < 500ms) is MET at <= ~2k episodes but NOT at the 10k
+  scale the bar names: measured p95 ~1,648ms at 10k. File-based
+  per-episode cold read is the bottleneck. An index/cache layer is the
+  fix; it is a future optimization and explicitly NOT claimed shipped.
+
+### NOT tested
+
+- Bench at 10k in CI (slow + would fail the 500ms gate honestly; run
+  `python3 tools/bench_memory_retrieval.py --episodes 10000` manually).
+- Live retrieval-side opt-out in a real `loki start` session (logic +
+  the bash gate are tested; full session not exercised).
+
+### Privacy fail-closed (council Opus 2 fix)
+
+- `_capture_disabled` + the bash load_memory_context gate FAIL CLOSED
+  on a malformed config.json (suppress capture/retrieval) rather than
+  fail open. A JSON typo on a sensitive project can no longer silently
+  re-enable capture. No-config case still fails open (default behavior).
+
 ## [7.7.22] - 2026-05-28
 
 PATCH release. **`loki memory replay` -- the wow feature.** Wow feature
@@ -44,113 +154,3 @@ release in the v7.7.17-v7.7.24 memory arc.
 - Replay is **READ-ONLY**. It does NOT re-execute the recorded
   tool_use sequence. LLM tool_uses are non-deterministic and re-running
   Edit/Write against the current repo could clobber uncommitted work.
-  The `--apply` re-execution mode is deferred to a future release with
-  proper sandboxing + confirmation. Documented in the report's `mode`
-  field and the CLI.
-
-### Verified
-
-- Council: 2 Opus + 1 Sonnet (verdicts: see commit). Read-only
-  invariant test, git-argv-list (no shell injection; file path after
-  `--` pathspec separator), 10s git timeout, graceful missing-episode +
-  malformed-episode handling (top-level try/except).
-- Local-CI: 23/23 PASS.
-
-### NOT tested
-
-- Replay of an episode with a very large action_log (rendering is
-  unbounded; episodes are capped at 100 action_log entries by the
-  v7.7.18 ingester so this is bounded in practice).
-- `git log --since` behavior with a clock-skewed episode timestamp
-  (best-effort; returns "exists-no-timestamp" on parse failure).
-
-## [7.7.21] - 2026-05-28
-
-PATCH release. Token economics UI (excellence bar 5). Fifth release in
-the v7.7.17-v7.7.24 memory arc. Surfaces per-retrieval cost + cache hit
-rate + top-accessed patterns in the dashboard + a normalized API.
-
-### Fixed
-
-- `/api/memory/economics` endpoint shape defect: the pre-v7.7.21
-  fallback returned camelCase keys (`discoveryTokens`) that did NOT
-  match the snake_case file (`metrics.discovery_tokens`). Now reads the
-  file correctly, computes cache `hit_rate = cache_hits/(cache_hits+
-  cache_misses)`, surfaces top-10 most-accessed episodes/semantic
-  patterns (ranked by access_count then importance), returns normalized
-  snake_case + backward-compat camelCase aliases + `raw` passthrough.
-
-### Added
-
-- Dashboard "Token Economics" tile in the Memory panel: hit rate %,
-  total tokens, savings %, top-5 retrieved patterns. Auto-refreshes
-  every 30s.
-- `tests/test-memory-economics-endpoint.sh` (9/9 PASS).
-
-### Security / robustness (council fixes)
-
-- **Auth (Opus 2)**: `/api/memory/economics` now carries
-  `Depends(auth.require_scope("read"))` matching sibling memory
-  endpoints (was unauthenticated -- a regression-adjacent gap).
-- **Symlink traversal (Opus 2)**: top-patterns scan replaced recursive
-  glob with `os.walk(followlinks=False)` + realpath containment check
-  (every candidate must resolve under `.loki/memory/`). Prevents a
-  symlink under `episodic/` from exfiltrating outside JSON or
-  amplifying a DoS via a symlink to a huge tree. Mirrors the sibling
-  `get_skill` endpoint's containment. Test 9 plants a symlink to an
-  outside high-access "LEAKED" episode and asserts it does NOT surface.
-- **Scan bound (Opus 1)**: hard `MAX_SCAN=300` files-scanned cap per
-  subdir applied DURING the walk (not just on surfaced results), so a
-  large store + the 30s auto-refresh cannot make the request
-  unboundedly slow.
-- **XSS (Opus 1)**: dashboard tile builds the top-patterns list via DOM
-  `textContent` (createElement + removeChild) instead of `innerHTML`
-  single-char escape. Agent/PRD-derived summaries can no longer inject
-  markup.
-
-### Verified
-
-- Council: 2 Opus + 1 Sonnet unanimous APPROVE after 1 fix cycle.
-  Sonnet APPROVE first-pass. Opus 1 CONCERN (XSS + perf) -> fixed.
-  Opus 2 CONCERN (auth + symlink) -> fixed. Re-review APPROVE.
-- Local-CI: 23/23 PASS.
-
-### NOT tested
-
-- Live dashboard tile render in a browser (grep-verified in built
-  index.html; Playwright not executed).
-- setInterval teardown on SPA re-render (pre-existing pattern shared
-  with loadUsage; minor leak, non-blocking).
-- Real token_economics.json from a multi-iteration session (logic
-  tested against seeded fixtures).
-
-## [7.7.20] - 2026-05-28
-
-PATCH release. Wakes previously-dead memory code + ships the SessionEnd
-hook installer with the VERIFIED Claude Code schema (deferred from
-v7.7.18). Fourth release in the v7.7.17 through v7.7.24 memory arc.
-
-### Added
-
-- **Cross-project knowledge graph woken** (diagnosis flagged
-  `memory/knowledge_graph.py` + `cross_project.py` as ZERO-call-site
-  dead code):
-  - `autonomy/loki::load_memory_context` now augments local episodic
-    retrieval with `OrganizationKnowledgeGraph.query_patterns(goal)`
-    results under `output['cross_project']`. Best-effort, isolated in
-    its own try/except so a failure never breaks the main retrieval.
-    Opt out with `LOKI_SKIP_CROSS_PROJECT=true`.
-  - `loki memory crossproject [--for <goal>]`: lists cross-project
-    patterns matching a goal.
-  - `loki memory graph [--export <path>]`: dumps/exports the org
-    knowledge graph (read-only).
-  - `loki memory graph rebuild`: the WRITE-side population path
-    (council fix Opus 1). Mines `.loki/memory/semantic/*.json` across
-    all discovered projects, dedups the union with existing patterns,
-    truncate-rewrites the org graph. Idempotent (repeated runs do not
-    accumulate duplicates -- council fix Opus 1). Without this the read
-    side was an inert wake reading an always-empty graph.
-- **`loki memory enable-hook` / `disable-hook`** (deferred from
-  v7.7.18): installs a Claude Code SessionEnd hook using the VERIFIED
-  schema `{matcher: "clear", hooks: [{type: "command", command}]}`
-  (WebSearch-confirmed). Points at the shipped
