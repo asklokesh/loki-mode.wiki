@@ -15,6 +15,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.17] - 2026-05-28
+
+PATCH release. Memory subsystem observability. First release in the
+v7.7.17 through v7.7.23 memory improvement arc (plan at
+`~/git/loki-plan/MEMORY-IMPROVEMENT-PLAN-v7.7.17.md`). Foundation for
+v7.7.18 capture wedge. Diagnosis at `~/git/loki-plan/MEMORY-DIAGNOSIS-
+2026-05-27.md` flagged "silent-fail everywhere" as the top issue
+masking any future memory regression. v7.7.17 surfaces those failures.
+
+### Fixed
+
+- `autonomy/run.sh::store_episode_trace` (line 8724),
+  `auto_capture_episode` (line 9087), `run_memory_consolidation`
+  (line 9136): replaced the silent-fail `except Exception: pass`
+  pattern with explicit structured logging to
+  `.loki/memory/.errors.log` via the new `memory.error_log` module.
+  Log itself never raises (outer try/except guards even against
+  module import failure of the logger).
+- `loki doctor --json`: new `memory` field exposes
+  `errors_log_path` + `recent_errors` (last 5) + `recent_error_count`
+  + `status` (pass/warn). Bash + Bun routes emit byte-identical field
+  values (council fix Opus 2: previously bash was relative path, Bun
+  was absolute; locked in by test 9 parity assertion).
+
+### Added
+
+- `memory/error_log.py` (~155 LOC): structured error log helper.
+  Tab-separated single-line records: `timestamp \\t function \\t
+  error_class \\t message \\t traceback_snippet`. Rotates at 10 MB
+  (current -> `.log.1`, shift `.log.1` -> `.log.2` -> `.log.3`, drop
+  oldest). Tail-only read (last 64 KB) so an oversize log cannot OOM
+  the doctor command (council fix Opus 2). Secret scrubber (council
+  fix Opus 2): credential keywords (api_key/secret/password/token/
+  private_key/credential/bearer) replaced with `[REDACTED]`; literal
+  high-entropy token shapes (sk-, ghp_/ghs_, xox*, AIza, AKIA)
+  redacted inline. Mirrors v7.7.10 USAGE.md regen scrubber.
+- `tests/test-memory-error-log.sh` (9/9 PASS):
+  - log_memory_error writes + read_recent_errors reads 2 records
+  - log_memory_error never raises on unwriteable path
+  - read_recent_errors returns [] when no log present
+  - rotation fires at 10 MB threshold
+  - bash doctor --json surfaces memory.recent_errors with seeded record
+  - bun doctor --json same (bash/bun parity)
+  - scrubber redacts sk- tokens + credential keywords before write
+  - tail-only read finds last records in 5 MB+ file (no OOM)
+  - bash + Bun emit identical errors_log_path string
+
+### Verified
+
+- Council: 2 Opus + 1 Sonnet unanimous APPROVE after 1 fix cycle.
+  Opus 1 APPROVE first-pass. Opus 2 CONCERN on (a) doctor OOM risk,
+  (b) path parity break, (c) missing secret scrubber -> all fixed
+  with reproducer tests -> re-review APPROVE. Sonnet APPROVE first-pass.
+- Local-CI: 23/23 PASS first attempt.
+- Test 5/6 exercise the SHIPPED bash + Bun doctor surfaces against a
+  seeded `.errors.log`.
+
+### Deferred (not in v7.7.17 scope)
+
+- action_log + files_read field population on EpisodeTrace: original
+  v7.7.17 plan included this, but empirical check showed
+  `.loki/metrics/efficiency/iteration-N.json` only contains aggregate
+  metrics (no tool_use traces) and `.loki/events.jsonl` has no
+  file_read or tool_use entry types. Field population requires the
+  agent itself to emit tool_use traces. Deferred to v7.7.18 where
+  the new MCP capture tool can receive action_log directly from the
+  agent.
+
+### NOT tested
+
+- 10+ MB rotation cycle in a real long-running session (synthetic
+  rotation test passes, but a real session producing 10 MB of errors
+  would itself be a separate failure).
+- Cross-process concurrency on `_rotate_if_needed` (rotation race
+  documented in code comment; falls back to truncate on collision).
+- Privacy scrub coverage beyond the v7.7.10 regex set (no JWT
+  detection, no GCP service-account key, no Azure storage key, no
+  Slack webhook URL specifically -- only the v7.7.10 patterns).
+
 ## [7.7.16] - 2026-05-27
 
 PATCH release. CI workflow fix: v7.7.15's `tests/test-audit-chain-cross-file.sh`
@@ -75,82 +154,3 @@ verifier returned `valid=False` while the chain was actually intact).
   pre-integrity-era files (integrity hashing was enabled mid-history;
   pre-integrity logs have no `_integrity_hash` field). Returns
   aggregate dict with `valid`, `files_checked`, `files_skipped`,
-  `entries_checked`, `first_tampered_file`, `first_tampered_line`,
-  `genesis_file`.
-- **`dashboard/api_v2.py::verify_audit_integrity` endpoint**: was
-  also calling `verify_log_integrity` per-file without threading
-  `start_hash`, so the `/audit/verify` HTTP endpoint gave callers a
-  false sense of security. Now delegates aggregate verdict to
-  `verify_all_logs()`; per-file breakdown still returned for operator
-  visibility but uses mtime sort + threaded `start_hash`.
-- **Pre-integrity skip**: `_file_has_integrity()` helper peeks line 1
-  for `_integrity_hash`; files without it are silently skipped from
-  the chain. Reported in response as `files_skipped` count for
-  transparency.
-
-### Added
-
-- `tests/test-audit-chain-cross-file.sh` (5/5 PASS):
-  - `verify_all_logs` on real production audit dir reports
-    `valid=True, files_checked=23, files_skipped=2,
-    entries_checked=8872, genesis=audit-2026-02-14.jsonl`
-  - Synthetic 2-file chain validates across rotation
-  - Tampering on line 2 detected at correct file + line
-  - Single-file `verify_log_integrity` backward-compat (no
-    `start_hash`) still works on the genesis-anchored first file
-  - Rotated file with `audit-DATE.HHMMSS.jsonl` name sorts in mtime
-    order (locks in the council-flagged regression)
-
-### Verified
-
-- Council: 2 Opus + 1 Sonnet unanimous APPROVE after 1 fix cycle.
-  Opus 1 APPROVE first-pass with non-blocking notes. Opus 2 CONCERN
-  on (a) dead code at function tail, (b) rotated file lexicographic
-  sort -> both fixed, re-review APPROVE. Sonnet CONCERN on (a) same
-  dead code, (b) api_v2.py endpoint not using new function -> both
-  fixed, re-review APPROVE.
-- Local-CI 23/23 PASS first attempt after fixes.
-
-### NOT tested
-
-- Concurrent writers during `verify_all_logs` walk (no file locking;
-  best-effort snapshot; `verify_all_logs` may false-negative on a
-  partial last line if log_event fires mid-read). Document as
-  "verify when quiescent" assumption.
-- Mid-stream pre-integrity boundary (file whose line 1 has no hash
-  but later lines do, e.g. from operator toggling
-  `LOKI_AUDIT_NO_INTEGRITY`). `_file_has_integrity` only peeks line 1
-  so such a file would be wrongly skipped entirely. Realistic only
-  with manual env-var flipping.
-- Real npm-installed package end-to-end smoke (will run post-publish).
-
-## [7.7.14] - 2026-05-27
-
-PATCH release. **Critical LSP regression fix** that has been silently
-broken since v7.7.0. `lsp_get_diagnostics` returned an empty array
-unconditionally because `LSPClient` had no notification reader thread
-and `request()`'s busy-read loop dropped every `publishDiagnostics`
-notification. Surfaced by codebase audit (see `/Users/lokesh/git/loki-
-plan/AUTONOMI-100M-STRATEGY.md` section 1.1 and `docs/plans/UT2-6-LSP-
-DIAGNOSTIC-BROADCAST.md` section 3).
-
-### Fixed
-
-- **`mcp/lsp_proxy.py::LSPClient`**: spawned a dedicated notification
-  reader thread (daemon) at the end of `start()` that owns
-  `proc.stdout` and routes JSON-RPC responses to per-request `Queue`
-  instances keyed by request id. `request()` now writes to stdin and
-  parks on its Queue with timeout, instead of reading stdout directly
-  (which dropped notifications). `textDocument/publishDiagnostics`
-  notifications populate `self.pending_diagnostics: Dict[uri, list]`.
-- **Reader thread lifecycle**: re-spawn after subprocess crash now
-  cleanly stops + joins the old reader, closes stale stdout to unblock
-  the read, drains any pending request waiters with an error sentinel,
-  and clears `pending_diagnostics` + `_opened_uris` + `_initialized`.
-  No thread leak.
-- **Silent reader death drain**: on any reader exit path (stop signal,
-  EOF, exception), the `finally` block drains all outstanding request
-  waiters with `{'error': {'message': 'LSP reader thread exited: ...',
-  'request_id': rid}}` so callers fail fast (was: hang full 5s timeout)
-  and logs a warning with exit reason + drained count.
-- **`lsp_get_diagnostics` consumer**: poll budget bumped from 250ms
