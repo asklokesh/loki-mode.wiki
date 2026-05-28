@@ -15,6 +15,79 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.20] - 2026-05-28
+
+PATCH release. Wakes previously-dead memory code + ships the SessionEnd
+hook installer with the VERIFIED Claude Code schema (deferred from
+v7.7.18). Fourth release in the v7.7.17 through v7.7.24 memory arc.
+
+### Added
+
+- **Cross-project knowledge graph woken** (diagnosis flagged
+  `memory/knowledge_graph.py` + `cross_project.py` as ZERO-call-site
+  dead code):
+  - `autonomy/loki::load_memory_context` now augments local episodic
+    retrieval with `OrganizationKnowledgeGraph.query_patterns(goal)`
+    results under `output['cross_project']`. Best-effort, isolated in
+    its own try/except so a failure never breaks the main retrieval.
+    Opt out with `LOKI_SKIP_CROSS_PROJECT=true`.
+  - `loki memory crossproject [--for <goal>]`: lists cross-project
+    patterns matching a goal.
+  - `loki memory graph [--export <path>]`: dumps/exports the org
+    knowledge graph (read-only).
+  - `loki memory graph rebuild`: the WRITE-side population path
+    (council fix Opus 1). Mines `.loki/memory/semantic/*.json` across
+    all discovered projects, dedups the union with existing patterns,
+    truncate-rewrites the org graph. Idempotent (repeated runs do not
+    accumulate duplicates -- council fix Opus 1). Without this the read
+    side was an inert wake reading an always-empty graph.
+- **`loki memory enable-hook` / `disable-hook`** (deferred from
+  v7.7.18): installs a Claude Code SessionEnd hook using the VERIFIED
+  schema `{matcher: "clear", hooks: [{type: "command", command}]}`
+  (WebSearch-confirmed). Points at the shipped
+  `claude/hooks/loki-session-end.sh`. Idempotent (detects existing
+  entry by command containing `loki-session-end.sh`); atomic tmp+rename;
+  preserves all other settings.json keys. No-op under
+  `LOKI_MEMORY_HOOK_DISABLED=true`. disable-hook removes by the same
+  detection, idempotent on absent.
+- `loki memory help` updated with the new subcommands.
+- `tests/test-memory-wake-dead-code.sh` (9/9 PASS): crossproject CLI,
+  graph dump, graph --export, graph rebuild write-path, rebuild
+  idempotency, enable-hook verified-schema install + idempotent +
+  settings preservation, disable-hook reverse, LOKI_MEMORY_HOOK_DISABLED
+  honored, load_memory_context augmentation wiring.
+
+### Verified
+
+- Council: 2 Opus + 1 Sonnet unanimous APPROVE after 1 fix cycle.
+  Opus 2 APPROVE (verified query_patterns/load_patterns signatures
+  match -- the wake is real, not a swallowed no-op). Sonnet CONCERN on
+  shellcheck SC2016 + stale help text -> both fixed. Opus 1 CONCERN on
+  inert wake (write side had no caller) -> `graph rebuild` population
+  path added + idempotency dedup fix -> re-review APPROVE.
+- Local-CI: 23/23 PASS.
+
+### Known boundaries (non-blocking, follow-up candidates)
+
+- `graph rebuild` is manual / not auto-triggered post-consolidation.
+  The full automatic chain (episode -> consolidate -> semantic pattern
+  -> auto-rebuild -> graph) needs a hook or scheduler; deferred.
+- enable-hook bakes an absolute path to loki-session-end.sh into
+  settings.json. On npm/bun reinstall to a new versioned path the
+  stored path goes stale and the hook silently fails; re-running
+  enable-hook detects the OLD entry as already-installed and does NOT
+  self-heal. Documented; follow-up to re-point stale entries.
+- SessionEnd fires only on /clear (Claude Code limitation), not normal
+  exits.
+
+### NOT tested
+
+- Real Claude Code SessionEnd firing the installed hook end-to-end.
+- Cross-project augmentation surfacing real patterns in a live
+  multi-project session (requires accumulated episodes + consolidation
+  + rebuild; the wiring + population path are verified, the emergent
+  behavior is not).
+
 ## [7.7.19] - 2026-05-28
 
 PATCH release. Hotfix for a v7.7.18 capture wedge regression discovered
@@ -81,76 +154,3 @@ capture paths so EVERY developer session can populate `.loki/memory/`.
     `id_rsa`, `credentials.json`, etc. with `[REDACTED:sensitive-*]`
     markers preserving directory context).
   - Honors `LOKI_MEMORY_CAPTURE_DISABLED=true` escape hatch.
-- **MCP tool `loki_memory_capture_session_summary`** in `mcp/server.py`:
-  agents call voluntarily at iteration close with goal + outcome +
-  files_modified + files_read + tool_calls_summary. Returns
-  `{"episode_path": "<path>"}` JSON.
-- **CLI `loki memory ingest`** in `autonomy/loki`:
-  - `loki memory ingest --from-claude-transcript <path>` reads a JSONL
-    transcript and produces an Episode.
-  - `loki memory ingest --from-stdin` accepts a JSON summary doc on
-    stdin for shell-pipe integration.
-- **Sample hook script `claude/hooks/loki-session-end.sh`** (MANUAL
-  install): supports BOTH stdin JSON payload (`transcript_path` key,
-  Claude Code's documented format) AND `$CLAUDE_TRANSCRIPT_PATH` env
-  var fallback. Install instructions document the correct Claude Code
-  schema `{matcher, hooks:[{type:"command", command}]}` for users who
-  want zero-touch capture.
-
-### Verified
-
-- Council: 2 Opus + 1 Sonnet unanimous APPROVE after 1 fix cycle.
-  Opus 1 CONCERN on hook command quoting + Sonnet APPROVE first pass
-  + Opus 2 CONCERN on hook schema unverified + path-aware scrubber gap
-  + transcript size cap missing -> all fixed -> Opus 1/2 re-review
-  APPROVE.
-- WebSearch empirically validated Opus 2's claim: Claude Code
-  SessionEnd schema is `{matcher, hooks:[{type:"command",command:...}]}`,
-  fires only on `/clear` (not normal exits), payload is JSON on stdin
-  (not env var). The originally-planned `loki memory enable-hook`
-  installer was REMOVED from v7.7.18 to avoid silently shipping a
-  broken hook config. Deferred to v7.7.19 with proper schema.
-- Test `tests/test-memory-capture-wedge.sh` 8/8 PASS:
-  - ingest_from_summary writes episode with populated fields
-  - ingest_from_claude_transcript extracts goal + files + action_log
-  - LOKI_MEMORY_CAPTURE_DISABLED escape hatch blocks ingest
-  - secret scrubber redacts sk- tokens + credential keywords
-  - `loki memory ingest --from-stdin` CLI round-trip
-  - path-aware scrub redacts .aws/.ssh/.env + keeps safe paths
-  - transcript >50MB skipped with .errors.log entry
-  - sample hook script supports both stdin JSON + env var formats
-- Local-CI: 23/23 PASS first attempt.
-
-### Deferred to v7.7.19
-
-- `loki memory enable-hook` / `disable-hook` installer: deferred until
-  the Claude Code SessionEnd schema is verified empirically against a
-  real install. Users wanting zero-touch capture can manually install
-  per the instructions in `claude/hooks/loki-session-end.sh`. The MCP
-  tool + ingest CLI are the verified primary value for v7.7.18.
-
-### NOT tested
-
-- The sample hook script firing inside a real Claude Code SessionEnd
-  event (the script is syntactically clean + locally tested in
-  isolation; end-to-end with Claude Code's hook runner pending v7.7.19).
-- Privacy scrub coverage beyond v7.7.10 + new path-aware redaction.
-- Concurrency: two MCP capture calls firing simultaneously from
-  different agents (storage layer uses atomic per-episode writes with
-  unique IDs so collision is unlikely but not stress-tested).
-
-## [7.7.17] - 2026-05-28
-
-PATCH release. Memory subsystem observability. First release in the
-v7.7.17 through v7.7.23 memory improvement arc (plan at
-`~/git/loki-plan/MEMORY-IMPROVEMENT-PLAN-v7.7.17.md`). Foundation for
-v7.7.18 capture wedge. Diagnosis at `~/git/loki-plan/MEMORY-DIAGNOSIS-
-2026-05-27.md` flagged "silent-fail everywhere" as the top issue
-masking any future memory regression. v7.7.17 surfaces those failures.
-
-### Fixed
-
-- `autonomy/run.sh::store_episode_trace` (line 8724),
-  `auto_capture_episode` (line 9087), `run_memory_consolidation`
-  (line 9136): replaced the silent-fail `except Exception: pass`
-  pattern with explicit structured logging to
