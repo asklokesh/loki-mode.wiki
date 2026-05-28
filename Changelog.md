@@ -15,6 +15,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.28] - 2026-05-28
+
+PATCH release. Five verified functional bugs fixed, found by a parallel
+multi-subsystem source audit (memory + completion-council + healing). Each
+fix has a regression test with a functional repro. (Dashboard/CLI/Docker
+and RARV-loop findings from the same audit are deferred to v7.7.29 because
+they have a wider blast radius and need their own careful review.)
+
+### Fixed
+
+- **Memory: every orchestrator episode write silently failed.**
+  `autonomy/run.sh` `store_episode_trace` called
+  `MemoryEngine(f'{dir}/.loki/memory')`, but `__init__(self, storage=None,
+  base_path=...)` takes `storage` first, so the path became `self.storage`
+  and `engine.initialize()` crashed on `str.ensure_directory`, dropping
+  every episode into the except handler. Now passes `base_path=`.
+- **Memory: the importance shadow-write never fired.**
+  `auto_capture_episode` reconstructed the episode path as
+  `episodic/<id>.json`, but storage writes
+  `episodic/<YYYY-MM-DD>/task-<id>.json`. The non-existent path failed the
+  `[ -f ]` guard every time. Now reconstructs the real date/task path.
+- **Memory: consolidated anti-patterns were never retrievable.**
+  `consolidation` saves anti-patterns as `SemanticPattern` objects with
+  `category="anti-pattern"` into `semantic/patterns.json`, but anti-pattern
+  retrieval only read the separate `semantic/anti-patterns.json` (different
+  schema). Retrieval now also bridges anti-patterns out of
+  `patterns.json`, mapping incorrect_approach/description/correct_approach
+  onto the what_fails/why/prevention scoring shape. The optional
+  embedding/vector anti-pattern index is bridged the same way for parity.
+- **Completion council never stopped on suites that mention "error".**
+  Test-failure detection used `grep -ciE "(FAIL|ERROR|failed|error:)"`,
+  which counted benign lines ("0 errors", a `test_error_handling` case,
+  "no errors found") as failures, forcing CONTINUE forever. Replaced with
+  a regex that matches real failure signals (`N failed/errors`, `FAILED`,
+  `AssertionError`, `Traceback`) and ignores the zero-count forms.
+- **Healing: failure modes were silently dropped on a fresh file.**
+  `migration-hooks.sh` appended via `data.get('modes', [])`, which mutates
+  a throwaway list when the key is missing, so the record was lost. Now
+  uses `data.setdefault('modes', [])`.
+
+### Tests
+
+- `tests/test-memory-audit-fixes.sh` (NEW, 4/4): B#1/B#2/B#3.
+- `tests/test-council-healing-audit-fixes.sh` (NEW, 4/4): the council
+  grep refinement and the healing setdefault, each with a functional repro.
+
 ## [7.7.27] - 2026-05-28
 
 PATCH release. A welcome opener (the "magic opener") shown on first run and
@@ -108,49 +154,3 @@ a full-stack PRD build, clicking through every dashboard panel).
   `bench_cross_project_lift.py`) lived in a top-level `tools/` directory
   that was absent from `package.json` "files" and from both Dockerfiles'
   COPY lists, so npm and Docker users got the code fixes but could not
-  run the benches. Added `tools/` to `package.json` "files",
-  `Dockerfile`, and `Dockerfile.sandbox`. (The repo and the source-route
-  CLI were unaffected; only the packaged distributions.)
-- **`POST /api/memory/consolidate` was a stub** that always returned
-  zeros. It now runs the real `ConsolidationPipeline.consolidate`
-  (episodic-to-semantic) and returns true counts
-  (patternsCreated/Merged, episodesProcessed, durationSeconds).
-- **`POST /api/memory/retrieve` was a stub** that always returned
-  `{"results": []}`. It now runs the real
-  `MemoryRetrieval.retrieve_task_aware` against the project's memory
-  store, keyed on a `goal` (with optional `phase`, `task_type`,
-  `top_k`, `token_budget`). Empty goal returns a clean empty result.
-
-### Changed
-
-- npm `package.json` description now leads with autonomous
-  spec-to-product + RARV-C and frames providers as provider-agnostic,
-  matching the v7.7.24 docs positioning.
-
-### Verified (real-user E2E)
-
-- npm `loki-mode@7.7.24` installed from the registry: version, doctor
-  (11/11 checks), status, memory, provider list, and the v7.7.20-24
-  memory subcommands all return real data.
-- Docker `asklokesh/loki-mode:7.7.24` (both Bun and `LOKI_LEGACY_BASH=1`
-  routes): version/doctor/status correct; in-container dashboard serves
-  the real UI and live `/api/*` endpoints.
-- A full-stack PRD ("TaskFlow") built end-to-end via `loki start
-  ./PRD.md`: produced a FastAPI backend + vanilla-JS frontend + tests;
-  the 11 generated tests pass and all 5 PRD acceptance criteria
-  (create/list/patch/422-validation/served-frontend) pass on the live
-  API. Completion council confirmed "all PRD requirements implemented
-  and tests passing".
-- Dashboard: every rendered panel verified against a live endpoint
-  returning real data, including `/api/v2/runs/{id}/timeline` (real, in
-  `dashboard/api_v2.py`).
-
-### Tests
-
-- `tests/test-dashboard-memory-endpoints.sh` (NEW, 4/4 PASS): the two
-  endpoints run the real engine, empty-goal returns clean, and `tools/`
-  is present in both the npm tarball and both Dockerfiles.
-
-## [7.7.24] - 2026-05-28
-
-PATCH release. Cross-project knowledge "lift" proof + the retrieval fix
