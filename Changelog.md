@@ -15,6 +15,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.33] - 2026-05-29
+
+PATCH release. Makes the dashboard Stop button actually stop the session.
+
+### Fixed
+
+- **Dashboard Stop reported "stopped" while the orchestrator kept running.**
+  `/api/control/stop` (and the per-project `/api/running-projects/stop`) only
+  sent SIGTERM to the pid in `loki.pid`. When that pid was stale (a crashed or
+  restarted session can leave an orphaned `loki-run-*.sh` reparented to init
+  under a NEW pid), the kill was a no-op, yet the endpoint hit its
+  "process already gone" path and reported success, so the dashboard showed
+  STOPPED while the terminal kept iterating. Both stop endpoints now also reap
+  the actual orchestrator process(es) whose working directory IS the target
+  project's directory (the orchestrator temp-script name carries no project
+  identity, but its CWD reliably does), and report stopped only after verifying
+  no orchestrator for that project survives. A zombie/defunct process counts as
+  gone. Reproduced and verified against a live session with a stale `loki.pid`.
+- The orchestrator sweep is strictly scoped by CWD to the targeted project, so
+  stopping one project never reaps another folder's runner (same discipline as
+  the v7.7.30 folder-scoped `loki stop`). Linux reads `/proc/<pid>/cwd`;
+  macOS/BSD falls back to `lsof`.
+
 ## [7.7.32] - 2026-05-29
 
 PATCH release. Fixes the dashboard task-detail modal showing only the title
@@ -131,26 +154,3 @@ addresses the verified multi-folder `loki stop` issue users reported.
   affects another. Rows are built with textContent only (no innerHTML).
 - **Shared-dashboard preservation.** A folder-scoped stop (or a Ctrl+C exit)
   now keeps the shared standalone dashboard (`~/.loki/dashboard`) up while any
-  other registered project is still running, and only stops it when no
-  project remains. `loki stop --all` always stops it.
-
-### Changed
-
-- **Graceful Ctrl+C / deliberate-exit teardown.** A STOP-file exit or a
-  double-Ctrl+C now also tears down this project's dashboard contribution and
-  marks its registry entry stopped, using the shared-dashboard preservation
-  rule above. The perpetual single-Ctrl+C (kill current provider invocation,
-  keep looping) and supervised pause behaviors are unchanged. No teardown
-  path uses a blanket pkill, so a Ctrl+C in one folder never stops another.
-
-### Distribution
-
-All channels (npm, Docker, Homebrew) ship the same fix: the change lives in
-`autonomy/loki`, `autonomy/run.sh`, `dashboard/server.py`,
-`dashboard/registry.py`, and the rebuilt `dashboard/static/index.html`. The
-Bun route inherits folder-scoping for free because `loki stop` falls through
-to the bash CLI (a parity test asserts it is never intercepted).
-
-## [7.7.29] - 2026-05-28
-
-PATCH release. Dashboard <-> CLI <-> Docker integration fixes plus a
