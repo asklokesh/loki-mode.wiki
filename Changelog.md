@@ -15,6 +15,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.31] - 2026-05-29
+
+PATCH release. Makes the dashboard Stop button (and `loki stop`) take effect
+within ~1s instead of up to 60s, stops a dead session from showing as
+"running" in the switcher, and fixes the autonomous agent refusing to do work
+because it read the user's global CLAUDE.md.
+
+### Fixed
+
+- **Dashboard Stop button (and `loki stop`) did not stop execution
+  promptly.** The inter-iteration countdown slept in 10s chunks (60s for long
+  waits) and never checked the STOP file, and bash deferred the Stop endpoint's
+  SIGTERM until the current sleep chunk finished. So a Stop issued during the
+  wait did nothing for up to 60s, and the app the runner had started kept
+  logging the whole time. The countdown now ticks every 1s and checks the
+  STOP/PAUSE signal on every tick, so Stop and SIGTERM take effect within ~1s.
+  Reproduced and verified.
+- **A dead session showed as "running" in the multi-project switcher.**
+  `/api/running-projects` fell back to `session.json` status when a recorded
+  pid was dead, so a hard-killed or crashed session whose `session.json` still
+  said "running" stayed green and the Stop button targeted a dead pid. A
+  recorded-but-dead pid is now authoritative; the `session.json` fallback only
+  applies to legacy sessions that never recorded a pid.
+- **The autonomous agent refused to work and exited in ~30s.** When `loki
+  start` spawned the Claude provider, the agent read the user's global
+  `~/.claude/CLAUDE.md` (rules like "always ask for clarification", "never
+  commit without permission"), judged it to conflict with Loki's "never ask,
+  never stop" prompt (which was only a user-message instruction, lower
+  precedence), called AskUserQuestion, and exited having done nothing. Loki now
+  passes `--append-system-prompt` with an authorization + precedence override
+  so the loki_system instructions win for the authorized autonomous session.
+  An appended system prompt outranks CLAUDE.md memory (verified empirically:
+  with a conflicting CLAUDE.md, the agent refused without the flag and proceeded
+  with it). Default-on; opt out with `LOKI_AUTONOMY_OVERRIDE=off`. Loki never
+  edits the user's CLAUDE.md. Applied on both the bash and Bun routes (override
+  text kept byte-identical between `providers/claude.sh` and
+  `loki-ts/src/providers/claude_flags.ts`). The override is deliberately
+  narrow: it does not relax any safety rule, it keeps git checkpoints local
+  only (never push/force-push) and staged by explicit path (never `git add
+  -A`), and it leaves destructive or irreversible actions (deleting data,
+  dropping databases, publishing, rotating secrets, touching production) out of
+  scope. Note: with the override on, `loki start` will make local atomic git
+  checkpoints in the target repo as it works (this is Loki's existing RALPH
+  checkpoint behavior, now unblocked); it never pushes. Council voter agents do
+  NOT receive the override, so reviewers keep their ability to raise CONCERN or
+  REJECT.
+
+### Docs
+
+- README install section now lists prerequisites (provider CLI, Python 3.10+,
+  Git, curl; recommended Bun, Node/npm, jq, Docker) before the install
+  commands. Refreshed the Runtime Architecture section to reflect that the Bun
+  migration is on `main` (not a feature branch) and the current routed-command
+  set, and fixed stale Docker image tags in the install table.
+
 ## [7.7.30] - 2026-05-28
 
 PATCH release. Fixes `loki stop` killing every folder's session machine-wide,
@@ -99,58 +154,3 @@ review).
   shares the standalone PID dir, computes the TLS scheme, persists
   host/port/scheme side-files, and prints correct URLs.
 - **TLS dashboards printed a false "health did not respond" warning.** The
-  readiness probe hardcoded `http://.../api/status`, which fails under TLS
-  and 401s under `LOKI_ENTERPRISE_AUTH`. It now probes the unauthenticated
-  `/health` over the actual scheme with `-k` for self-signed certs.
-- **`loki start --api` swallowed dashboard startup failures.** It is now a
-  contained subshell that surfaces the outcome and cannot abort the build.
-- **`loki status` (human + --json) and `loki cleanup`** now check BOTH the
-  project-local and the `~/.loki/dashboard` PID locations and honor the
-  saved scheme/host/port, so they never miss or misreport a running
-  dashboard. The Bun route (`loki-ts/src/commands/status.ts`, both the JSON
-  and text renderers) mirrors the same dual-path + side-file logic, keeping
-  the bash and Bun runtimes at parity (verified: both report the identical
-  dashboard_url for a standalone dashboard).
-
-### Added (multi-project switcher)
-
-- **`loki start` auto-registers the running project** (path, pid, port,
-  status) in the machine-global registry (`~/.loki/dashboard/projects.json`)
-  so the dashboard can see projects running in different folders. Fully
-  non-blocking and failure-swallowed; opt out with
-  `LOKI_SKIP_PROJECT_REGISTRY=1`.
-- **`GET /api/running-projects`**: lists registered projects with a live
-  `running` flag derived from pid liveness (robust on hard kills) and an
-  `is_active` flag (realpath-compared so macOS `/tmp` -> `/private/tmp`
-  symlinks match). Deliberately not under `/api/projects/*` to avoid the
-  `{project_id}` int route shadowing it.
-- **Dashboard header project switcher**: a dropdown listing running projects;
-  selecting one POSTs `/api/focus` and reloads so every panel re-resolves
-  against that project's `.loki`. Each project keeps running independently
-  (per-process per-directory); switching only changes what the dashboard
-  shows.
-
-### Tests
-
-- `tests/test-dashboard-multiproject.sh` (NEW, 16/16 PASS): static checks
-  for every fix, bash/python syntax, bash/Bun status-parity for the dual
-  pid location, and a functional test of `/api/running-projects` live
-  status + `/api/focus` switching (with a genuinely-alive pid and the
-  realpath edge case).
-
-## [7.7.28] - 2026-05-28
-
-PATCH release. Five verified functional bugs fixed, found by a parallel
-multi-subsystem source audit (memory + completion-council + healing). Each
-fix has a regression test with a functional repro. (Dashboard/CLI/Docker
-and RARV-loop findings from the same audit are deferred to v7.7.29 because
-they have a wider blast radius and need their own careful review.)
-
-### Fixed
-
-- **Memory: every orchestrator episode write silently failed.**
-  `autonomy/run.sh` `store_episode_trace` called
-  `MemoryEngine(f'{dir}/.loki/memory')`, but `__init__(self, storage=None,
-  base_path=...)` takes `storage` first, so the path became `self.storage`
-  and `engine.initialize()` crashed on `str.ensure_directory`, dropping
-  every episode into the except handler. Now passes `base_path=`.
