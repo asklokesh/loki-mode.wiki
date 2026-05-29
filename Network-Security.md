@@ -81,7 +81,7 @@ networks:
 The following `NetworkPolicy` restricts pod egress to only the AI API endpoints and DNS:
 
 ```yaml
-apiVersion: 7.7.31
+apiVersion: 7.7.32
 kind: NetworkPolicy
 metadata:
   name: loki-egress-policy
@@ -121,7 +121,7 @@ spec:
 Run Loki Mode pods with a restrictive security context:
 
 ```yaml
-apiVersion: 7.7.31
+apiVersion: 7.7.32
 kind: Pod
 metadata:
   name: loki-worker

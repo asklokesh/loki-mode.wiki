@@ -15,6 +15,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.32] - 2026-05-29
+
+PATCH release. Fixes the dashboard task-detail modal showing only the title
+(no description, acceptance criteria, or logs).
+
+### Fixed
+
+- **The task-detail modal rendered only the title and a type tag.** When the
+  dashboard served tasks from `dashboard-state.json` (the source for a live
+  `loki start` session), `/api/tasks` read the task description from
+  `payload.description` and dropped every enrichment field. But `run.sh` writes
+  `description`, `acceptance_criteria`, `notes`, `logs`, `provider`, and
+  `startedAt` at the TOP LEVEL of the task object, so the description came back
+  empty and the modal had nothing to show. The richer queue-file path was also
+  skipped because the stripped entry claimed the task id first. `/api/tasks`
+  now reads enrichment from the top level (with a `payload.*` fallback for
+  legacy entries) and passes through `acceptance_criteria`, `notes`, `logs`,
+  `provider`, `startedAt`, and friends. The modal already renders these
+  sections; it was being starved of data. Verified against a live session: the
+  iteration task's modal now shows its description, 4 acceptance criteria, and
+  logs.
+
 ## [7.7.31] - 2026-05-29
 
 PATCH release. Makes the dashboard Stop button (and `loki stop`) take effect
@@ -132,25 +154,3 @@ to the bash CLI (a parity test asserts it is never intercepted).
 ## [7.7.29] - 2026-05-28
 
 PATCH release. Dashboard <-> CLI <-> Docker integration fixes plus a
-multi-project dashboard switcher (run loki in several folders and see /
-switch between them in one dashboard). The RARV provider-exit-code finding
-from the same audit is deferred to v7.7.30 (highest blast radius, isolated
-review).
-
-### Fixed (dashboard integration)
-
-- **`loki dashboard stop|status|open` failed from a different directory
-  than `start`.** The standalone dashboard PID/control dir was relative
-  (`${LOKI_DIR}/dashboard`), so stopping from any other cwd reported "not
-  running" and orphaned the server. It now lives at a fixed
-  `~/.loki/dashboard` (the in-build dashboard run.sh starts stays
-  project-local). Verified: start in dir A, stop from dir B, port freed.
-- **Docker dashboard was unreachable from the host.** The server defaulted
-  to binding `127.0.0.1` inside the container, so `-p 57374:57374` forwarded
-  to nothing. The default bind host is now `0.0.0.0` in a container
-  (detected via /.dockerenv or LOKI_SANDBOX_MODE), `127.0.0.1` on the host.
-- **`loki serve` / `loki api` ignored `--host`/`--port`** and lacked a
-  port-in-use guard. `cmd_api` now parses those flags, refuses a busy port,
-  shares the standalone PID dir, computes the TLS scheme, persists
-  host/port/scheme side-files, and prints correct URLs.
-- **TLS dashboards printed a false "health did not respond" warning.** The
