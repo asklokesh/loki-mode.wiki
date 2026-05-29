@@ -15,6 +15,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.8.0] - 2026-05-29
+
+MINOR release. Two additive Claude Code feature adoptions. Both are gated on
+the installed CLI supporting the flag and fall back to the exact current
+behavior, so nothing changes for users on an older Claude Code.
+
+A prior audit of Claude Code 2.1.157 vs Loki's usage confirmed NOTHING is
+broken or missing-critical: all flags Loki passes are active with unchanged
+semantics and the stream-json output schema (which Loki's parser consumes) is
+intact. These two adoptions are pure improvements.
+
+### Added
+
+- **`--setting-sources user,project,local`** on the Claude provider invocation
+  (when supported). Pins which settings sources Claude Code loads so Loki's
+  invocation does not drift if the implicit default changes upstream.
+  Behavior-neutral (these are the standard sources). Opt out with
+  `LOKI_SETTING_SOURCES=off`.
+- **`--include-partial-messages`** so the agent's output streams to the
+  dashboard and terminal in real time (incremental deltas) instead of appearing
+  only at message boundaries. The stream-json parser gained an additive
+  `stream_event` branch that renders `content_block_delta` text live and
+  de-dupes against the final assistant message (no double-print). When partial
+  messages are off or unsupported, no `stream_event` lines arrive and the parser
+  behaves exactly as before. Opt out with `LOKI_PARTIAL_MESSAGES=off`.
+
+### Deferred
+
+- Session continuity (`--session-id` / `--resume`) was investigated and
+  deliberately NOT adopted: the token savings it would offer are already
+  captured by Loki's existing prompt-cache strategy (a resumed call gets a
+  near-full cache hit on the static prefix anyway), while session resume would
+  add unbounded transcript growth and a cache-miss trap. Verified by repro; may
+  revisit with real-run A/B data.
+
 ## [7.7.34] - 2026-05-29
 
 PATCH release. Stop now actually stops the autonomous AGENT, not just the
@@ -119,38 +154,3 @@ because it read the user's global CLAUDE.md.
 ### Fixed
 
 - **Dashboard Stop button (and `loki stop`) did not stop execution
-  promptly.** The inter-iteration countdown slept in 10s chunks (60s for long
-  waits) and never checked the STOP file, and bash deferred the Stop endpoint's
-  SIGTERM until the current sleep chunk finished. So a Stop issued during the
-  wait did nothing for up to 60s, and the app the runner had started kept
-  logging the whole time. The countdown now ticks every 1s and checks the
-  STOP/PAUSE signal on every tick, so Stop and SIGTERM take effect within ~1s.
-  Reproduced and verified.
-- **A dead session showed as "running" in the multi-project switcher.**
-  `/api/running-projects` fell back to `session.json` status when a recorded
-  pid was dead, so a hard-killed or crashed session whose `session.json` still
-  said "running" stayed green and the Stop button targeted a dead pid. A
-  recorded-but-dead pid is now authoritative; the `session.json` fallback only
-  applies to legacy sessions that never recorded a pid.
-- **The autonomous agent refused to work and exited in ~30s.** When `loki
-  start` spawned the Claude provider, the agent read the user's global
-  `~/.claude/CLAUDE.md` (rules like "always ask for clarification", "never
-  commit without permission"), judged it to conflict with Loki's "never ask,
-  never stop" prompt (which was only a user-message instruction, lower
-  precedence), called AskUserQuestion, and exited having done nothing. Loki now
-  passes `--append-system-prompt` with an authorization + precedence override
-  so the loki_system instructions win for the authorized autonomous session.
-  An appended system prompt outranks CLAUDE.md memory (verified empirically:
-  with a conflicting CLAUDE.md, the agent refused without the flag and proceeded
-  with it). Default-on; opt out with `LOKI_AUTONOMY_OVERRIDE=off`. Loki never
-  edits the user's CLAUDE.md. Applied on both the bash and Bun routes (override
-  text kept byte-identical between `providers/claude.sh` and
-  `loki-ts/src/providers/claude_flags.ts`). The override is deliberately
-  narrow: it does not relax any safety rule, it keeps git checkpoints local
-  only (never push/force-push) and staged by explicit path (never `git add
-  -A`), and it leaves destructive or irreversible actions (deleting data,
-  dropping databases, publishing, rotating secrets, touching production) out of
-  scope. Note: with the override on, `loki start` will make local atomic git
-  checkpoints in the target repo as it works (this is Loki's existing RALPH
-  checkpoint behavior, now unblocked); it never pushes. Council voter agents do
-  NOT receive the override, so reviewers keep their ability to raise CONCERN or
