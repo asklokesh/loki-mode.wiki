@@ -15,6 +15,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.8.1] - 2026-05-29
+
+PATCH release. Makes `loki start` with no PRD smarter: it reuses the previously
+generated PRD instead of regenerating it every run, and the first-run analysis
+is sharper.
+
+### Changed
+
+- **Staleness-aware generated-PRD reuse.** On a no-PRD run, Loki now computes a
+  cheap, clone-stable codebase signature (git HEAD + a dirty-flag, or a
+  path+size file hash off-git; `.loki/` and `.git/` churn excluded) stored at
+  `.loki/state/prd-signature.json`, and decides:
+  - first run (no generated PRD) -> generate a fresh PRD;
+  - signature unchanged -> REUSE the existing `.loki/generated-prd.md` as-is
+    (no regeneration);
+  - codebase changed -> UPDATE the PRD incrementally (reconcile, do not
+    regenerate from scratch);
+  - no recorded signature (older generated PRD) -> update (safe default).
+  Previously every no-PRD run blindly reused the generated PRD with no staleness
+  check, and the first run always regenerated. The decision is made once per run
+  so the cached prompt prefix stays stable across iterations. The user-PRD path
+  is unchanged (no signature is written for user-supplied PRDs).
+- **Sharper first-run codebase analysis.** The CODEBASE_ANALYSIS_MODE
+  instruction is now a focused three-pass prompt (orient on high-signal
+  manifests, locate entrypoints/API/tests, then write a fixed-section PRD)
+  instead of a blind full scan. More efficient and more accurate, and the fixed
+  section template makes later incremental updates tractable.
+
+### Added
+
+- **`loki start --regen-prd`** (alias `--regenerate-prd` / `--regen`, or
+  `LOKI_PRD_REGEN=1`) forces a fresh PRD, overriding reuse.
+
 ## [7.8.0] - 2026-05-29
 
 MINOR release. Two additive Claude Code feature adoptions. Both are gated on
@@ -121,36 +154,3 @@ PATCH release. Makes the dashboard Stop button actually stop the session.
   stopping one project never reaps another folder's runner (same discipline as
   the v7.7.30 folder-scoped `loki stop`). Linux reads `/proc/<pid>/cwd`;
   macOS/BSD falls back to `lsof`.
-
-## [7.7.32] - 2026-05-29
-
-PATCH release. Fixes the dashboard task-detail modal showing only the title
-(no description, acceptance criteria, or logs).
-
-### Fixed
-
-- **The task-detail modal rendered only the title and a type tag.** When the
-  dashboard served tasks from `dashboard-state.json` (the source for a live
-  `loki start` session), `/api/tasks` read the task description from
-  `payload.description` and dropped every enrichment field. But `run.sh` writes
-  `description`, `acceptance_criteria`, `notes`, `logs`, `provider`, and
-  `startedAt` at the TOP LEVEL of the task object, so the description came back
-  empty and the modal had nothing to show. The richer queue-file path was also
-  skipped because the stripped entry claimed the task id first. `/api/tasks`
-  now reads enrichment from the top level (with a `payload.*` fallback for
-  legacy entries) and passes through `acceptance_criteria`, `notes`, `logs`,
-  `provider`, `startedAt`, and friends. The modal already renders these
-  sections; it was being starved of data. Verified against a live session: the
-  iteration task's modal now shows its description, 4 acceptance criteria, and
-  logs.
-
-## [7.7.31] - 2026-05-29
-
-PATCH release. Makes the dashboard Stop button (and `loki stop`) take effect
-within ~1s instead of up to 60s, stops a dead session from showing as
-"running" in the switcher, and fixes the autonomous agent refusing to do work
-because it read the user's global CLAUDE.md.
-
-### Fixed
-
-- **Dashboard Stop button (and `loki stop`) did not stop execution
