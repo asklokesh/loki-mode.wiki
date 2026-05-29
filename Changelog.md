@@ -15,6 +15,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.7.30] - 2026-05-28
+
+PATCH release. Fixes `loki stop` killing every folder's session machine-wide,
+adds per-project Stop controls to the multi-project dashboard switcher, and
+makes a deliberate Ctrl+C exit tear down its own dashboard and registry entry
+without touching other folders.
+
+Note: the v7.7.29 changelog flagged a "RARV provider-exit-code finding" for
+this release. That audit finding was investigated and EMPIRICALLY DISPROVEN
+under `set -o pipefail` (the provider's real exit propagates via pipefail in
+every failure case; no masking occurs). No RARV change ships. v7.7.30 instead
+addresses the verified multi-folder `loki stop` issue users reported.
+
+### Fixed
+
+- **`loki stop` stopped EVERY folder's session, not just the current one.**
+  With no session-id, `cmd_stop` ran an unconditional machine-global
+  `pkill -f "loki-run-"` that matched every folder's runner temp script
+  (the script name carries no folder identity). Running `loki stop` in one
+  repo silently killed unrelated Loki sessions in other repos. `loki stop`
+  is now FOLDER-SCOPED: it stops only the current folder's runner, monitors,
+  and app-runner (via the folder-scoped pid files that already exist), and
+  marks that project stopped in the dashboard registry. Reproduced and
+  verified: stopping folder A leaves folder B's session alive.
+
+### Added
+
+- **`loki stop --all`** preserves the legacy machine-wide behavior for users
+  who want to tear down every Loki runner at once. It works even from a
+  folder with no live session (the "clean everything" case).
+- **Per-project Stop button in the dashboard switcher.** Each running project
+  in the multi-project switcher gets a Stop control that calls a new
+  `POST /api/running-projects/stop` endpoint. The endpoint resolves the
+  target project through the registry, writes its STOP file, runs the same
+  graceful SIGTERM -> 5s -> SIGKILL dance as `/api/control/stop` against that
+  project's recorded pid, and marks it stopped. Stopping one project never
+  affects another. Rows are built with textContent only (no innerHTML).
+- **Shared-dashboard preservation.** A folder-scoped stop (or a Ctrl+C exit)
+  now keeps the shared standalone dashboard (`~/.loki/dashboard`) up while any
+  other registered project is still running, and only stops it when no
+  project remains. `loki stop --all` always stops it.
+
+### Changed
+
+- **Graceful Ctrl+C / deliberate-exit teardown.** A STOP-file exit or a
+  double-Ctrl+C now also tears down this project's dashboard contribution and
+  marks its registry entry stopped, using the shared-dashboard preservation
+  rule above. The perpetual single-Ctrl+C (kill current provider invocation,
+  keep looping) and supervised pause behaviors are unchanged. No teardown
+  path uses a blanket pkill, so a Ctrl+C in one folder never stops another.
+
+### Distribution
+
+All channels (npm, Docker, Homebrew) ship the same fix: the change lives in
+`autonomy/loki`, `autonomy/run.sh`, `dashboard/server.py`,
+`dashboard/registry.py`, and the rebuilt `dashboard/static/index.html`. The
+Bun route inherits folder-scoping for free because `loki stop` falls through
+to the bash CLI (a parity test asserts it is never intercepted).
+
 ## [7.7.29] - 2026-05-28
 
 PATCH release. Dashboard <-> CLI <-> Docker integration fixes plus a
@@ -95,62 +154,3 @@ they have a wider blast radius and need their own careful review.)
   base_path=...)` takes `storage` first, so the path became `self.storage`
   and `engine.initialize()` crashed on `str.ensure_directory`, dropping
   every episode into the except handler. Now passes `base_path=`.
-- **Memory: the importance shadow-write never fired.**
-  `auto_capture_episode` reconstructed the episode path as
-  `episodic/<id>.json`, but storage writes
-  `episodic/<YYYY-MM-DD>/task-<id>.json`. The non-existent path failed the
-  `[ -f ]` guard every time. Now reconstructs the real date/task path.
-- **Memory: consolidated anti-patterns were never retrievable.**
-  `consolidation` saves anti-patterns as `SemanticPattern` objects with
-  `category="anti-pattern"` into `semantic/patterns.json`, but anti-pattern
-  retrieval only read the separate `semantic/anti-patterns.json` (different
-  schema). Retrieval now also bridges anti-patterns out of
-  `patterns.json`, mapping incorrect_approach/description/correct_approach
-  onto the what_fails/why/prevention scoring shape. The optional
-  embedding/vector anti-pattern index is bridged the same way for parity.
-- **Completion council never stopped on suites that mention "error".**
-  Test-failure detection used `grep -ciE "(FAIL|ERROR|failed|error:)"`,
-  which counted benign lines ("0 errors", a `test_error_handling` case,
-  "no errors found") as failures, forcing CONTINUE forever. Replaced with
-  a regex that matches real failure signals (`N failed/errors`, `FAILED`,
-  `AssertionError`, `Traceback`) and ignores the zero-count forms.
-- **Healing: failure modes were silently dropped on a fresh file.**
-  `migration-hooks.sh` appended via `data.get('modes', [])`, which mutates
-  a throwaway list when the key is missing, so the record was lost. Now
-  uses `data.setdefault('modes', [])`.
-
-### Tests
-
-- `tests/test-memory-audit-fixes.sh` (NEW, 4/4): B#1/B#2/B#3.
-- `tests/test-council-healing-audit-fixes.sh` (NEW, 4/4): the council
-  grep refinement and the healing setdefault, each with a functional repro.
-
-## [7.7.27] - 2026-05-28
-
-PATCH release. A welcome opener (the "magic opener") shown on first run and
-via `loki welcome`, styled in the dashboard design language.
-
-### Added
-
-- **`assets/welcome/welcome.html`** (NEW): a self-contained welcome page
-  using the loki dashboard design tokens (accent #553DE9, DM Serif Display
-  / Inter / JetBrains Mono, glass cards, light + dark). It introduces the
-  product, subtly highlights the RARV-C closure loop, the cross-project
-  memory compounding moat, and the research backing (Anthropic, DeepMind,
-  OpenAI, NVIDIA), and links to autonomi.dev/docs.
-- **Opt-in profile form**: role, company size, and tools. On explicit
-  click it sends an anonymous `welcome_profile` event to the EXISTING
-  PostHog endpoint (us.i.posthog.com, the same public ingest key the
-  install telemetry already uses). The page makes ZERO network calls on
-  load; the submit is the only call. The payload carries only
-  {role, company_size, tools, source, loki_version, distinct_id} and
-  never any prompt, PRD, code, or path content.
-- **`loki welcome`** command: opens the page in a browser, or prints a
-  clean terminal welcome when headless / Docker / CI / no browser.
-- **First-run auto-open (once)**: on the first `loki start`, the welcome
-  opens a single time, gated by a `~/.loki/.welcomed` marker; never
-  repeats, and never auto-opens a browser in CI or non-interactive shells.
-- postinstall now points new users to `loki welcome`.
-
-### Privacy
-
