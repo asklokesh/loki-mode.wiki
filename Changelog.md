@@ -15,6 +15,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.8.2] - 2026-05-29
+
+### Added
+- Bun-route usage analytics: the `bin/loki` shim now emits the `cli_command`
+  product-analytics event for Bun-routed commands (version, status, stats,
+  doctor, provider, memory, rollback, internal, kpis). These commands bypass
+  the bash `main()` that fires `cli_command`, so Bun-routed invocations were
+  previously invisible to usage analytics. The emit reuses the existing
+  PostHog client (`autonomy/telemetry.sh`), is fire-and-forget and backgrounded
+  (no added latency), honors the existing opt-out (`LOKI_TELEMETRY_DISABLED=true`
+  / `DO_NOT_TRACK=1`), and sends only the subcommand name (never args, flags,
+  or paths). No double-counting: the bash route still emits its own copy from
+  `main()`, and the two routes are mutually exclusive per invocation.
+
+### Notes
+- No behavior change to any command, no new flags, no new env vars. The
+  existing opt-out continues to suppress all telemetry including this new emit.
+- NOT tested in this release: real end-to-end PostHog ingestion (verified only
+  via a local curl-intercept that the event fires when enabled and is
+  suppressed when opted out); channel detection (docker/homebrew/npm) on a
+  fresh install of each distribution channel.
+
 ## [7.8.1] - 2026-05-29
 
 PATCH release. Makes `loki start` with no PRD smarter: it reuses the previously
@@ -132,25 +154,3 @@ but the terminal keeps running and editing files" report.
   `.loki/pids`) shares the target group, it falls back to per-pid kills that
   spare the protected pids rather than blasting the whole group.
 
-## [7.7.33] - 2026-05-29
-
-PATCH release. Makes the dashboard Stop button actually stop the session.
-
-### Fixed
-
-- **Dashboard Stop reported "stopped" while the orchestrator kept running.**
-  `/api/control/stop` (and the per-project `/api/running-projects/stop`) only
-  sent SIGTERM to the pid in `loki.pid`. When that pid was stale (a crashed or
-  restarted session can leave an orphaned `loki-run-*.sh` reparented to init
-  under a NEW pid), the kill was a no-op, yet the endpoint hit its
-  "process already gone" path and reported success, so the dashboard showed
-  STOPPED while the terminal kept iterating. Both stop endpoints now also reap
-  the actual orchestrator process(es) whose working directory IS the target
-  project's directory (the orchestrator temp-script name carries no project
-  identity, but its CWD reliably does), and report stopped only after verifying
-  no orchestrator for that project survives. A zombie/defunct process counts as
-  gone. Reproduced and verified against a live session with a stale `loki.pid`.
-- The orchestrator sweep is strictly scoped by CWD to the targeted project, so
-  stopping one project never reaps another folder's runner (same discipline as
-  the v7.7.30 folder-scoped `loki stop`). Linux reads `/proc/<pid>/cwd`;
-  macOS/BSD falls back to `lsof`.
