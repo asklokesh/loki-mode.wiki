@@ -15,6 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.8.3] - 2026-05-30
+
+### Fixed
+- bin/loki: the backgrounded telemetry subshells (the v7.8.2 `cli_command`
+  emit and the first-run `installed` emit) now fully detach their file
+  descriptors (`</dev/null >/dev/null 2>&1 &`). Previously the backgrounded
+  child inherited and held the shim's stdout open, which changed pipe-teardown
+  timing and produced a macOS-only broken-pipe in callers that capture the
+  shim's output via a pipe (surfaced as a `loki completions zsh` failure in the
+  CI shim-route test harness on macOS; Linux teardown timing masked it). No
+  user-facing behavior change; telemetry still fires identically and the
+  existing opt-out still suppresses it. Verified with 20 consecutive
+  shim-route test runs on macOS (0 failures).
+
 ## [7.8.2] - 2026-05-29
 
 ### Added
@@ -140,17 +154,3 @@ but the terminal keeps running and editing files" report.
   disable it.
 - **Backstop for already-orphaned agents.** The dashboard reaper now also
   matches the agent by a stable `[LOKI-AUTONOMY-AGENT]` sentinel (the first
-  line of the agent's appended system prompt) combined with the cwd scope, so
-  agents orphaned by a pre-v7.7.34 session are cleaned up too. An interactive
-  provider session never carries the sentinel, so it is never touched.
-
-### Safety / scope
-
-- Strict per-project isolation preserved: the pgid is per-project and the
-  sentinel sweep is cwd-scoped, so stopping one project never touches another
-  folder's run or the user's interactive sessions.
-- Suicide + collateral guards: a group kill refuses an empty/0/1/own-group
-  pgid, and if a protected pid (the dashboard or app-runner registered under
-  `.loki/pids`) shares the target group, it falls back to per-pid kills that
-  spare the protected pids rather than blasting the whole group.
-
