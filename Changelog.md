@@ -15,6 +15,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.9.0] - 2026-05-30
+
+### Added
+- Shareable proof-of-run (R1 of the competitive arc). Every run now emits a
+  self-contained, shareable proof artifact under `.loki/proofs/<run_id>/`
+  (`proof.json` + `index.html`) summarizing what the run built and how cheaply +
+  reliably: itemized cost USD + token breakdown, files-changed diffstat,
+  per-reviewer council verdicts (with evidence, not a bare badge), quality gates,
+  wall-clock time, provider/model, and an integrity hash. The page leads with the
+  itemized bill and ranks every claim by stranger-verifiability (clickable
+  deployed URL, linked diff), states limitations honestly, and carries a
+  "Run this yourself" CTA. Default-on at run completion, fire-and-forget (never
+  blocks or alters the run), opt-out via `LOKI_PROOF=0`.
+- `loki proof` command (list | show | open | share) on both the bash and Bun
+  routes, plus shell completions. `loki proof share <id>` publishes the proof as
+  a GitHub gist, but ONLY after showing a redaction preview and an explicit
+  confirm (publishing is opt-in, never automatic); `--yes` skips the prompt for
+  automation, `--hosted` is reserved for a future hosted endpoint.
+- Redaction layer (`autonomy/lib/proof_redact.py`): a single chokepoint that runs
+  once before serialization and refuses to emit if it did not run. Scrubs API
+  keys (Anthropic/OpenAI/Google/GitHub/AWS/Slack), Bearer tokens, JWTs, PEM
+  private-key blocks, quoted-and-bare secret assignments (password, passphrase,
+  token, api_key, client_secret, etc.), DB/URI connection-string credentials, and
+  absolute user paths, in both `proof.json` and the rendered HTML.
+- Dashboard proof routes (`/api/proofs`, `/api/proofs/{id}`,
+  `/api/proofs/{id}/html`) with a path-traversal guard, plus a `proofs.html`
+  index page.
+
+### Notes
+- Both runtimes invoke the same Python generator, so artifacts are identical
+  across the bash and Bun routes.
+- The integrity hash proves the artifact was not altered after emission; it does
+  not assert authorship (signed/authenticated proofs are a future enhancement).
+- `deployment.deployed_url` is local-only today; a public hosted URL is reserved
+  for a later release.
+- NOT tested in this release: real end-to-end gist publication against the live
+  GitHub API (the share path is verified with a mocked `gh`); the proof page
+  rendered in every browser engine (verified self-contained + rendered in a
+  headless browser).
+
 ## [7.8.3] - 2026-05-30
 
 ### Fixed
@@ -114,43 +154,3 @@ intact. These two adoptions are pure improvements.
 
 - Session continuity (`--session-id` / `--resume`) was investigated and
   deliberately NOT adopted: the token savings it would offer are already
-  captured by Loki's existing prompt-cache strategy (a resumed call gets a
-  near-full cache hit on the static prefix anyway), while session resume would
-  add unbounded transcript growth and a cache-miss trap. Verified by repro; may
-  revisit with real-run A/B data.
-
-## [7.7.34] - 2026-05-29
-
-PATCH release. Stop now actually stops the autonomous AGENT, not just the
-orchestrator. This is the real fix for the recurring "dashboard says STOPPED
-but the terminal keeps running and editing files" report.
-
-### Fixed
-
-- **The autonomous agent kept running after Stop.** `loki start` runs an
-  orchestrator (`/tmp/loki-run-*.sh`) that spawns the provider agent
-  (`claude`/`codex`/`aider`) as a child. Stop signaled only the orchestrator
-  pid; when the orchestrator died (especially on SIGKILL, which skips its
-  cleanup trap) the agent CHILD reparented to init (PPID 1) and kept iterating.
-  v7.7.33's cwd reaper only matched `loki-run-*.sh`, never the agent, so the
-  agent survived. Root-caused on a live session (agent PID alive, PPID=1,
-  cwd=project, still editing).
-- **Fix: process-group teardown.** A NON-interactive runner (script, CI, or
-  background `loki start`) is now launched as a session / process-group leader
-  (via `setsid`, or perl/python `setsid` on macOS which has no `setsid` binary),
-  so the orchestrator, the agent, and all monitors share ONE dedicated process
-  group whose pgid is recorded at `.loki/loki.pgid`. All three stop paths
-  (`loki stop`, `POST /api/control/stop`, `POST /api/running-projects/stop`)
-  signal the whole group (`kill -- -PGID` / `os.killpg`): SIGTERM, wait, then
-  SIGKILL, so the agent dies atomically with the orchestrator, no orphan window,
-  even if it ignores SIGTERM. Verified end-to-end: a SIGTERM-ignoring agent
-  child sharing the group is reaped by Stop.
-- **Interactive `loki start` keeps Ctrl+C.** Creating a new session detaches the
-  controlling terminal, which would break the terminal Ctrl+C pause/exit UX. So
-  an INTERACTIVE foreground `loki start` is NOT group-launched (it keeps its
-  tty); for that case stop relies on the agent sweep below rather than a group
-  kill (a group kill on a shared shell group could kill the user's shell). Use
-  `LOKI_FORCE_NEW_SESSION=1` to force group mode, `LOKI_NO_NEW_SESSION=1` to
-  disable it.
-- **Backstop for already-orphaned agents.** The dashboard reaper now also
-  matches the agent by a stable `[LOKI-AUTONOMY-AGENT]` sentinel (the first
