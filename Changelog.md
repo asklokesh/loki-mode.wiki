@@ -15,6 +15,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.16.0] - 2026-05-30
+
+### Added
+- Visible trust trajectory (R4 of the competitive arc): a per-project view of
+  whether the agent is earning autonomy over time, derived from real run history
+  (council pass-rate, quality-gate pass-rate, iterations-to-completion, and a
+  human-interventions axis). The story no competitor tells: you see Loki getting
+  more (or less) trustworthy on YOUR repo.
+- `loki trust` (`--json`): the across-runs trajectory with a per-axis direction
+  (improving / regressing / stable, polarity-aware so "fewer iterations" reads
+  as improving) and a one-line verdict. Distinct from `loki kpis` (single-run
+  snapshot), which gains a see-also pointer.
+- `/api/trust/trajectory` endpoint + a `/trust` dashboard panel with sparklines,
+  plus a `trust_update` WebSocket push (mirrors the R3 cost pattern) so the panel
+  updates live.
+
+### Notes
+- Honest data: derived only from `.loki/proofs/<run_id>/proof.json`; with fewer
+  than two runs it says "not enough history yet" rather than inventing a trend,
+  it shows a DECLINING trajectory when the data declines (not a feel-good
+  always-up chart), and the human-interventions axis is explicitly marked
+  unavailable until a per-run intervention counter exists (no fabricated number).
+- Council: 3-of-3 unanimous (round 1). bash and Bun share one derivation (the
+  bash command and dashboard call the same Python module; the Bun command mirrors
+  it byte-for-byte). No duplication of kpis.
+- NOT yet wired: the human-interventions axis (lights up automatically once a
+  per-run intervention count lands in proof.json).
+
 ## [7.15.0] - 2026-05-30
 
 ### Added
@@ -126,31 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Notes
 - The brief path applies a genuinely lighter profile (capped iterations, council
-  off, simple tier, heavy phases off) for a fast first pass, then emits an R1
-  proof-of-run as the visible artifact and prints honest "what next / go deeper"
-  guidance (full-depth `loki start` or `loki start ./prd.md`). The end-of-run
-  message is branched so the council-off brief path does not claim council
-  verdicts. The brief PRD is kept distinct from `.loki/generated-prd.md` so it
-  does not pollute the v7.8.1 generated-PRD-reuse signature.
-- Council: 3-of-3 unanimous (first round). No duplication; existing PRD/issue/
-  no-arg flows unchanged.
-
-## [7.11.0] - 2026-05-30
-
-### Added
-- Cost + observability dashboard (R3 of the competitive arc): transparent,
-  anti-surprise cost visibility, counter-positioned against the market's #1
-  churn driver (surprise AI bills). All built by ENHANCING the existing cost
-  surfaces in place, not duplicating them.
-- `loki cost` CLI (`--json`, `--last N`): current-run spend, per-model routing,
-  per-run history, and budget status, reading the shared
-  `autonomy/lib/efficiency_cost.py` (single source of truth; "not recorded"
-  rather than a fabricated $0.00 when no cost data exists).
-- New `/api/cost/timeline` endpoint: intra-run per-iteration cumulative spend +
-  per-run history with project totals + read-time budget status, additive to the
-  existing `/api/cost`.
-- A self-contained `/cost` dashboard panel: budget gauge with an 80% warn line,
-  model-routing-by-spend, per-run table, inline cumulative chart.
-- Pre-cap budget WARNING at 80% (previously only a hard stop at 100%), added to
-  the existing `check_budget_limit` (bash) and `checkBudgetLimit` (Bun) without
-  changing the hard-cap behavior, so an autonomous run flags a budget approach
