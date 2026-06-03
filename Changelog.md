@@ -15,6 +15,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.15.0] - 2026-05-30
+
+### Added
+- Open-core hooks (R9 of the competitive arc): the seams for hosted + enterprise
+  + paid plans WITHOUT gating any existing free feature or faking a service.
+  Loki stays fully functional open-source with zero hosted backend.
+- `loki proof share --hosted <id>`: publishes the already-redacted proof artifact
+  to an operator-supplied `LOKI_HOSTED_ENDPOINT` (both bash and Bun routes). With
+  no endpoint set, it prints an honest "no official hosted backend yet; set
+  LOKI_HOSTED_ENDPOINT or use a gist" message and exits non-zero. It never
+  fabricates a URL and only reports the URL the operator endpoint returns.
+- Tier seam (`LOKI_TIER`, default `oss`; `LOKI_LICENSE_KEY` optional): a no-op
+  ALLOW for OSS, wired ONLY into the opt-in `--hosted` seam, never into any free
+  command. License verification is a documented stub (no backend yet).
+- docs/OPEN-CORE-BOUNDARY.md: the explicit free-forever vs hosted/paid boundary,
+  with a binding commitment never to move an existing free feature behind a
+  paywall.
+
+### Security
+- The `--hosted` publish guard fails CLOSED: it refuses unless the proof's
+  redaction was confirmed applied (`redaction.applied == true`), on both routes.
+  This prevents publishing an old/degraded proof whose HTML might carry secrets
+  to the operator endpoint (council round 1 found the Bun route fail-OPENED on
+  absent redaction metadata; fixed + regression-tested on both routes).
+
+### Notes
+- Council: 3-of-3 unanimous (round 2, after the fail-closed redaction fix).
+- NOT shipped: a live Loki hosted backend / SaaS / license server (R9 ships the
+  seams only); the proof.json public_url is printed, not written back.
+
 ## [7.14.0] - 2026-05-30
 
 ### Added
@@ -124,33 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pre-cap budget WARNING at 80% (previously only a hard stop at 100%), added to
   the existing `check_budget_limit` (bash) and `checkBudgetLimit` (Bun) without
   changing the hard-cap behavior, so an autonomous run flags a budget approach
-  before it stops.
-- Proactive budget alerting: the budget status now broadcasts over the existing
-  dashboard WebSocket loop and shows a persistent banner (amber at 80%, red at
-  100%) on every dashboard page, with a poll fallback for late-joining clients,
-  so a user not watching the terminal still sees the warning before the cap.
-
-### Notes
-- Council: 3-of-3 unanimous (round 2, after adding the proactive in-dashboard
-  budget banner; round 1 flagged the warning was passive-pull-only).
-- No duplication: every cost surface reuses the existing efficiency accounting;
-  thresholds (80% / 100%) are consistent across the bash runner, Bun runner,
-  dashboard, and CLI.
-- NOT tested in this release: the budget banner rendered in every browser engine
-  (verified self-contained + reproducible build + endpoint/broadcast tests).
-
-## [7.10.1] - 2026-05-30
-
-### Fixed
-- benchmarks/bench/run.sh had a malformed shellcheck directive
-  (`# shellcheck disable=SC2086 -- comment` on one line), which shellcheck
-  itself cannot parse (SC1072/SC1073 error). The CI Shell-tests job runs
-  shellcheck via tests/run-all-tests.sh and went red on v7.10.0 because of it
-  (local-ci ran bash -n on the file but not the shellcheck linter, so it slipped
-  through). Moved the explanation to its own comment line above a bare
-  `# shellcheck disable=SC2086`. The file is now clean at both -S error and
-  -S warning. No behavior change.
-
-## [7.10.0] - 2026-05-30
-
-### Added
