@@ -15,6 +15,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.11.0] - 2026-05-30
+
+### Added
+- Cost + observability dashboard (R3 of the competitive arc): transparent,
+  anti-surprise cost visibility, counter-positioned against the market's #1
+  churn driver (surprise AI bills). All built by ENHANCING the existing cost
+  surfaces in place, not duplicating them.
+- `loki cost` CLI (`--json`, `--last N`): current-run spend, per-model routing,
+  per-run history, and budget status, reading the shared
+  `autonomy/lib/efficiency_cost.py` (single source of truth; "not recorded"
+  rather than a fabricated $0.00 when no cost data exists).
+- New `/api/cost/timeline` endpoint: intra-run per-iteration cumulative spend +
+  per-run history with project totals + read-time budget status, additive to the
+  existing `/api/cost`.
+- A self-contained `/cost` dashboard panel: budget gauge with an 80% warn line,
+  model-routing-by-spend, per-run table, inline cumulative chart.
+- Pre-cap budget WARNING at 80% (previously only a hard stop at 100%), added to
+  the existing `check_budget_limit` (bash) and `checkBudgetLimit` (Bun) without
+  changing the hard-cap behavior, so an autonomous run flags a budget approach
+  before it stops.
+- Proactive budget alerting: the budget status now broadcasts over the existing
+  dashboard WebSocket loop and shows a persistent banner (amber at 80%, red at
+  100%) on every dashboard page, with a poll fallback for late-joining clients,
+  so a user not watching the terminal still sees the warning before the cap.
+
+### Notes
+- Council: 3-of-3 unanimous (round 2, after adding the proactive in-dashboard
+  budget banner; round 1 flagged the warning was passive-pull-only).
+- No duplication: every cost surface reuses the existing efficiency accounting;
+  thresholds (80% / 100%) are consistent across the bash runner, Bun runner,
+  dashboard, and CLI.
+- NOT tested in this release: the budget banner rendered in every browser engine
+  (verified self-contained + reproducible build + endpoint/broadcast tests).
+
 ## [7.10.1] - 2026-05-30
 
 ### Fixed
@@ -120,37 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Notes
 - Both runtimes invoke the same Python generator, so artifacts are identical
   across the bash and Bun routes.
-- The integrity hash proves the artifact was not altered after emission; it does
-  not assert authorship (signed/authenticated proofs are a future enhancement).
-- `deployment.deployed_url` is local-only today; a public hosted URL is reserved
-  for a later release.
-- NOT tested in this release: real end-to-end gist publication against the live
-  GitHub API (the share path is verified with a mocked `gh`); the proof page
-  rendered in every browser engine (verified self-contained + rendered in a
-  headless browser).
-
-## [7.8.3] - 2026-05-30
-
-### Fixed
-- bin/loki: the backgrounded telemetry subshells (the v7.8.2 `cli_command`
-  emit and the first-run `installed` emit) now fully detach their file
-  descriptors (`</dev/null >/dev/null 2>&1 &`). Previously the backgrounded
-  child inherited and held the shim's stdout open, which changed pipe-teardown
-  timing and produced a macOS-only broken-pipe in callers that capture the
-  shim's output via a pipe (surfaced as a `loki completions zsh` failure in the
-  CI shim-route test harness on macOS; Linux teardown timing masked it). No
-  user-facing behavior change; telemetry still fires identically and the
-  existing opt-out still suppresses it. Verified with 20 consecutive
-  shim-route test runs on macOS (0 failures).
-
-## [7.8.2] - 2026-05-29
-
-### Added
-- Bun-route usage analytics: the `bin/loki` shim now emits the `cli_command`
-  product-analytics event for Bun-routed commands (version, status, stats,
-  doctor, provider, memory, rollback, internal, kpis). These commands bypass
-  the bash `main()` that fires `cli_command`, so Bun-routed invocations were
-  previously invisible to usage analytics. The emit reuses the existing
-  PostHog client (`autonomy/telemetry.sh`), is fire-and-forget and backgrounded
-  (no added latency), honors the existing opt-out (`LOKI_TELEMETRY_DISABLED=true`
-  / `DO_NOT_TRACK=1`), and sends only the subcommand name (never args, flags,
