@@ -15,6 +15,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.14.0] - 2026-05-30
+
+### Added
+- 1-click rollback + checkpoint UX (R6 of the competitive arc): deterministic,
+  obvious rollback so autonomous runs can be undone in one action. Enhances the
+  existing checkpoint/rollback in place (no parallel system).
+- `loki rollback latest` and `loki rollback to <id>` (plus `loki rollback list`):
+  one-command restore of `.loki/` state, with a per-iteration "you can undo this"
+  signal and an automatic pre-rollback snapshot so a rollback is itself
+  undoable ("undo your undo"); the snapshot id is printed for the user.
+- Dashboard rollback control: 1-click restore with a confirm, surfacing the
+  pre-rollback snapshot id in a notice so dashboard users can undo the undo too.
+
+### Fixed
+- Rollback safety invariant: if the automatic pre-rollback snapshot fails,
+  rollback now ABORTS by default (preserving current state) instead of silently
+  proceeding to a destructive restore; pass `--force` to roll back without a
+  safety snapshot. Proven by tests that assert state is preserved on snapshot
+  failure.
+
+### Notes
+- The `.loki/` state restore is atomic (tmp + rename). Working-tree code restore
+  is opt-in (`--code` / the surfaced `git stash apply refs/loki/cp/<id>`): a
+  divergent apply aborts or shows conflict markers (exit 1), never a silent
+  half-apply, so uncommitted work is protected.
+- Council: 3-of-3 unanimous (round 2, after fixing the snapshot-failure safety
+  invariant and surfacing the undo handle in the dashboard).
+- NOT tested in this release: rollback across a force-pushed/rewritten git
+  history; restoring newly-added (untracked) files (tracked-files scope is
+  documented in the CLI output).
+
 ## [7.13.0] - 2026-05-30
 
 ### Added
@@ -123,34 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [7.10.0] - 2026-05-30
 
 ### Added
-- Head-to-head benchmark harness (R2 of the competitive arc): `loki bench`
-  (run | vs | list | verify | report). A reproducible harness that runs a task
-  on Loki and competitors and produces a results table, built so a third party
-  can reproduce or refute the numbers. Core design principle (from research on
-  why vendor benchmarks get dismissed): the harness is the product, not the
-  number, and Loki NEVER grades itself.
-- Held-out grading: success is decided ONLY by a grader that runs the task's
-  held-out acceptance test (exit code) AFTER the agent finishes, outside the
-  agent. Adapters are structurally forbidden from reporting success/quality
-  (validated + rejected). No council/RARV-C/LLM-judge participates in scoring.
-  The held-out test is applied as an overlay so an agent that overwrites the
-  in-workdir test still fails.
-- Frozen public tasks: a SWE-bench Verified subset loader (offline, no network
-  in tests) materializes pinned public instances into the task-spec format with
-  the acceptance test held out of the agent prompt (anti-contamination). Pinned
-  instance IDs are honestly labeled unverified-as-Verified-split pending offline
-  confirmation; they must be confirmed before any published run.
-- Competitor adapters: real Aider and Claude Code adapters (CLI, headless) plus
-  an honest manual adapter for tools with no automatable local CLI (Devin,
-  Cursor) that records externally-supplied numbers with mandatory provenance,
-  stamped unverified and EXCLUDED from the winner. Competitor numbers are never
-  fabricated.
-- Data-driven report (`benchmarks/bench/report.py`): winner is whoever has the
-  highest grader success-rate (a Loki-loses input renders the competitor as
-  winner, regression-tested); null cost renders "not recorded" not "$0.00"; a
-  mandatory methodology + disclaimers section (reproduce-it-yourself, provenance,
-  read-only grader, variance, two-column cost, contamination disclosure,
-  published failures). Sample outputs carry a prominent mock-data banner.
-- Shared cost module `autonomy/lib/efficiency_cost.py` extracted from the R1
-  proof generator so benchmark cost and proof cost are computed identically.
-
