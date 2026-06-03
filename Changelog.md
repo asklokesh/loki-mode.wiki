@@ -15,6 +15,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.13.0] - 2026-05-30
+
+### Added
+- Auto-wiki + cited codebase Q&A (R5 of the competitive arc): Loki's answer to
+  a per-repo knowledge base. `loki wiki generate | show | ask` builds a
+  persistent per-project wiki (architecture overview, key modules, data flow)
+  from the codebase under `.loki/wiki/`, and `loki wiki ask "<question>"`
+  returns an answer grounded in the actual code with file:line citations.
+- Citation integrity is structural, not best-effort: the model is shown numbered
+  code chunks and cites by index only; each citation is mapped back to the real
+  chunk's file:line and validated against disk before it is surfaced. A
+  fabricated or non-resolving citation cannot survive (it is dropped). Generate
+  citations are derived from the code scanner (real def/class line numbers).
+- Dashboard wiki browser panel (Overview / Architecture / Key Modules / Data
+  Flow / Ask tabs) and wiki API routes, so the wiki is a browsable, shareable
+  team artifact. The `.loki/wiki/` directory (wiki.json + per-section markdown)
+  is portable and readable without the dashboard.
+- Incremental regeneration: the wiki is keyed by a codebase signature (git HEAD
+  + per-file content hash); `loki wiki generate` skips when the codebase is
+  unchanged, with `--force` to override.
+
+### Notes
+- No duplication: token-overlap retrieval reuses the scoring pattern from
+  memory/knowledge_graph.py; the wiki index is intentionally dependency-free and
+  CI-safe (distinct from the optional ChromaDB code index). bash and Bun routes
+  delegate to one shared Python core (generate/ask) for parity.
+- Council: 3-of-3 unanimous (round 2, after a one-line TypeScript test-typing
+  fix). LLM calls are stubbed in tests (zero paid API calls in CI).
+- NOT tested in this release: wiki quality on a very large (>1M LOC) codebase;
+  semantic questions whose terms do not appear literally in the code (token-
+  overlap retrieval, with ChromaDB noted as a future optional backend).
+
 ## [7.12.0] - 2026-05-30
 
 ### Added
@@ -122,35 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shared cost module `autonomy/lib/efficiency_cost.py` extracted from the R1
   proof generator so benchmark cost and proof cost are computed identically.
 
-### Notes
-- bash + Bun parity: `loki bench` runs through the bash route on both runtimes
-  (the Bun shim falls through); no separate Bun command.
-- Scope of this release: R2 ships the reproducible HARNESS plus a small pinned
-  PUBLIC subset. It does NOT ship a full paid cross-tool leaderboard: CI is
-  fully mocked (zero paid API calls) and the full paid head-to-head across tools
-  is deferred until a budget is authorized.
-- NOT tested in this release: real paid runs of any competitor adapter (CI mocks
-  all adapters); SWE-bench Verified split membership of the pinned IDs (labeled
-  unverified); real end-to-end SWE-bench evaluation wiring (grader stub until a
-  real acceptance command is supplied).
-
-## [7.9.1] - 2026-05-30
-
-### Fixed
-- Proof-of-run council section was blank on real runs. The generator read the
-  per-verdict field as `verdict`/`decision` and expected flat
-  `council/votes/*.json` files, but completion-council.sh actually writes the
-  outcome as `result` (APPROVED/REJECTED) in `verdicts[]` plus aggregate
-  `approve_votes`/`reject_votes` in `council/state.json`, with per-iteration
-  detail under `council/votes/iteration-N/`. The proof's council verdict and
-  reviewer rows therefore came out empty, blanking the central trust signal on
-  every real proof page. The generator now reads `result`, derives the
-  approve/reject ratio and threshold from the aggregate, and synthesizes a
-  council-tally row when no flat per-reviewer files exist. Caught by R1
-  real-user UAT. Added regression tests for the real APPROVED and REJECTED
-  council shapes (tests/test_proof_generator.py).
-
-## [7.9.0] - 2026-05-30
-
-### Added
-- Shareable proof-of-run (R1 of the competitive arc). Every run now emits a
