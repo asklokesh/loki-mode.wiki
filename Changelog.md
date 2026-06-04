@@ -15,6 +15,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.18.0] - 2026-06-03
+
+### Fixed
+- Dashboard standalone pages (Trust Trajectory, Cost, Proofs) now match the
+  dashboard's cream/serif design language instead of a clashing dark theme.
+  They were hardcoded dark and looked like a different product when embedded in
+  the SPA. The trust panel (shown in an iframe) also follows the SPA's manual
+  Dark toggle now: the SPA passes the active theme to the iframe and re-points
+  it on toggle, so light/dark stays consistent across the whole dashboard.
+- Wiki "Ask" no longer fails with "Request timeout". The dashboard's API client
+  had a fixed 10s timeout, but the cited Q&A shells out to the model and can
+  take minutes. The ask call now allows 200s (longer than the server's own
+  cap), so the server decides when to give up, not the client.
+- Five more long-running dashboard actions got matching client timeouts so they
+  no longer abort early: quality scan (300s), memory consolidate (120s),
+  learning aggregate (60s), memory retrieve (30s), and registry sync (45s).
+- Fresh-repo console noise eliminated. On a brand-new project with no `.loki`
+  data, opening the Wiki panel flooded the browser console with 404s and
+  AbortErrors. Wiki section views now show a clean "no wiki generated yet"
+  message instead of fetching missing data, the server returns a soft empty
+  state instead of a 404, and a notification action no longer leaks an
+  unhandled rejection. A section tab clicked while the wiki list is still
+  loading now resolves correctly once the list arrives (no stuck spinner).
+
+### Internal
+- New fresh-repo integrated UI harness (`tests/e2e/dashboard-fresh-repo.mjs` +
+  `scripts/run-dashboard-fresh-repo-harness.sh`, wired into `local-ci`). It
+  boots the dashboard against a fresh repo (no `.loki`) and drives a real
+  browser to assert no cold-load console 404s/AbortErrors and that the trust
+  iframe matches the SPA theme in both light and after the Dark toggle. This
+  closes the verification gap that let the above bugs ship: prior checks ran
+  against seeded data in isolation and never exercised the real first-run path.
+- Removed stray test artifacts accidentally committed in v6.50.0
+  (`.loki-test-tmp/`) and added it to `.gitignore`.
+
 ## [7.17.1] - 2026-06-03
 
 ### Fixed
@@ -119,38 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `loki trust` (`--json`): the across-runs trajectory with a per-axis direction
   (improving / regressing / stable, polarity-aware so "fewer iterations" reads
   as improving) and a one-line verdict. Distinct from `loki kpis` (single-run
-  snapshot), which gains a see-also pointer.
-- `/api/trust/trajectory` endpoint + a `/trust` dashboard panel with sparklines,
-  plus a `trust_update` WebSocket push (mirrors the R3 cost pattern) so the panel
-  updates live.
-
-### Notes
-- Honest data: derived only from `.loki/proofs/<run_id>/proof.json`; with fewer
-  than two runs it says "not enough history yet" rather than inventing a trend,
-  it shows a DECLINING trajectory when the data declines (not a feel-good
-  always-up chart), and the human-interventions axis is explicitly marked
-  unavailable until a per-run intervention counter exists (no fabricated number).
-- Council: 3-of-3 unanimous (round 1). bash and Bun share one derivation (the
-  bash command and dashboard call the same Python module; the Bun command mirrors
-  it byte-for-byte). No duplication of kpis.
-- NOT yet wired: the human-interventions axis (lights up automatically once a
-  per-run intervention count lands in proof.json).
-
-## [7.15.0] - 2026-05-30
-
-### Added
-- Open-core hooks (R9 of the competitive arc): the seams for hosted + enterprise
-  + paid plans WITHOUT gating any existing free feature or faking a service.
-  Loki stays fully functional open-source with zero hosted backend.
-- `loki proof share --hosted <id>`: publishes the already-redacted proof artifact
-  to an operator-supplied `LOKI_HOSTED_ENDPOINT` (both bash and Bun routes). With
-  no endpoint set, it prints an honest "no official hosted backend yet; set
-  LOKI_HOSTED_ENDPOINT or use a gist" message and exits non-zero. It never
-  fabricates a URL and only reports the URL the operator endpoint returns.
-- Tier seam (`LOKI_TIER`, default `oss`; `LOKI_LICENSE_KEY` optional): a no-op
-  ALLOW for OSS, wired ONLY into the opt-in `--hosted` seam, never into any free
-  command. License verification is a documented stub (no backend yet).
-- docs/OPEN-CORE-BOUNDARY.md: the explicit free-forever vs hosted/paid boundary,
-  with a binding commitment never to move an existing free feature behind a
-  paywall.
-
