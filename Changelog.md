@@ -15,6 +15,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.18.1] - 2026-06-04
+
+### Fixed
+- `loki doctor` now emits byte-identical output on the bash route and the Bun
+  route when `ANTHROPIC_BASE_URL` is set. Phase I (v7.5.25) added the
+  alt-provider routing detection block (OpenRouter, Ollama, LiteLLM,
+  self-hosted) to the Bun doctor only; the bash route lagged and printed two
+  fewer lines (`PASS ANTHROPIC_BASE_URL: <endpoint>` and the
+  `WARN LOKI_MODEL_OVERRIDE not set` advisory). The bash doctor
+  (`autonomy/loki` `cmd_doctor`) now carries the same detection block, so the
+  bun-parity matrix in `scripts/local-ci.sh` stays green when
+  `ANTHROPIC_BASE_URL` is present in the environment. The divergence only
+  surfaced locally (CI has no `ANTHROPIC_BASE_URL`), but it was a real
+  cross-route parity bug. Added doctor-output regression tests to
+  `tests/test-anthropic-base-url.sh`.
+
 ## [7.18.0] - 2026-06-03
 
 ### Fixed
@@ -138,19 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   across lines) and regex escapes (`\*`, `\[`, `\s`, `\d`, `\/`) were stripped
   (corrupting the markdown renderer's patterns, e.g. `/\*\*..\*\*/` emitted as
   `/**..**/`). Escaped these to `\\n` / `\\*` etc. so they survive into the
-  output. This was a PRE-EXISTING bug (present before v7.8.3), found by a
-  real-user Playwright sweep of the dashboard. All inline scripts now parse with
-  zero errors; the dashboard root and the cost / trust / proofs panels render
-  clean (0 console/page errors), verified in a headless browser.
-
-## [7.16.0] - 2026-05-30
-
-### Added
-- Visible trust trajectory (R4 of the competitive arc): a per-project view of
-  whether the agent is earning autonomy over time, derived from real run history
-  (council pass-rate, quality-gate pass-rate, iterations-to-completion, and a
-  human-interventions axis). The story no competitor tells: you see Loki getting
-  more (or less) trustworthy on YOUR repo.
-- `loki trust` (`--json`): the across-runs trajectory with a per-axis direction
-  (improving / regressing / stable, polarity-aware so "fewer iterations" reads
-  as improving) and a one-line verdict. Distinct from `loki kpis` (single-run
