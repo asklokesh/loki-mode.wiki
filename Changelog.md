@@ -15,6 +15,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.19.0] - 2026-06-07
+
+### Added
+- Failure-memory loop (default-on, opt out with `LOKI_FAILURE_MEMORY=0`). Loki
+  now learns from its own failures within a run so it stops repeating the same
+  mistake. When an iteration fails, the scrubbed crash record (or, when
+  telemetry is off, a synthesized record from non-sensitive fields only) is
+  mapped to an `ErrorEntry` on that iteration's episode. The next iteration's
+  prompt then carries a "PAST FAILURES TO AVOID:" block built from the most
+  recent failure lessons (sorted by true wall-clock timestamp, capped at 3), so
+  the agent sees what it just got wrong. Local, zero new setup, zero network.
+  Builds on the v7.18.2 crash capture; reuses the existing memory schemas,
+  storage, and retrieval. No new scrubbing: every injected value comes from the
+  already-whitelisted crash record or non-sensitive fallback fields, so
+  docs/PRIVACY.md is preserved.
+
+### NOT tested in this release (honest disclosure)
+- No live multi-iteration autonomous run validating that the injected lesson
+  measurably changes the next iteration's behavior; verification is via the
+  module-level loop (crash -> ErrorEntry -> recency read -> injected block) and
+  integration tests, not an end-to-end build.
+- Lesson usefulness is heuristic. `ErrorEntry.resolution` is not auto-derived,
+  so a lesson states what failed, not a proven fix.
+- The cross-run `retrieve_anti_patterns` secondary rarely matches on local
+  setups (documented); the within-run loop is closed by the recency read, not
+  that secondary.
+- Crash-file-to-episode matching uses the most recent crash file; not tested
+  under many rapid same-iteration crashes.
+- The Bun route build_prompt is an intentional stub; this is a bash-route
+  feature with prompt parity preserved (no Bun change).
+
 ## [7.18.3] - 2026-06-06
 
 ### Changed
@@ -123,34 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scripts/run-dashboard-fresh-repo-harness.sh`, wired into `local-ci`). It
   boots the dashboard against a fresh repo (no `.loki`) and drives a real
   browser to assert no cold-load console 404s/AbortErrors and that the trust
-  iframe matches the SPA theme in both light and after the Dark toggle. This
-  closes the verification gap that let the above bugs ship: prior checks ran
-  against seeded data in isolation and never exercised the real first-run path.
-- Removed stray test artifacts accidentally committed in v6.50.0
-  (`.loki-test-tmp/`) and added it to `.gitignore`.
-
-## [7.17.1] - 2026-06-03
-
-### Fixed
-- Proof-of-run (R1) now records the raw one-line brief from
-  `loki start "<brief>"`. Previously the inline brief was dropped and the proof
-  page showed "No brief recorded" with source "codebase-analysis", even though
-  the user gave a clear one-liner. The brief is written to `.loki/state/brief.txt`
-  at brief-mode dispatch and surfaced verbatim in the proof (source "brief"),
-  which is a stronger, more honest shareable artifact than the synthesized PRD.
-  The marker is cleared at the start of every run so a later PRD or
-  codebase-analysis run can never inherit a stale brief label. The brief still
-  flows through the R1 redaction chokepoint before any published artifact, so a
-  secret typed into a brief is redacted in the shared proof and gist.
-- `loki proof share` gist URL no longer includes gh progress chatter: the
-  uploader captured `gh gist create` stdout and stderr together, folding the
-  multi-line progress text into the gist URL, the "Shared:" line, the
-  ready-to-post hook, and `LOKI_LAST_GIST_URL`. stdout (the permalink) and
-  stderr (progress) are now captured separately and the clean URL is extracted.
-- `loki wiki generate [path]` accepts the documented positional path argument.
-  The help text and design doc advertised it but argparse only defined `--root`,
-  so a positional path errored with "unrecognized arguments". The positional now
-  takes precedence over `--root`; `--root` and bare-cwd invocations are
-  unchanged.
-- Benchmark Claude Code adapter default model changed from the stale
-  `claude-sonnet-4` alias (HTTP 404 on current CLI) to the rolling `sonnet`
