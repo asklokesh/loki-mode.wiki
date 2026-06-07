@@ -15,6 +15,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.19.2] - 2026-06-07
+
+### Added
+- Uncertainty-gated escalation (default-on, opt out with
+  `LOKI_UNCERTAINTY_ESCALATION=0`). When Loki looks stuck, it now proactively
+  escalates to the human (writes a structured handoff, fires an intervention
+  notification, drops a `.loki/signals/UNCERTAINTY_ESCALATION` marker, and
+  touches `.loki/PAUSE`) instead of silently burning iterations until
+  max-iterations. The trigger reuses three signals already in the loop, with no
+  new metacognition: P1 the circuit-breaker no-change counter, P2 diff-hash
+  oscillation (a recurrence A -> B -> A, NOT a trivial A -> A repeat, which is
+  P1's territory), and P3 a persistent council split (trailing rounds rejected
+  with at least one approver). Escalation fires only when at least two of the
+  three co-occur for N consecutive rounds (`LOKI_UNCERTAINTY_ROUNDS`, default 2),
+  so a single noisy proxy cannot escalate alone, and it debounces to once per
+  stuck-episode (re-arms when the co-occurrence clears) so it never spams. When
+  it fires it prints a loud terminal line naming the opt-out.
+
+### NOT tested in this release (honest disclosure)
+- Default autonomy mode is "perpetual", where `.loki/PAUSE` auto-clears, so by
+  DEFAULT this feature is NOTIFY-ONLY: it surfaces the stuck state and saves a
+  handoff but does not halt the run. It halts only in checkpoint/supervised
+  modes. This is disclosed at the escalation site and in the docs.
+- The three proxies are heuristics, not true metacognition: they can false-fire
+  (escalate when Loki is actually fine) and miss (stay quiet when it is stuck).
+  The 2-of-3 + N-round gate reduces but does not eliminate false fires.
+- P3 (council split) is stale between council votes (verdicts only append when
+  the council actually votes), so the split signal can lag.
+- No live multi-iteration autonomous run was used; verification is the decision
+  function against per-case throwaway fixtures (42 assertions, including a
+  pure-stagnation guard proving P2 does not fire without genuine oscillation)
+  plus an end-to-end decision-then-action behavioral check.
+- This is a bash-route feature (the completion council is bash-only).
+
 ## [7.19.1] - 2026-06-07
 
 ### Added
@@ -120,37 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `autonomy/lib/crash_redact.py`: the single scrubbing chokepoint. Whitelist-only
   emit (deny-by-default): only os, arch, loki_version, node_version, bun_version,
   error_class, stack_signature (symbol names only, no paths or line numbers),
-  rarv_phase, exit_code, friction_kind, project_id_hash, fingerprint,
-  rules_version, redactions_count, captured_at. Free-text fields (prompts,
-  diffs, file paths, source) are dropped, not redacted. Layers the existing
-  `proof_redact` rules plus crash-specific deny rules (emails, IPs, repo names),
-  and sanitizes error_class / rarv_phase / exit_code so no secret can ride in a
-  whitelisted field. Fail-closed: if python3 is unavailable, no file is written.
-- `loki crash`: list, `loki crash show <id>`, `loki crash submit <id>` to
-  inspect and manually file local reports. `submit` prints a prefilled GitHub
-  issue URL and the exact scrubbed payload; it sends nothing automatically.
-  Ported to both routes (bash `cmd_crash`, Bun `loki-ts/src/commands/crash.ts`)
-  with byte-identical output. Path-traversal guarded (ids with `/`, `\`, `..`,
-  or leading separators are rejected).
-- First-run disclosure: a one-time notice on first `loki start` describing what
-  is collected and how to opt out. Stored as a sentinel in `~/.loki/config`,
-  never re-shown.
-- `docs/PRIVACY.md`: honest disclosure of what is and is not collected.
-
-### Changed
-- Unified telemetry opt-out. `LOKI_TELEMETRY=off`, `loki telemetry off`,
-  `DO_NOT_TRACK=1`, and `LOKI_TELEMETRY_DISABLED=true` now ALL disable both the
-  new crash capture AND the existing PostHog usage telemetry
-  (`session_start` / `session_end` / install events). Previously the PostHog
-  client honored only `LOKI_TELEMETRY_DISABLED` / `DO_NOT_TRACK` and had no
-  first-run disclosure. One switch now gates every collection path on both
-  routes and in `bin/postinstall.js` and `dashboard/telemetry.py`.
-
-### NOT tested in this release (honest disclosure)
-- Network egress: none exists in Phase 0. The backend ingest, server-side
-  second scrub, dedup, and private-issue creation are future phases (1-2).
-- The autonomous reproduce / fix / PR loop is a future phase (3).
-- Cross-machine real-world fingerprint collision rates beyond the synthetic
-  two-machine fixtures.
-- The edge case where the opt-out is set via env var before the very first
-  `loki start`: the one-time disclosure still prints once in that case.
