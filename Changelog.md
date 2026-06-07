@@ -15,6 +15,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.19.3] - 2026-06-07
+
+### Added
+- Shareable proof-of-run: the proof HTML (`loki proof`) now renders a branded
+  in-page card (what was built, verified, cost, duration, with Loki/Autonomi
+  branding) and opt-in share buttons (X/Twitter, LinkedIn, Copy link). The
+  local proof file stays ZERO-EGRESS by default (the v7.18.2 posture): no
+  og:image, no external assets, no literal social URLs in the static HTML, and
+  no network call on load. Share intent URLs are assembled in JavaScript at
+  click time, so a button is inert until the user clicks it. The card and the
+  social hook render only from the already-redacted proof data, and an
+  operator-provided publish URL (`LOKI_PROOF_PUBLIC_URL`) is threaded through
+  the same redaction before it can appear anywhere. Opt out of the buttons with
+  `LOKI_PROOF_SHARE_BUTTONS=0`.
+
+### NOT tested in this release (honest disclosure)
+- A rich social-media preview (og:image) requires publishing to an
+  HTML-serving host that returns a public URL (the `LOKI_HOSTED_ENDPOINT`
+  seam). `loki proof share` to a GitHub Gist does NOT yield a rich preview: the
+  gist page serves GitHub's own preview tags and the raw file is served as
+  text/plain, which social scrapers do not parse. There is no official Loki
+  hosted backend yet; the seam is honest about this.
+- LinkedIn's share URL ignores prefilled text (it only scrapes the
+  destination's preview tags), so a LinkedIn preview depends entirely on the
+  hosted og:image being present. The X intent URL carries the prefilled hook.
+- Sharing is fully manual and opt-in; there is no automatic posting and no
+  hosted discovery gallery in this release.
+- Verification is the proof generator against per-case fixtures (41 assertions,
+  including the zero-egress self-containment guard and the
+  LOKI_PROOF_SHARE_BUTTONS opt-out being genuinely consumed), not a live
+  end-to-end published share.
+
 ## [7.19.2] - 2026-06-07
 
 ### Added
@@ -122,35 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   setups (documented); the within-run loop is closed by the recency read, not
   that secondary.
 - Crash-file-to-episode matching uses the most recent crash file; not tested
-  under many rapid same-iteration crashes.
-- The Bun route build_prompt is an intentional stub; this is a bash-route
-  feature with prompt parity preserved (no Bun change).
-
-## [7.18.3] - 2026-06-06
-
-### Changed
-- First-run experience: `loki` with no arguments now leads with a "New here?"
-  getting-started block (loki doctor, loki quick, loki demo, loki start) so a
-  new user has an obvious next step instead of a wall of 30+ commands. Reduces
-  time-to-first-value. Help text only, no behavior change.
-
-### Fixed
-- Honest `loki demo` description. The command help and the no-arg command list
-  previously called demo a "~60s simulated session," but `loki demo` runs a
-  real end-to-end build of a sample todo app. All three descriptions now say
-  "Build a sample todo app end to end (real run)" so the copy matches behavior.
-- The crash-report channel (`loki crash submit` prefilled GitHub issue URL, and
-  the references in docs/PRIVACY.md) now resolves: GitHub issues were
-  re-enabled on the repository, so the v7.18.2 crash-report promise works.
-
-## [7.18.2] - 2026-06-06
-
-### Added
-- Crash reporting Phase 0 (local-only, zero network egress). On an uncaught
-  exception, unhandled rejection, nonzero iteration exit, provider-spawn
-  exhaustion, rate-limit failover exhaustion, or repeated quality-gate failure,
-  Loki Mode writes a scrubbed diagnostic to
-  `.loki/crash/<fingerprint>-<ts>.json`. Nothing is sent anywhere in this phase.
-- `autonomy/lib/crash_redact.py`: the single scrubbing chokepoint. Whitelist-only
-  emit (deny-by-default): only os, arch, loki_version, node_version, bun_version,
-  error_class, stack_signature (symbol names only, no paths or line numbers),
