@@ -15,6 +15,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.18.3] - 2026-06-06
+
+### Changed
+- First-run experience: `loki` with no arguments now leads with a "New here?"
+  getting-started block (loki doctor, loki quick, loki demo, loki start) so a
+  new user has an obvious next step instead of a wall of 30+ commands. Reduces
+  time-to-first-value. Help text only, no behavior change.
+
+### Fixed
+- Honest `loki demo` description. The command help and the no-arg command list
+  previously called demo a "~60s simulated session," but `loki demo` runs a
+  real end-to-end build of a sample todo app. All three descriptions now say
+  "Build a sample todo app end to end (real run)" so the copy matches behavior.
+- The crash-report channel (`loki crash submit` prefilled GitHub issue URL, and
+  the references in docs/PRIVACY.md) now resolves: GitHub issues were
+  re-enabled on the repository, so the v7.18.2 crash-report promise works.
+
 ## [7.18.2] - 2026-06-06
 
 ### Added
@@ -137,20 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unchanged.
 - Benchmark Claude Code adapter default model changed from the stale
   `claude-sonnet-4` alias (HTTP 404 on current CLI) to the rolling `sonnet`
-  alias. The adapter already parametrizes the model; this only fixes the default.
-
-### Internal
-- local-ci hardening so the v7.16.1-class bug (a built dashboard SPA whose inline
-  JavaScript threw a SyntaxError while still serving HTTP 200 and passing every
-  presence check) cannot ship again: a new node-gated gate parses every inline
-  `<script>` block in `dashboard/static/index.html` (compile-only, never
-  executed; ES-module blocks are skipped to avoid false positives) and fails the
-  build on any syntax error. `tests/run-shellcheck.sh` now prunes
-  `.claude/worktrees/` so transient agent worktrees do not pollute the lint set.
-- This release is the close-out of a post-arc verification sweep: every shipped
-  arc feature (proof-of-run, benchmark harness, cost dashboard, zero-config first
-  run, auto-wiki + cited Q&A, 1-click rollback, open-core hooks, trust
-  trajectory, team assets, marketplace) was re-tested the way a user uses it
-  (fresh installs across npm/Docker/Homebrew, three-browser dashboard matrix,
-  interactive Playwright click-through, a real free-backend end-to-end run, real
-  gist/git-install/adapter checks, large-repo wiki). The four fixes above are the
