@@ -15,6 +15,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.19.4] - 2026-06-07
+
+### Fixed
+- `loki crash list` now lists crash reports, matching the bare `loki crash`
+  command. Previously only the bare form listed and `loki crash list` errored
+  with "Unknown crash subcommand", which a user mirroring `loki proof list` or
+  `loki memory list` would hit. Fixed on both routes (bash and Bun) with the
+  help text updated to show `(none) | list`. Found during real-user CLI QA of
+  the v7.19.x arc.
+- CI reliability: the `withFileLock` concurrency unit test no longer times out
+  on slow CI runners. The advisory file-lock backoff cap was tightened from
+  200ms to 50ms (a real throughput improvement under contention for the
+  parallel gate-failure call sites), the test polls faster, and it carries an
+  explicit generous per-test timeout. The static-analysis parallelism test now
+  gates its strict speedup assertion on CPU count, so it does not false-fail on
+  a single-core CI cell while still verifying parallelism on multi-core
+  machines. No product behavior change beyond the faster lock backoff.
+
 ## [7.19.3] - 2026-06-07
 
 ### Added
@@ -136,21 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   telemetry is off, a synthesized record from non-sensitive fields only) is
   mapped to an `ErrorEntry` on that iteration's episode. The next iteration's
   prompt then carries a "PAST FAILURES TO AVOID:" block built from the most
-  recent failure lessons (sorted by true wall-clock timestamp, capped at 3), so
-  the agent sees what it just got wrong. Local, zero new setup, zero network.
-  Builds on the v7.18.2 crash capture; reuses the existing memory schemas,
-  storage, and retrieval. No new scrubbing: every injected value comes from the
-  already-whitelisted crash record or non-sensitive fallback fields, so
-  docs/PRIVACY.md is preserved.
-
-### NOT tested in this release (honest disclosure)
-- No live multi-iteration autonomous run validating that the injected lesson
-  measurably changes the next iteration's behavior; verification is via the
-  module-level loop (crash -> ErrorEntry -> recency read -> injected block) and
-  integration tests, not an end-to-end build.
-- Lesson usefulness is heuristic. `ErrorEntry.resolution` is not auto-derived,
-  so a lesson states what failed, not a proven fix.
-- The cross-run `retrieve_anti_patterns` secondary rarely matches on local
-  setups (documented); the within-run loop is closed by the recency read, not
-  that secondary.
-- Crash-file-to-episode matching uses the most recent crash file; not tested
