@@ -15,6 +15,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.20.0] - 2026-06-08
+
+### Changed
+- Positioning refresh across README, SKILL.md, wiki, and the installation guide.
+  Loki is now described as a spec-driven autonomous builder with a built-in
+  trust layer (verified completion), surfacing the RARV-C loop, 11 quality
+  gates, completion council, and the verified-completion evidence gate that were
+  previously buried as internal mechanics. The wording matches the gate's actual
+  behavior: an empty git diff against the run-start commit always blocks "done",
+  and a red test run blocks completion when a test runner ran. No product
+  behavior change.
+- MCP server advertising corrected. The README and wiki previously claimed "15
+  tools"; the server actually exposes 34 tools (26 in `mcp/server.py`, 7 magic
+  tools, 1 managed-memory tool), plus 3 resources and 2 prompts. Numbers
+  verified by counting registrations, not estimated.
+
+### Fixed
+- Benchmark table honesty. The SWE-bench row claimed "299/300 patches", which
+  read as a near-perfect resolution rate, but only patches were generated and
+  the official SWE-bench evaluator was never run (no pass-rate result exists).
+  It now reads "Not yet measured" with the exact reproduction command. The
+  HumanEval row keeps 162/164 (98.78%) and now cites its results file
+  (`benchmarks/results/humaneval-loki-results.json`) for provenance.
+
+### Notes
+- AGENTS.md support (reading AGENTS.md with a CLAUDE.md fallback) was scoped for
+  this release but deferred to a dedicated code release. Implementing it surfaced
+  a separate, pre-existing dual-route parity drift in the no-PRD codebase-analysis
+  prompt that must be reconciled first, rather than suppressed. Tracking it
+  separately keeps this release a clean, parity-neutral positioning change.
+
 ## [7.19.4] - 2026-06-07
 
 ### Fixed
@@ -123,34 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Stale-baseline bug on run 2+: a fresh `loki start` after a terminal run
-  (success, failure, or crash) now resets the iteration baseline so the
-  evidence gate diffs against the new run's HEAD, not the prior run's start SHA
-  (which would have made the gate toothless). Genuine resume states (paused,
-  interrupted, budget_exceeded, stopped) are deliberately preserved.
-- Removed two SC2034 dead variables in the gate (the linter was red); the block
-  decision is unchanged.
-
-### NOT tested in this release (honest disclosure)
-- The gate proves "something changed and tests pass", NOT PRD-semantic
-  correctness. A diff that compiles and is green but does not satisfy the spec
-  still passes the gate; the council vote is the semantic check, not this gate.
-- `tests_red` fires whenever a test runner ran and reported failure, including a
-  project that was ALREADY red before this run. That is the expected
-  false-block vector; the one-step `LOKI_EVIDENCE_GATE=0` opt-out at the block
-  site is the escape hatch.
-- No live end-to-end autonomous run was used to validate the gate; verification
-  is via the gate function against per-case throwaway git repos (33 assertions),
-  the two-run lifecycle test (16 assertions), and the completion-route test
-  (4 cases), all wired into the test suite.
-- The Bun route is unchanged for this gate (the completion council is
-  bash-only); this is a bash-route feature.
-
-## [7.19.0] - 2026-06-07
-
-### Added
-- Failure-memory loop (default-on, opt out with `LOKI_FAILURE_MEMORY=0`). Loki
-  now learns from its own failures within a run so it stops repeating the same
-  mistake. When an iteration fails, the scrubbed crash record (or, when
-  telemetry is off, a synthesized record from non-sensitive fields only) is
-  mapped to an `ErrorEntry` on that iteration's episode. The next iteration's
-  prompt then carries a "PAST FAILURES TO AVOID:" block built from the most
