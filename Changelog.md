@@ -15,6 +15,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.21.0] - 2026-06-08
+
+### Added
+- AGENTS.md support. Loki now points the agent at `AGENTS.md` in the repository
+  root for build, test, and style conventions, falling back to `CLAUDE.md` when
+  AGENTS.md is absent (nearest-file-wins, never merged). AGENTS.md is the
+  emerging cross-tool agent-config standard (read by Claude Code, Codex, Cursor,
+  Aider, and others), so repos that adopt it now drive Loki without a
+  Loki-specific config. The instruction line is byte-identical across the bash
+  and Bun routes; the layered project-graph walker (`autonomy/lib/project-graph.sh`)
+  prefers AGENTS.md over CLAUDE.md at each directory layer. Three new tests cover
+  the walker precedence, prompt emission, and cross-route byte-parity.
+
+### Fixed
+- Dual-route parity: the Bun route's no-PRD `CODEBASE_ANALYSIS_MODE` instruction
+  was still the pre-v7.8.1 short prompt while the bash route had the v7.8.1
+  three-pass version. The byte-exact fixture corpus masked this because both the
+  Bun constant and the gold fixtures held the same stale string. The Bun
+  `ANALYSIS_INSTRUCTION` is now byte-identical to the bash route, and the no-PRD
+  fixtures were regenerated from the canonical bash output. No fixtures are
+  suppressed (`KNOWN_FAILING_FIXTURES` stays empty); parity is genuinely green.
+
 ## [7.20.0] - 2026-06-08
 
 ### Changed
@@ -132,25 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [7.19.1] - 2026-06-07
 
-### Added
-- Verified-completion evidence gate (default-on, opt out with
-  `LOKI_EVIDENCE_GATE=0`). Loki no longer accepts a "done" claim without real
-  evidence: the completion council blocks completion unless there is a nonzero
-  git diff vs the run-start SHA (something was actually shipped) AND tests are
-  green. This kills fabricated completion. The gate runs on BOTH completion
-  paths: the interval-gated council path AND the default completion-promise
-  route (an agent invoking `loki_complete_task` or emitting the promise text),
-  so a self-asserted "done" with an empty diff or red tests cannot slip through.
-  Diff evidence is the union of committed, staged, unstaged, and untracked work
-  (`--exclude-standard`, so gitignored build artifacts do not count), with
-  Loki's own `.loki/` runtime state excluded so it is never mistaken for shipped
-  work. Inconclusive cases (no git repo, no baseline, no test-results file,
-  `runner=none`) pass through and never false-block a legitimate first run. When
-  the gate blocks, it prints the reason and the `LOKI_EVIDENCE_GATE=0` opt-out
-  to the terminal AND surfaces it in the dashboard (`/api/council/gate` now
-  reports an `evidence` block; the Quality Gates panel shows a banner).
-- Bounded by design: a persistent block keeps iterating only up to
-  `MAX_ITERATIONS`, then stops cleanly. It can never hang.
-
-### Fixed
-- Stale-baseline bug on run 2+: a fresh `loki start` after a terminal run
