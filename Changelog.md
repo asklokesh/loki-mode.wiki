@@ -15,6 +15,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.27.0] - 2026-06-09
+
+### Added
+- `loki verify [base-ref]`: standalone deterministic verification of any branch or PR diff.
+  Runs build, tests, and static analysis scoped to changed files; diff-scoped secret scan;
+  dependency audit. Exit codes: 0 VERIFIED / 1 CONCERNS / 2 BLOCKED for CI gating.
+  Machine-readable evidence written to `.loki/verify/evidence.json` and `report.md`.
+  Inconclusive evidence is never reported VERIFIED. Empty diffs yield CONCERNS. Bare
+  root-level test files are detected so discoverable tests are never silently skipped.
+  No LLM review in this MVP (stated in help text). Tests: 11/11.
+- `loki trust-metrics`: aggregates evidence-gate block rate, per-gate failure distribution
+  (median and p90), council rejection/split rate, and cost-per-verified-task from a new
+  durable append-only `.loki/metrics/trust-events.jsonl`. Honesty rule: un-instrumented
+  projects report `available: false`, never fabricated zeros. Tests: 12/12;
+  evidence-gate regression suite: 33/33.
+- Provider honesty labels. Claude Code is labeled Tier 1 E2E-verified primary. Codex,
+  Cline, and Aider are labeled Experimental. Codex harness fixed: `--skip-git-repo-check`
+  added at all invocation sites (previously hard-failed on fresh non-git directories).
+  Documented CLI flags corrected (`cline -y`).
+- Live App Preview iframe reloads when the app's healthcheck flips to serving. Previously
+  an iframe loaded during the app boot window stayed blank for the entire session.
+
+### Changed
+- Presentation deck rebranded to Autonomi (Autonomi's Loki Mode; roles/domains framing;
+  provider tiering; Autonomi Cloud coming-soon notice); GIF regenerated.
+- Runtime section updated: the v8-Bun-only promise openly superseded by the
+  stable-engine decision (bash engine frozen as stable core; new surfaces are
+  TypeScript-first wrappers).
+
 ## [7.26.0] - 2026-06-09
 
 ### Added
@@ -125,32 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Incremental code-index freshness. `tools/index-codebase.py --changed`
   re-indexes only files that changed (mtime or content hash) and deletes orphan
   chunks left by renamed or removed functions, fixing stale hits after refactors.
-  A manifest at `.loki/state/code-index-manifest.json` tracks per-file state. The
-  MCP code-search tools now report `stale` / `stale_files`; opt-in
-  `LOKI_CODE_INDEX_AUTOREINDEX=1` reindexes on demand (default is warn-if-stale).
-- Dynamic resource-aware session concurrency. Opt-in `LOKI_DYNAMIC_CONCURRENCY=1`
-  makes the parallel-session cap adapt to machine load: it reads
-  `.loki/state/resources.json` and scales the cap down under high CPU or memory,
-  always clamped to [1, ceiling], never above the configured maximum. Knobs:
-  `LOKI_MAX_PARALLEL_SESSIONS_CEILING`, `LOKI_CONCURRENCY_CPU_THRESHOLD` (85),
-  `LOKI_CONCURRENCY_MEM_THRESHOLD` (85), `LOKI_CONCURRENCY_CRITICAL_THRESHOLD`
-  (95). Default off: behavior is identical to before unless explicitly enabled. A
-  supervisor/judge pattern (CONTINUE / COMPLETE / ESCALATE / PIVOT) is documented
-  in skills/parallel-workflows.md with an honest scaling ceiling (dozens of
-  adaptive concurrent sessions on a local machine, not thousands).
-
-### Fixed
-- CI reliability: the CLI command test (tests/test-cli-commands.sh) no longer
-  false-fails on a loaded runner. The pattern check piped output into `grep -q`,
-  which exits on first match and kills the upstream `echo` with SIGPIPE ("write
-  error: Broken pipe"); on a slow CI cell that broken-pipe exit was misread as a
-  no-match. It now uses a race-free in-shell case-insensitive match. This is what
-  turned the v7.22.0 Tests workflow red on one matrix cell (the product artifacts
-  were correct; only the test harness raced).
-
-## [7.22.0] - 2026-06-09
-
-### Added
-- Delegate then notify on done. When a background run (`loki start --bg`)
-  finishes, Loki now writes a durable completion summary and fires a local
-  desktop notification, so you can delegate a run, walk away, and be told when
