@@ -15,6 +15,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.25.0] - 2026-06-09
+
+### Added
+- Auto-open dashboard on `loki start`. For interactive foreground sessions Loki
+  now opens the dashboard in the default browser automatically after the run
+  starts. The behavior is cross-platform (macOS `open`, Linux
+  `xdg-open`/`wslview`, Windows `start`) and is automatically skipped when
+  running in CI (`CI=true`), with `--detach` / `--background`, over SSH without
+  a TTY, or with piped stdin. Set `LOKI_NO_AUTO_OPEN=1` to opt out entirely.
+- Live-app banner in the run completion summary. `.loki/COMPLETION.txt` now
+  includes a "Your app is live at <url>" line (the locally-running app URL) plus
+  the dashboard URL when the built app is still running at the time the run
+  closes. Users see exactly where to try what Loki just built without hunting
+  through logs.
+- Native Claude Code resilience flags on every autonomous iteration. The RARV
+  loop now passes `--effort` (adaptive reasoning matched to the current RARV
+  phase: `low` for Haiku-tier utility steps, `medium` for standard iterations,
+  `high` for planning and critical-path phases), `--max-budget-usd` (a per-call
+  cost backstop to prevent runaway spending on a single iteration), and
+  `--fallback-model` (automatic model failover when the primary model is
+  overloaded or unavailable) on each provider invocation. Each flag is gated on
+  CLI support detection and an individual opt-out env var
+  (`LOKI_AUTO_EFFORT=off`, `LOKI_AUTO_BUDGET=off`, `LOKI_AUTO_FALLBACK=off`).
+  Loki's deterministic trust and verification gates (RARV-C closure, 11 quality
+  gates, completion council, verified-completion evidence gate) are unchanged.
+
+### Notes
+- The auto-open behavior adds no network calls and no vendor dependency. It is
+  a local `open`/`xdg-open`/`start` invocation only.
+- The `--effort` mapping follows the existing RARV tier definitions: tier 1
+  (Opus/planning) maps to `high`, tier 2 (Sonnet/development) maps to `medium`,
+  tier 3 (Haiku/parallelization) maps to `low`. Tiers are unchanged.
+
 ## [7.24.0] - 2026-06-09
 
 ### Added
@@ -121,36 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   AGENTS.md is absent (nearest-file-wins, never merged). AGENTS.md is the
   emerging cross-tool agent-config standard (read by Claude Code, Codex, Cursor,
   Aider, and others), so repos that adopt it now drive Loki without a
-  Loki-specific config. The instruction line is byte-identical across the bash
-  and Bun routes; the layered project-graph walker (`autonomy/lib/project-graph.sh`)
-  prefers AGENTS.md over CLAUDE.md at each directory layer. Three new tests cover
-  the walker precedence, prompt emission, and cross-route byte-parity.
-
-### Fixed
-- Dual-route parity: the Bun route's no-PRD `CODEBASE_ANALYSIS_MODE` instruction
-  was still the pre-v7.8.1 short prompt while the bash route had the v7.8.1
-  three-pass version. The byte-exact fixture corpus masked this because both the
-  Bun constant and the gold fixtures held the same stale string. The Bun
-  `ANALYSIS_INSTRUCTION` is now byte-identical to the bash route, and the no-PRD
-  fixtures were regenerated from the canonical bash output. No fixtures are
-  suppressed (`KNOWN_FAILING_FIXTURES` stays empty); parity is genuinely green.
-
-## [7.20.0] - 2026-06-08
-
-### Changed
-- Positioning refresh across README, SKILL.md, wiki, and the installation guide.
-  Loki is now described as a spec-driven autonomous builder with a built-in
-  trust layer (verified completion), surfacing the RARV-C loop, 11 quality
-  gates, completion council, and the verified-completion evidence gate that were
-  previously buried as internal mechanics. The wording matches the gate's actual
-  behavior: an empty git diff against the run-start commit always blocks "done",
-  and a red test run blocks completion when a test runner ran. No product
-  behavior change.
-- MCP server advertising corrected. The README and wiki previously claimed "15
-  tools"; the server actually exposes 34 tools (26 in `mcp/server.py`, 7 magic
-  tools, 1 managed-memory tool), plus 3 resources and 2 prompts. Numbers
-  verified by counting registrations, not estimated.
-
-### Fixed
-- Benchmark table honesty. The SWE-bench row claimed "299/300 patches", which
-  read as a near-perfect resolution rate, but only patches were generated and
