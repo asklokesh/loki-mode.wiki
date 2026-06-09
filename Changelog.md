@@ -15,6 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.23.1] - 2026-06-09
+
+### Fixed
+- CI reliability: tests/test-delegate-notify.sh no longer false-fails on a CI
+  runner whose git default branch is "master". The test git-inits a temp repo
+  and asserted the notification body contained "main", but `git init` uses the
+  host default branch (main on newer git, master on older runners), so the
+  assertion failed on the runner even though the product correctly reported the
+  real branch. The test now forces a deterministic branch (git branch -m main)
+  after the first commit. Product behavior is unchanged; this only de-flakes the
+  test. This is what kept the v7.23.0 Tests workflow red on the Shell tests job.
+
 ## [7.23.0] - 2026-06-09
 
 ### Added
@@ -142,15 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   parallel gate-failure call sites), the test polls faster, and it carries an
   explicit generous per-test timeout. The static-analysis parallelism test now
   gates its strict speedup assertion on CPU count, so it does not false-fail on
-  a single-core CI cell while still verifying parallelism on multi-core
-  machines. No product behavior change beyond the faster lock backoff.
-
-## [7.19.3] - 2026-06-07
-
-### Added
-- Shareable proof-of-run: the proof HTML (`loki proof`) now renders a branded
-  in-page card (what was built, verified, cost, duration, with Loki/Autonomi
-  branding) and opt-in share buttons (X/Twitter, LinkedIn, Copy link). The
-  local proof file stays ZERO-EGRESS by default (the v7.18.2 posture): no
-  og:image, no external assets, no literal social URLs in the static HTML, and
-  no network call on load. Share intent URLs are assembled in JavaScript at
