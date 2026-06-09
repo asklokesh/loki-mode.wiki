@@ -15,6 +15,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.24.0] - 2026-06-09
+
+### Added
+- Live App Preview panel in the dashboard. While a `loki start` run is in
+  progress the dashboard now embeds the locally-running app (served by the
+  existing app-runner) in an iframe so users can interact with it immediately,
+  without leaving the dashboard. The panel includes a status badge (running /
+  stopped / error), a toolbar with Refresh, Open-in-browser, and Restart
+  buttons, and a crash error banner with a redacted technical-details disclosure
+  widget.
+- `loki preview` command (alias `loki open`). Prints the running app URL to
+  stdout and opens it in the default browser. Works whether or not the dashboard
+  is open.
+- `GET /api/app-runner/errors` endpoint. Returns a redacted error summary for
+  the current session. Raw stack traces and absolute paths are stripped before
+  the response leaves the server, so only developer-relevant context is
+  surfaced.
+- Log redaction for `GET /api/app-runner/logs`. The logs endpoint now applies
+  the same redaction filter as the new errors endpoint, closing a pre-existing
+  raw-log information-leak.
+
+### Notes
+- The Live App Preview is entirely local-first: the iframe points at
+  `localhost`, not any hosted service. This closes the "spin up UI to try it"
+  gap that cloud builders such as Replit/Lovable/Bolt have, while preserving
+  Loki Mode's local-first and no-vendor-lock architecture.
+
 ## [7.23.1] - 2026-06-09
 
 ### Fixed
@@ -127,30 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Benchmark table honesty. The SWE-bench row claimed "299/300 patches", which
   read as a near-perfect resolution rate, but only patches were generated and
-  the official SWE-bench evaluator was never run (no pass-rate result exists).
-  It now reads "Not yet measured" with the exact reproduction command. The
-  HumanEval row keeps 162/164 (98.78%) and now cites its results file
-  (`benchmarks/results/humaneval-loki-results.json`) for provenance.
-
-### Notes
-- AGENTS.md support (reading AGENTS.md with a CLAUDE.md fallback) was scoped for
-  this release but deferred to a dedicated code release. Implementing it surfaced
-  a separate, pre-existing dual-route parity drift in the no-PRD codebase-analysis
-  prompt that must be reconciled first, rather than suppressed. Tracking it
-  separately keeps this release a clean, parity-neutral positioning change.
-
-## [7.19.4] - 2026-06-07
-
-### Fixed
-- `loki crash list` now lists crash reports, matching the bare `loki crash`
-  command. Previously only the bare form listed and `loki crash list` errored
-  with "Unknown crash subcommand", which a user mirroring `loki proof list` or
-  `loki memory list` would hit. Fixed on both routes (bash and Bun) with the
-  help text updated to show `(none) | list`. Found during real-user CLI QA of
-  the v7.19.x arc.
-- CI reliability: the `withFileLock` concurrency unit test no longer times out
-  on slow CI runners. The advisory file-lock backoff cap was tightened from
-  200ms to 50ms (a real throughput improvement under contention for the
-  parallel gate-failure call sites), the test polls faster, and it carries an
-  explicit generous per-test timeout. The static-analysis parallelism test now
-  gates its strict speedup assertion on CPU count, so it does not false-fail on
