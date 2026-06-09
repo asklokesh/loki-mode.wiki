@@ -15,6 +15,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.23.0] - 2026-06-09
+
+### Added
+- Hybrid codebase search: `loki code search "<query>"`. Combines ripgrep keyword
+  matching with ChromaDB semantic search via reciprocal-rank fusion (deduped by
+  file:line), with token-budget-aware output. Flags: --grep-only, --semantic-only,
+  --budget N, --top N, --json. When ChromaDB is unavailable it degrades to a
+  grep-only result instead of failing, so search always returns something.
+- Incremental code-index freshness. `tools/index-codebase.py --changed`
+  re-indexes only files that changed (mtime or content hash) and deletes orphan
+  chunks left by renamed or removed functions, fixing stale hits after refactors.
+  A manifest at `.loki/state/code-index-manifest.json` tracks per-file state. The
+  MCP code-search tools now report `stale` / `stale_files`; opt-in
+  `LOKI_CODE_INDEX_AUTOREINDEX=1` reindexes on demand (default is warn-if-stale).
+- Dynamic resource-aware session concurrency. Opt-in `LOKI_DYNAMIC_CONCURRENCY=1`
+  makes the parallel-session cap adapt to machine load: it reads
+  `.loki/state/resources.json` and scales the cap down under high CPU or memory,
+  always clamped to [1, ceiling], never above the configured maximum. Knobs:
+  `LOKI_MAX_PARALLEL_SESSIONS_CEILING`, `LOKI_CONCURRENCY_CPU_THRESHOLD` (85),
+  `LOKI_CONCURRENCY_MEM_THRESHOLD` (85), `LOKI_CONCURRENCY_CRITICAL_THRESHOLD`
+  (95). Default off: behavior is identical to before unless explicitly enabled. A
+  supervisor/judge pattern (CONTINUE / COMPLETE / ESCALATE / PIVOT) is documented
+  in skills/parallel-workflows.md with an honest scaling ceiling (dozens of
+  adaptive concurrent sessions on a local machine, not thousands).
+
+### Fixed
+- CI reliability: the CLI command test (tests/test-cli-commands.sh) no longer
+  false-fails on a loaded runner. The pattern check piped output into `grep -q`,
+  which exits on first match and kills the upstream `echo` with SIGPIPE ("write
+  error: Broken pipe"); on a slow CI cell that broken-pipe exit was misread as a
+  no-match. It now uses a race-free in-shell case-insensitive match. This is what
+  turned the v7.22.0 Tests workflow red on one matrix cell (the product artifacts
+  were correct; only the test harness raced).
+
 ## [7.22.0] - 2026-06-09
 
 ### Added
@@ -120,37 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   local proof file stays ZERO-EGRESS by default (the v7.18.2 posture): no
   og:image, no external assets, no literal social URLs in the static HTML, and
   no network call on load. Share intent URLs are assembled in JavaScript at
-  click time, so a button is inert until the user clicks it. The card and the
-  social hook render only from the already-redacted proof data, and an
-  operator-provided publish URL (`LOKI_PROOF_PUBLIC_URL`) is threaded through
-  the same redaction before it can appear anywhere. Opt out of the buttons with
-  `LOKI_PROOF_SHARE_BUTTONS=0`.
-
-### NOT tested in this release (honest disclosure)
-- A rich social-media preview (og:image) requires publishing to an
-  HTML-serving host that returns a public URL (the `LOKI_HOSTED_ENDPOINT`
-  seam). `loki proof share` to a GitHub Gist does NOT yield a rich preview: the
-  gist page serves GitHub's own preview tags and the raw file is served as
-  text/plain, which social scrapers do not parse. There is no official Loki
-  hosted backend yet; the seam is honest about this.
-- LinkedIn's share URL ignores prefilled text (it only scrapes the
-  destination's preview tags), so a LinkedIn preview depends entirely on the
-  hosted og:image being present. The X intent URL carries the prefilled hook.
-- Sharing is fully manual and opt-in; there is no automatic posting and no
-  hosted discovery gallery in this release.
-- Verification is the proof generator against per-case fixtures (41 assertions,
-  including the zero-egress self-containment guard and the
-  LOKI_PROOF_SHARE_BUTTONS opt-out being genuinely consumed), not a live
-  end-to-end published share.
-
-## [7.19.2] - 2026-06-07
-
-### Added
-- Uncertainty-gated escalation (default-on, opt out with
-  `LOKI_UNCERTAINTY_ESCALATION=0`). When Loki looks stuck, it now proactively
-  escalates to the human (writes a structured handoff, fires an intervention
-  notification, drops a `.loki/signals/UNCERTAINTY_ESCALATION` marker, and
-  touches `.loki/PAUSE`) instead of silently burning iterations until
-  max-iterations. The trigger reuses three signals already in the loop, with no
-  new metacognition: P1 the circuit-breaker no-change counter, P2 diff-hash
-  oscillation (a recurrence A -> B -> A, NOT a trivial A -> A repeat, which is
