@@ -15,6 +15,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.26.0] - 2026-06-09
+
+### Added
+- Compose-first fullstack support. When a spec requires more than one service
+  (web + database + cache, etc.) the agent is now instructed via RUN_CONTRACT
+  to generate a 12-factor `docker-compose.yml` with a clearly-named primary web
+  service, healthchecks on every service, `depends_on` wiring, env-var config,
+  and a `.env.example`. Single-service apps continue to use a plain run command
+  with no forced Docker involvement.
+- Web-service URL routing in the Live App Preview. The app runner now identifies
+  the primary web service of a compose stack (by `loki.primary=true` label,
+  `web`/`app` service name, or common web ports) and surfaces that service's URL
+  in the Live App iframe. Previously the runner could accidentally surface a
+  database port as the app URL.
+- Service-aware health tracking. The Live App status now reflects the web
+  service's Docker healthcheck (`healthy`/`unhealthy`) rather than whether any
+  container in the stack is running. A dead or non-serving web service shows as
+  crashed even when the database remains up. The watchdog monitors compose stacks
+  by web-service health instead of a PID check (which was incorrect for
+  detached compose stacks).
+
+### Notes
+- All execution is local-first: the stack runs on the user's own machine via
+  Docker Compose with no hosted service and no vendor lock-in.
+- Single-service specs are unaffected. The compose path activates only when the
+  spec analysis concludes that multiple services are needed.
+
 ## [7.25.0] - 2026-06-09
 
 ### Added
@@ -127,30 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Delegate then notify on done. When a background run (`loki start --bg`)
   finishes, Loki now writes a durable completion summary and fires a local
   desktop notification, so you can delegate a run, walk away, and be told when
-  it is ready. This closes the "async agent" gap for Loki's local-only model
-  without any hosted backend or CI.
-  - Every terminal state notifies and records a summary: success, max-iterations,
-    stopped, failed, and genuinely-blocking pauses (the perpetual-mode auto-clear
-    pause is correctly NOT treated as terminal, so a mid-run pause never writes a
-    false "done" record).
-  - The summary is written to `.loki/COMPLETION.txt` (human-readable) and
-    `.loki/state/completion.json` (machine-readable): outcome, branch, files
-    changed, the exact `git diff` review command, and task counts. The files are
-    always written even when notifications are disabled (they are state, not a
-    ping), which is the reliable signal for a detached run with no terminal.
-  - Notifications are local OS calls only (macOS osascript, Linux notify-send),
-    gated by the existing `LOKI_NOTIFICATIONS` (default on). Zero network egress.
-  - Opt-in `LOKI_DELEGATE_BRANCH=1` isolates a run's work on a dedicated
-    `loki/delegate-<timestamp>` branch. Opt-in `LOKI_DELEGATE_PR=1` opens a local
-    pull request on completion (a `gh` call from your own machine, never CI, no
-    auto-merge), only when you are in a GitHub repo with `gh` authenticated.
-    Both default off; the network calls are bounded with a 30s timeout.
-
-## [7.21.0] - 2026-06-08
-
-### Added
-- AGENTS.md support. Loki now points the agent at `AGENTS.md` in the repository
-  root for build, test, and style conventions, falling back to `CLAUDE.md` when
-  AGENTS.md is absent (nearest-file-wins, never merged). AGENTS.md is the
-  emerging cross-tool agent-config standard (read by Claude Code, Codex, Cursor,
-  Aider, and others), so repos that adopt it now drive Loki without a
