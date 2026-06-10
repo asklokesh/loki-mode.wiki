@@ -15,6 +15,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.28.2] - 2026-06-10
+
+### Changed (first-run UX, from the 2026-06 user-shoes friction audit)
+- Bare `loki` now prints an 11-line newcomer landing (what Loki Mode is, the
+  three commands that matter, a provider-prerequisite pointer to `loki doctor`
+  placed before any paid action, and a cost-preview tip) instead of the
+  168-line full command table. `loki help` and `loki --help` are unchanged.
+- `loki doctor` timing label corrected from "(instant)" to "(a few seconds)"
+  (measured 3.2-4.4s across routes).
+- `loki dashboard start` and `loki web` each print one line distinguishing the
+  two browser UIs (run monitor on 57374 vs project web UI on 57375).
+- The bundled demo PRD (templates/simple-todo-app.md) now classifies SIMPLE
+  (score 0, ~4 iterations, ~$1.86 estimate) instead of COMPLEX (~$9.30),
+  matching what `loki demo` actually runs.
+- README "Get Started in 30 Seconds" leads with the 3-line happy path;
+  prerequisites collapse below it with an honest provider-CLI note.
+- 16 missing-required-argument usage errors standardized to exit 2 (was a mix
+  of 1): provider set, issue parse, issue view, run, issue, config set,
+  config get, quick, plan, notify, heal, migrate, and the enterprise token
+  subcommands. Help-flag exits are unchanged. Caller analysis confirmed no
+  internal consumer branches on the old code; exit 2 is the POSIX
+  usage-error convention.
+- Fixed a dead anchor: docs/alternative-installations.md pointed at a
+  nonexistent README #installation heading.
+
+### Tests
+- tests/test-cli-commands.sh: 23/23 on both routes. tests/test-plan-command.sh:
+  16/16. scripts/local-ci.sh: full run green.
+
 ## [7.28.1] - 2026-06-10
 
 ### Fixed
@@ -125,32 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Held-out reservations survive checklist regeneration honestly. A regenerated
   PRD/checklist orphans the reserved ids; previously the gate recorded PASS
   with zero matches and the build prompt stopped excluding anything (silent
-  loss of the whole guarantee in both directions). Stale reservations now
-  deterministically re-select (logged + heldout_stale trust event), partial
-  mismatches keep survivors with the drop logged, a zero-match gate records
-  STALE (never PASS), duplicate checklist ids skip reservation entirely, and
-  the checklist summary never collapses to empty for a non-empty checklist.
-- Both non-council completion routes re-verify the checklist once before
-  evaluating the council hard gates, so the evidence and held-out gates no
-  longer read stale verification statuses on the promise path.
-- A locked spec whose file was deleted now surfaces a Medium SPEC_DRIFT
-  finding instead of passing silently, and never falls back to comparing
-  against a different spec candidate.
-- `loki spec lock` on a repo with no commits records an honest `no-commits`
-  sentinel instead of the literal string "HEAD"; `loki grill` validates the
-  provider before logging that the interrogation is starting; a stale
-  held-out block file is removed on the NONE and STALE verdicts.
-
-### Tests
-- tests/test-heldout-evals.sh: 32/32. tests/test-spec.sh: 34/34.
-  tests/test-verify.sh: 11/11. tests/test-evidence-gate.sh: 48/48.
-  tests/test-completion-claim.sh: 10/10. tests/test-cost-capture.sh: 6/6.
-  tests/test-cli-commands.sh: 23/23 on both routes (Bun and
-  LOKI_LEGACY_BASH=1), including the new grill success-path regression test.
-  All suites wired into scripts/local-ci.sh (48 checks, full run green).
-
-## [7.27.0] - 2026-06-09
-
-### Added
-- `loki verify [base-ref]`: standalone deterministic verification of any branch or PR diff.
-  Runs build, tests, and static analysis scoped to changed files; diff-scoped secret scan;
