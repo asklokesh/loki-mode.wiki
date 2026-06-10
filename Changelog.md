@@ -15,6 +15,121 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.28.0] - 2026-06-10
+
+### Added
+- Held-out spec evals (anti-reward-hacking for the checklist, default-on when
+  reserved). Before the first verification, `checklist_select_heldout`
+  (`autonomy/prd-checklist.sh`) deterministically reserves a slice of checklist
+  items as held-out: `count = clamp(round(0.25 * N), 1, 5)` for checklists with
+  `N >= 4` items (smaller checklists reserve nothing). Selection is reproducible,
+  not random: items are ranked by `sha256(id)` and the first `count` are taken,
+  then written once to `.loki/checklist/held-out.json` (idempotent). Held-out
+  item IDs are excluded from everything the build loop sees (checklist summary,
+  visible counts, per-iteration checklist gate), so the build agent cannot tune
+  to those specific acceptance checks. The completion council evaluates them only
+  at the ship gate via `council_heldout_gate` (`autonomy/completion-council.sh`),
+  wired into `council_evaluate` and into both non-council completion routes in
+  `autonomy/run.sh` (the completion-promise route and the force-review route). A
+  held-out item whose status is `failing` (and not waived) blocks completion like
+  any other critical failure. Each evaluation records a `heldout_eval` trust
+  event. Opt out with `LOKI_HELDOUT_GATE=0`. Honest limit: this guards the PROMPT
+  FEED, not the filesystem. The reservation lives on disk at
+  `.loki/checklist/held-out.json`; an agent with read access to the working tree
+  can open that file and learn which items were held out. The guarantee is that
+  held-out items are kept out of the build loop's own prompt context, not that
+  they are sandboxed.
+- Evidence-gate inconclusive disclosure. When the verified-completion evidence
+  gate cannot establish a diff baseline (reason `no_git_repo` or
+  `no_run_start_sha`) it still passes through (it never blocks a non-git project),
+  but completion is no longer independently verified. Instead of passing silently,
+  the gate writes `.loki/state/evidence-inconclusive.json` (recording the reason,
+  iteration, and timestamp), emits an `evidence_inconclusive` trust event, and
+  `.loki/COMPLETION.txt` carries one honest line:
+  `Evidence gate: inconclusive (<reason>) - completion not independently
+  verified`. The record is removed automatically on a later run that resolves a
+  conclusive baseline. This is a diff-baseline-only disclosure: red tests still
+  block completion independently, regardless of the inconclusive state.
+- `loki spec` (living-spec family: `lock` / `status` / `sync`). Binds spec
+  requirements to content hashes in `.loki/spec/spec.lock` at lock time, then
+  detects drift deterministically with no LLM cost. `loki spec lock` builds or
+  refreshes the lock; `loki spec status` recomputes hashes and reports drift,
+  emitting `.loki/spec/drift-report.json`; `loki spec sync` refreshes the lock
+  after human review. Exit codes are CI-gate usable: 0 in-sync (status) or lock
+  written (lock/sync), 1 drift detected (status), 2 usage or spec-not-found. When
+  a spec lock exists, `loki verify` folds a single Medium `SPEC_DRIFT` finding
+  (CONCERNS) into its evidence; graceful no-op when no lock is present.
+- `loki grill` (Devil's-Advocate spec interrogation, pre-build). Invokes the
+  provider once with a Devil's-Advocate prompt to surface the hardest questions
+  exposing spec ambiguities, missing acceptance criteria, unstated assumptions,
+  and security/scale blind spots; writes `.loki/grill/report.md`. Honest about
+  its provider dependency: requires the provider CLI and fails cleanly with no
+  fabricated questions when it is absent. Exit codes: 0 success, 2 usage or
+  spec-not-found, 3 provider unavailable or interrogation failed (never silent).
+- Claude Code slash-command packaging. Three command wrappers live in the
+  repository under `.claude/commands/` (repo-local Claude Code config, not part
+  of the npm tarball): `loki-verify.md`, `loki-spec-status.md`, and
+  `loki-grill.md`, exposing `loki verify`, `loki spec status`, and `loki grill`
+  as in-editor slash commands. The underlying CLI commands themselves ship in
+  the package.
+- `mcpName` in `package.json` (`io.github.asklokesh/loki-mode`) for the official
+  MCP registry.
+
+### Changed
+- Test hardening. The spec and verify suites now isolate from the host's global
+  and system git config (a hostile `commit.gpgsign` or identity setting can no
+  longer break the suite), and a route-level wiring regression test asserts that
+  `council_heldout_gate` is invoked from both completion routes in `run.sh` and
+  from the council evaluate path, failing loudly if any wiring is silently
+  removed.
+
+### Fixed
+- CRITICAL: completion claims are no longer dropped by the gate chain. The
+  completion signal is consumed on first read, and the completion-promise
+  chain checked it up to five times per iteration (reverify guard, code-review
+  block, evidence gate, held-out gate, success), so with passing gates the
+  success arm found nothing and runs iterated to max-iterations despite a
+  valid claim (a real build dropped 9+ valid claims and burned 12 extra paid
+  iterations). The claim is now evaluated exactly once per iteration into a
+  single variable that all arms test; gate-rejected claims still require a
+  fresh re-claim next iteration. A static wiring test prevents the multi-call
+  pattern from returning.
+- Cost capture and the USD budget breaker work on every project path. The
+  context tracker derived Claude's session-dir slug with a slash-only replace
+  while Claude Code sanitizes every non-alphanumeric character, so any project
+  path containing underscores or dots silently recorded cost_usd=0 and left
+  the LOKI_BUDGET_LIMIT breaker inert (a real $14.55 run recorded $0). The
+  stream parser now captures Claude's own total_cost_usd per iteration into
+  .loki/metrics/result-cost-<iter>.json and the efficiency writer prefers
+  those authoritative values; the slug rule now mirrors Claude's sanitization
+  with the old rule kept as a stale-session fallback.
+- Held-out reservations survive checklist regeneration honestly. A regenerated
+  PRD/checklist orphans the reserved ids; previously the gate recorded PASS
+  with zero matches and the build prompt stopped excluding anything (silent
+  loss of the whole guarantee in both directions). Stale reservations now
+  deterministically re-select (logged + heldout_stale trust event), partial
+  mismatches keep survivors with the drop logged, a zero-match gate records
+  STALE (never PASS), duplicate checklist ids skip reservation entirely, and
+  the checklist summary never collapses to empty for a non-empty checklist.
+- Both non-council completion routes re-verify the checklist once before
+  evaluating the council hard gates, so the evidence and held-out gates no
+  longer read stale verification statuses on the promise path.
+- A locked spec whose file was deleted now surfaces a Medium SPEC_DRIFT
+  finding instead of passing silently, and never falls back to comparing
+  against a different spec candidate.
+- `loki spec lock` on a repo with no commits records an honest `no-commits`
+  sentinel instead of the literal string "HEAD"; `loki grill` validates the
+  provider before logging that the interrogation is starting; a stale
+  held-out block file is removed on the NONE and STALE verdicts.
+
+### Tests
+- tests/test-heldout-evals.sh: 32/32. tests/test-spec.sh: 34/34.
+  tests/test-verify.sh: 11/11. tests/test-evidence-gate.sh: 48/48.
+  tests/test-completion-claim.sh: 10/10. tests/test-cost-capture.sh: 6/6.
+  tests/test-cli-commands.sh: 23/23 on both routes (Bun and
+  LOKI_LEGACY_BASH=1), including the new grill success-path regression test.
+  All suites wired into scripts/local-ci.sh (48 checks, full run green).
+
 ## [7.27.0] - 2026-06-09
 
 ### Added
@@ -39,118 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Presentation deck rebranded to Autonomi (Autonomi's Loki Mode; roles/domains framing;
-  provider tiering; Autonomi Cloud coming-soon notice); GIF regenerated.
-- Runtime section updated: the v8-Bun-only promise openly superseded by the
-  stable-engine decision (bash engine frozen as stable core; new surfaces are
-  TypeScript-first wrappers).
-
-## [7.26.0] - 2026-06-09
-
-### Added
-- Compose-first fullstack support. When a spec requires more than one service
-  (web + database + cache, etc.) the agent is now instructed via RUN_CONTRACT
-  to generate a 12-factor `docker-compose.yml` with a clearly-named primary web
-  service, healthchecks on every service, `depends_on` wiring, env-var config,
-  and a `.env.example`. Single-service apps continue to use a plain run command
-  with no forced Docker involvement.
-- Web-service URL routing in the Live App Preview. The app runner now identifies
-  the primary web service of a compose stack (by `loki.primary=true` label,
-  `web`/`app` service name, or common web ports) and surfaces that service's URL
-  in the Live App iframe. Previously the runner could accidentally surface a
-  database port as the app URL.
-- Service-aware health tracking. The Live App status now reflects the web
-  service's Docker healthcheck (`healthy`/`unhealthy`) rather than whether any
-  container in the stack is running. A dead or non-serving web service shows as
-  crashed even when the database remains up. The watchdog monitors compose stacks
-  by web-service health instead of a PID check (which was incorrect for
-  detached compose stacks).
-
-### Notes
-- All execution is local-first: the stack runs on the user's own machine via
-  Docker Compose with no hosted service and no vendor lock-in.
-- Single-service specs are unaffected. The compose path activates only when the
-  spec analysis concludes that multiple services are needed.
-
-## [7.25.0] - 2026-06-09
-
-### Added
-- Auto-open dashboard on `loki start`. For interactive foreground sessions Loki
-  now opens the dashboard in the default browser automatically after the run
-  starts. The behavior is cross-platform (macOS `open`, Linux
-  `xdg-open`/`wslview`, Windows `start`) and is automatically skipped when
-  running in CI (`CI=true`), with `--detach` / `--background`, over SSH without
-  a TTY, or with piped stdin. Set `LOKI_NO_AUTO_OPEN=1` to opt out entirely.
-- Live-app banner in the run completion summary. `.loki/COMPLETION.txt` now
-  includes a "Your app is live at <url>" line (the locally-running app URL) plus
-  the dashboard URL when the built app is still running at the time the run
-  closes. Users see exactly where to try what Loki just built without hunting
-  through logs.
-- Native Claude Code resilience flags on every autonomous iteration. The RARV
-  loop now passes `--effort` (adaptive reasoning matched to the current RARV
-  phase: `low` for Haiku-tier utility steps, `medium` for standard iterations,
-  `high` for planning and critical-path phases), `--max-budget-usd` (a per-call
-  cost backstop to prevent runaway spending on a single iteration), and
-  `--fallback-model` (automatic model failover when the primary model is
-  overloaded or unavailable) on each provider invocation. Each flag is gated on
-  CLI support detection and an individual opt-out env var
-  (`LOKI_AUTO_EFFORT=off`, `LOKI_AUTO_BUDGET=off`, `LOKI_AUTO_FALLBACK=off`).
-  Loki's deterministic trust and verification gates (RARV-C closure, 11 quality
-  gates, completion council, verified-completion evidence gate) are unchanged.
-
-### Notes
-- The auto-open behavior adds no network calls and no vendor dependency. It is
-  a local `open`/`xdg-open`/`start` invocation only.
-- The `--effort` mapping follows the existing RARV tier definitions: tier 1
-  (Opus/planning) maps to `high`, tier 2 (Sonnet/development) maps to `medium`,
-  tier 3 (Haiku/parallelization) maps to `low`. Tiers are unchanged.
-
-## [7.24.0] - 2026-06-09
-
-### Added
-- Live App Preview panel in the dashboard. While a `loki start` run is in
-  progress the dashboard now embeds the locally-running app (served by the
-  existing app-runner) in an iframe so users can interact with it immediately,
-  without leaving the dashboard. The panel includes a status badge (running /
-  stopped / error), a toolbar with Refresh, Open-in-browser, and Restart
-  buttons, and a crash error banner with a redacted technical-details disclosure
-  widget.
-- `loki preview` command (alias `loki open`). Prints the running app URL to
-  stdout and opens it in the default browser. Works whether or not the dashboard
-  is open.
-- `GET /api/app-runner/errors` endpoint. Returns a redacted error summary for
-  the current session. Raw stack traces and absolute paths are stripped before
-  the response leaves the server, so only developer-relevant context is
-  surfaced.
-- Log redaction for `GET /api/app-runner/logs`. The logs endpoint now applies
-  the same redaction filter as the new errors endpoint, closing a pre-existing
-  raw-log information-leak.
-
-### Notes
-- The Live App Preview is entirely local-first: the iframe points at
-  `localhost`, not any hosted service. This closes the "spin up UI to try it"
-  gap that cloud builders such as Replit/Lovable/Bolt have, while preserving
-  Loki Mode's local-first and no-vendor-lock architecture.
-
-## [7.23.1] - 2026-06-09
-
-### Fixed
-- CI reliability: tests/test-delegate-notify.sh no longer false-fails on a CI
-  runner whose git default branch is "master". The test git-inits a temp repo
-  and asserted the notification body contained "main", but `git init` uses the
-  host default branch (main on newer git, master on older runners), so the
-  assertion failed on the runner even though the product correctly reported the
-  real branch. The test now forces a deterministic branch (git branch -m main)
-  after the first commit. Product behavior is unchanged; this only de-flakes the
-  test. This is what kept the v7.23.0 Tests workflow red on the Shell tests job.
-
-## [7.23.0] - 2026-06-09
-
-### Added
-- Hybrid codebase search: `loki code search "<query>"`. Combines ripgrep keyword
-  matching with ChromaDB semantic search via reciprocal-rank fusion (deduped by
-  file:line), with token-budget-aware output. Flags: --grep-only, --semantic-only,
-  --budget N, --top N, --json. When ChromaDB is unavailable it degrades to a
-  grep-only result instead of failing, so search always returns something.
-- Incremental code-index freshness. `tools/index-codebase.py --changed`
-  re-indexes only files that changed (mtime or content hash) and deletes orphan
-  chunks left by renamed or removed functions, fixing stale hits after refactors.
