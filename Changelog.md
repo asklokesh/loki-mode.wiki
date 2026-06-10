@@ -15,6 +15,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.32.0] - 2026-06-10
+
+### Added
+- CLI consolidation Phase B: `loki report kpis` is the canonical KPI command
+  (old `loki kpis` kept as a working alias); `loki memory compound`,
+  `loki analyze` (explain/onboard/code/context), and `loki modernize`
+  (heal/migrate) nouns group their legacy commands under the alias contract:
+  byte-identical stdout, exit parity, exactly one stderr deprecation pointer,
+  suppressed under `--json`/`-q`/`--quiet` and positional machine formats
+  (json/csv/timeline), zero side effects in clean directories.
+- Homebrew now installs from a counted GitHub Release asset: the
+  update-homebrew release job builds a `git archive` tarball, uploads it to
+  the GitHub Release, and points the formula at it (sha256 of the same
+  bytes), so brew installs appear in release download counts.
+- `tests/test_dashboard_port_arg.py`: coverage for the v7.31 `--port`/`--host`
+  argparse on direct `python -m dashboard.server` launches.
+
+### Fixed
+- Cost-honesty (task 568): on the stock session path the estimator and the
+  dashboard now quote the model the runner actually dispatches (a `sonnet`
+  session pin routes through the development tier to Opus; the quote said
+  Sonnet and underquoted ~1.7x). `loki plan` output now names the model AND
+  the lever that selected it. Demo cost quote corrected to the Opus truth.
+- Tier-name session pins (`planning`/`development`/`fast`), documented in
+  skills/model-selection.md, now resolve byte-faithfully across all three
+  readers (run.sh dispatch, `loki plan` estimator, dashboard). run.sh folds
+  miscased/padded pins (trim + lowercase). Session-pin parity matrix grown
+  to 224 cells; dashboard endpoint tests 37/37.
+- `loki report export json kpis` was hijacked by a flag-anywhere kpis scan;
+  kpis routing now keys on the first non-flag token in all three layers
+  (bash dispatch, bin/loki shim, Bun CLI) with byte-parity against main.
+- `loki mcp` probe now resolves the server exactly like the launch exec
+  (file-exec of mcp/server.py with PYTHONPATH from the user cwd), so probe
+  and launch can no longer disagree under a decoy SDK; the runpy
+  RuntimeWarning on launch is gone and MCP serverInfo reports the real
+  loki-mode version.
+- A backtick command substitution inside the `loki plan` estimator comment
+  block executed a stray `claude --model` on every plan invocation,
+  polluting stderr (plan suite 19/25). Fixed; `loki plan --json` now emits
+  zero stderr bytes (25/25).
+- Homebrew formula license corrected from MIT to BUSL-1.1 (honesty fix) and
+  description updated.
+
+### Changed
+- `loki compound` help title reads the canonical `loki memory compound`
+  (the alias keeps working with a pointer).
+- scripts/local-ci.sh MCP handshake check launches the server in the shipped
+  launcher form (file-exec + PYTHONPATH from a non-repo cwd) instead of
+  `-m mcp.server` from the repo root.
+
 ## [7.31.0] - 2026-06-10
 
 ### Added
@@ -104,53 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   probe cd-ed into the install root while the launch did not. The
   PYTHONPATH-based fix above closes it, with a decoy-SDK regression test
   that fails on the old behavior.
-- `loki web stop` no longer kills unrelated live loki runs: the machine-wide
-  orchestrator pkill was removed (Purple Lab's own children are still
-  reaped via its scoped child-pids ledger), with a foreign-survival
-  regression test.
-- Piped/redirected output of the bare-loki landing and `loki demo` no longer
-  contains ANSI color codes (TTY-gated in addition to NO_COLOR).
-- MCP tool count corrected to 34 across README, wiki, and walkthrough docs
-  (verified by live handshake; one tool registered but gated on the managed
-  memory/agents env vars), replacing stale "15 tools" claims.
-- The bundled demo PRD gained an acceptance line requiring a basic automated
-  check, still classifying SIMPLE (score 0, ~$1.86 estimate).
-- docker-compose.yml's first-line comment is version-free (was stale since
-  v6.73.1).
-
-### Tests
-- New: tests/cli/test-mcp-launch.sh (8 cases incl. the non-repo-cwd
-  decoy-SDK P0 regression), tests/test-web-stop-scoping.sh (5).
-  tests/test-cli-commands.sh: 26/26 on both routes. tests/test-plan-command.sh:
-  25/25. A real MCP stdio handshake check is wired into scripts/local-ci.sh.
-
-## [7.29.0] - 2026-06-10
-
-### Added (the quickstart trio, from UX-QUICKSTART-DESIGN)
-- `loki quickstart`: a guided 4-step first build (setup check, one-line idea,
-  template pick, plan review). Every step defaults so Enter-Enter-Enter-Enter
-  builds the sample Todo app. Template matching is a deterministic offline
-  keyword scorer over the bundled templates (top 3 shown, no LLM, no
-  network). The plan step quotes the real estimator's figures before any
-  spend; declining costs nothing. Lands the PRD at ./prd.md with no-clobber
-  guards (existing files are never silently overwritten; the fallback walks
-  numbered suffixes). Non-TTY/CI invocations exit 2 with an automation hint,
-  never hang.
-- Inline provider install offer: when no AI provider CLI is found, doctor
-  (and the pre-flight gate on start/demo/quick/quickstart) offers to install
-  Claude Code. Strictly consent-gated: the only command ever executed is
-  npm install -g @anthropic-ai/claude-code, printed before running, only on
-  an interactive TTY; non-TTY/CI/--json paths never prompt. Auth handoff
-  uses claude auth login, and "Provider ready" is claimed only after
-  claude auth status confirms loggedIn=true; anything unconfirmed gets an
-  honest check-it-yourself message. Opt out with LOKI_NO_INSTALL_OFFER=1.
-  Note: --yes / LOKI_ASSUME_YES now also consents to this install on an
-  interactive terminal (non-TTY and CI still never install).
-- `loki demo` cost confirm: the estimate (cost, time, iterations, labeled as
-  an estimate) always prints before spending; interactive runs confirm
-  [Y/n]; --yes skips the prompt but never the estimate; non-TTY/CI without
-  --yes refuse with exit 2. Declining prints "Cancelled. Nothing was spent."
-- LOKI_COMPLEXITY is honored by `loki plan` (the same env var the runner
-  honors), with an honest "forced via LOKI_COMPLEXITY" note in formatted
-  output; invalid values are ignored. This makes the demo quote the figures
-  for the tier the demo actually runs.
