@@ -15,6 +15,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.32.2] - 2026-06-10
+
+### Fixed
+- Generated-PRD reuse honesty (closes the four honest-behavior gaps in the
+  v7.8.1 staleness-aware reuse): the reuse disclosure now names the date and
+  the `--fresh-prd` lever; a hand-edited generated PRD is detected
+  (`user_owned`) and used as-is with its own disclosure, never overwritten or
+  re-baselined; the incremental-update path also discloses `--fresh-prd`;
+  reuse runs make zero re-analysis provider calls (proven end-to-end by a
+  stub suite: byte-identical PRD on run 2).
+- `--fresh-prd` (the flag named in the runtime disclosure) is now documented
+  in `loki start --help`, wiki/CLI-Reference.md, and
+  wiki/Environment-Variables.md alongside its aliases (`--regen-prd`,
+  `--regenerate-prd`, `--regen`, `LOKI_PRD_REGEN=1`).
+- The interactive pre-run prompt now also mentions the hand-edited
+  (use-as-is) outcome, matching actual behavior.
+
 ## [7.32.1] - 2026-06-10
 
 ### Fixed
@@ -137,20 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   alias-forwarding 112/112 on both routes, mcp-launch 15/15, cli 26/26 on
   both routes, plan 25/25, lsp-proxy loader pytest, full pytest 1015+
   passed. All wired into scripts/local-ci.sh.
-
-## [7.30.0] - 2026-06-10
-
-### Added
-- `loki mcp`: launch the Loki Mode MCP server reliably from any project
-  directory. Fixes three independent launch blockers a fresh npm consumer
-  hit: the repo's local `mcp/` package shadowed the pip MCP SDK (namespace
-  collision; the loader now imports the real SDK subtree and restores the
-  local package), SDK detection only recognized the legacy file layout, and
-  FastMCP 1.x rejected legacy constructor kwargs. The launcher checks
-  python3 and SDK importability, offers a consent-gated dependency
-  bootstrap into the project-local `.loki/mcp-venv` (non-TTY/CI never
-  install: honest manual command and exit 2; `LOKI_NO_INSTALL_OFFER=1`
-  opt-out), and execs the server over stdio with the install root on
-  PYTHONPATH while preserving the user's cwd for `.loki` resolution.
-  Verified by a real MCP initialize/tools-list handshake from a non-repo
-  directory: 34 tools. Known narrow residual (documented in code): a user
