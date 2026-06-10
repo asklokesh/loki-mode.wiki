@@ -15,6 +15,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.28.1] - 2026-06-10
+
+### Fixed
+- HOTFIX: `loki grill` now works on stock macOS (no GNU coreutils). The
+  provider invocation hard-depended on the `timeout` command, which stock
+  macOS does not ship; the command-not-found was swallowed by stderr
+  suppression and surfaced as a misleading "provider returned no output".
+  grill now uses the same fallback chain as the runner (`timeout`, then
+  `gtimeout`, then bare execution). Caught by the new grill success-path CI
+  test on macos-latest runners: the v7.28.0 Tests workflow ran red on macOS
+  and the Release workflow was cancelled mid-publish (npm/tag/GitHub Release
+  for 7.28.0 had already gone out; 7.28.1 supersedes it on all channels).
+  Verified by repro under a stock-macOS PATH (no timeout/gtimeout): exit 0,
+  full report header.
+
+### Tests
+- tests/test-cli-commands.sh: 23/23 on both routes. scripts/local-ci.sh:
+  48 passed, 0 skipped, 0 failed.
+
 ## [7.28.0] - 2026-06-10
 
 ### Added
@@ -135,22 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `loki verify [base-ref]`: standalone deterministic verification of any branch or PR diff.
   Runs build, tests, and static analysis scoped to changed files; diff-scoped secret scan;
-  dependency audit. Exit codes: 0 VERIFIED / 1 CONCERNS / 2 BLOCKED for CI gating.
-  Machine-readable evidence written to `.loki/verify/evidence.json` and `report.md`.
-  Inconclusive evidence is never reported VERIFIED. Empty diffs yield CONCERNS. Bare
-  root-level test files are detected so discoverable tests are never silently skipped.
-  No LLM review in this MVP (stated in help text). Tests: 11/11.
-- `loki trust-metrics`: aggregates evidence-gate block rate, per-gate failure distribution
-  (median and p90), council rejection/split rate, and cost-per-verified-task from a new
-  durable append-only `.loki/metrics/trust-events.jsonl`. Honesty rule: un-instrumented
-  projects report `available: false`, never fabricated zeros. Tests: 12/12;
-  evidence-gate regression suite: 33/33.
-- Provider honesty labels. Claude Code is labeled Tier 1 E2E-verified primary. Codex,
-  Cline, and Aider are labeled Experimental. Codex harness fixed: `--skip-git-repo-check`
-  added at all invocation sites (previously hard-failed on fresh non-git directories).
-  Documented CLI flags corrected (`cline -y`).
-- Live App Preview iframe reloads when the app's healthcheck flips to serving. Previously
-  an iframe loaded during the app boot window stayed blank for the entire session.
-
-### Changed
-- Presentation deck rebranded to Autonomi (Autonomi's Loki Mode; roles/domains framing;
