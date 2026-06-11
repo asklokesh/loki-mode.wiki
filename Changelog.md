@@ -15,6 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.34.1] - 2026-06-11
+
+### Fixed
+- `loki api start --help` (and `-h`) now short-circuit to the help text
+  instead of being swallowed by the `--host`/`--port` parse loop and starting
+  the dashboard server. `loki api --help` already worked; this covers the
+  flag-after-subcommand case.
+- README GitHub-stars badge: added `cacheSeconds=86400` so shields.io serves a
+  cached count instead of leaking its rate-limit error ("UNABLE TO SELECT NEXT
+  GITHUB TOKEN FROM POOL") into the badge when its shared GitHub token pool is
+  exhausted.
+
 ## [7.34.0] - 2026-06-11
 
 ### Added
@@ -142,15 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   skills/model-selection.md, now resolve byte-faithfully across all three
   readers (run.sh dispatch, `loki plan` estimator, dashboard). run.sh folds
   miscased/padded pins (trim + lowercase). Session-pin parity matrix grown
-  to 224 cells; dashboard endpoint tests 37/37.
-- `loki report export json kpis` was hijacked by a flag-anywhere kpis scan;
-  kpis routing now keys on the first non-flag token in all three layers
-  (bash dispatch, bin/loki shim, Bun CLI) with byte-parity against main.
-- `loki mcp` probe now resolves the server exactly like the launch exec
-  (file-exec of mcp/server.py with PYTHONPATH from the user cwd), so probe
-  and launch can no longer disagree under a decoy SDK; the runpy
-  RuntimeWarning on launch is gone and MCP serverInfo reports the real
-  loki-mode version.
-- A backtick command substitution inside the `loki plan` estimator comment
-  block executed a stray `claude --model` on every plan invocation,
-  polluting stderr (plan suite 19/25). Fixed; `loki plan --json` now emits
