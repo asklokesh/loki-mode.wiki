@@ -15,6 +15,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.33.0] - 2026-06-11
+
+### Added
+- Embedded three Claude Code 2.1.170 CLI flags, all default-on with env
+  opt-outs and gated on CLI support (older `claude` degrades to no-op):
+  - `--strict-mcp-config` (`LOKI_STRICT_MCP=0` to disable): added wherever
+    Loki already passes an explicit `--mcp-config` bundle, so a run loads MCP
+    servers only from that curated bundle (which includes your
+    `~/.claude/mcp.json` overlay) and ignores all other MCP sources, keeping
+    runs reproducible.
+  - `--bare` (`LOKI_BARE_SUBCALLS=0` to disable): added to cheap,
+    self-contained internal subcalls (USAGE generation, conflict resolution,
+    bash-route reviewer/adversarial/council votes, the grill) for a faster,
+    cheaper, cache-friendlier call. Never applied to the main RARV loop.
+    Auth-gated: `--bare` reads Anthropic auth strictly from
+    `ANTHROPIC_API_KEY`/`apiKeyHelper`, so Loki only enables it when one is
+    present; subscription/OAuth logins run full-auth unchanged.
+  - `--disallowedTools` (`LOKI_REVIEW_TOOL_GUARD=0` to disable): added to
+    reviewer/adversarial/council subcalls denying Edit/Write/NotebookEdit and
+    the git mutation forms (commit/reset/push/checkout/clean/rm/stash,
+    including the `git -C`/`--git-dir`/`-c` flag-prefixed forms), so a review
+    agent does not casually mutate the working tree. Read-only git stays
+    allowed. A guardrail, not a sandbox.
+- The three new env knobs are documented in `wiki/Environment-Variables.md`.
+
 ## [7.32.3] - 2026-06-10
 
 ### Fixed
@@ -129,28 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fable and the estimate discloses it. Routing scope is evidence-based per
   Anthropic's model documentation; security review deliberately stays on
   Opus (fable refuses cyber content, and a refusal would break the council).
-- The cost-honesty contract, enforced and tested: for every model lever
-  this release ships (session pin to fable, mid-flight override, architect
-  pass) and every LOKI_MAX_TIER path, the loki plan quote, the dashboard's
-  reported effective model, and the actual dispatched model agree, with the
-  clamp logging one honest line. (A pre-existing stock-path estimator label
-  gap on the default session pin is disclosed in the dashboard SCOPE NOTE
-  and tracked as a follow-up.) All three
-  clamp readers resolve through one canonical provider-config rule, locked
-  by a 224-cell parity matrix test against the real provider script,
-  including miscased and padded cap spellings.
-- CLI consolidation Phase A: loki help is ~20 grouped workflow entries
-  (Build, Session, Verify/trust, Observe, Report, Knowledge, Modernize,
-  Config) with a collapsed alias footer and loki help aliases. Fourteen
-  merged commands forward as aliases: byte-identical stdout and exit codes,
-  one deprecation pointer on stderr only, suppressed for --json/-q/--quiet
-  and positional machine formats, no side effects in clean directories.
-  New report and trust noun dispatchers (trust-metrics -> trust detail).
-- LOKI_MCP_AUTO_BOOTSTRAP=1: written-consent cold launch for MCP clients
-  (the env var in a client config is consent); bootstrap progress goes to
-  stderr only so stdout stays pure JSON-RPC; LOKI_NO_INSTALL_OFFER=1 always
-  wins. Docker images now install mcp/requirements.txt so clean-room
-  introspection finds the SDK.
-- mcp/lsp_proxy.py loads the real MCP SDK via a shared loader and serves
-  its 7 LSP tools (it previously degraded to a silent no-op under modern
-  SDK layouts); degradation is now loud.
