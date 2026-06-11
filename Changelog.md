@@ -15,6 +15,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.34.0] - 2026-06-11
+
+### Added
+- Claude session-id stamping (Phase 1, correlation-only): every run writes a
+  deterministic per-run UUID (UUIDv5 of the trust-run-id) to
+  `.loki/state/claude-session.json` and surfaces it as `claude_session_id` on
+  the dashboard `/api/status`, so a run can be correlated with its Claude
+  session. Opt-in `LOKI_SESSION_STAMP=1` additionally passes a distinct
+  per-iteration `--session-id` to the main-loop Claude call (never to subcalls;
+  never a pinned id across the run, so context is not accumulated). Default OFF
+  keeps the Claude argv byte-identical to v7.33.0. Bash and Bun routes derive
+  the same UUID byte-for-byte. Gated on CLI support.
+- `LOKI_NO_SESSION_PERSIST=1` (opt-in, default OFF): passes
+  `--no-session-persistence` so a run leaves no Claude session state on disk
+  (useful for ephemeral/CI runs). Gated on CLI support.
+- Both new env knobs documented in wiki/Environment-Variables.md;
+  `claude_session_id` documented in wiki/API-Reference.md.
+
+### Fixed
+- CLI honesty: `loki config` help no longer advertises a nonexistent
+  `config provider` subcommand; cold `loki status` tips now point at the
+  canonical `loki analyze context show` / `loki analyze code overview`
+  (instead of deprecated aliases that emitted a deprecation note); README.md
+  and docs/INSTALLATION.md use the canonical command names
+  (`loki modernize heal`, `loki analyze onboard`, `loki preview`,
+  `loki api start`) with "was:" annotations.
+
 ## [7.33.0] - 2026-06-11
 
 ### Added
@@ -127,30 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A backtick command substitution inside the `loki plan` estimator comment
   block executed a stray `claude --model` on every plan invocation,
   polluting stderr (plan suite 19/25). Fixed; `loki plan --json` now emits
-  zero stderr bytes (25/25).
-- Homebrew formula license corrected from MIT to BUSL-1.1 (honesty fix) and
-  description updated.
-
-### Changed
-- `loki compound` help title reads the canonical `loki memory compound`
-  (the alias keeps working with a pointer).
-- scripts/local-ci.sh MCP handshake check launches the server in the shipped
-  launcher form (file-exec + PYTHONPATH from a non-repo cwd) instead of
-  `-m mcp.server` from the repo root.
-
-## [7.31.0] - 2026-06-10
-
-### Added
-- Mid-flight model switching: change the model a live run uses from the
-  dashboard (GET/POST /api/session/model + a model select in session
-  controls). The switch applies at the next iteration boundary (each
-  iteration spawns a fresh provider invocation) and to the current run only:
-  a leftover override is cleared at fresh-run start. Server and runner share
-  one normalization rule; invalid values are ignored with a warning.
-- Claude Fable as a premium tier at its published $10/$50 per MTok (exactly
-  2x Opus 4.8), in the model catalog, all pricing tables, and the Bun
-  mirrors. LOKI_SESSION_MODEL=fable genuinely runs fable;
-  LOKI_FABLE_ARCHITECT=1 routes only the first (architecture) iteration to
-  fable and the estimate discloses it. Routing scope is evidence-based per
-  Anthropic's model documentation; security review deliberately stays on
-  Opus (fable refuses cyber content, and a refusal would break the council).
