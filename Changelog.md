@@ -15,6 +15,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.32.3] - 2026-06-10
+
+### Fixed
+- Non-git codebase signature was blind to same-size content edits (path+size
+  pairs only), so a stale generated PRD could be silently reused with a false
+  "codebase unchanged" disclosure. The files: signature now also streams file
+  content through the hash (clone-stable, batched via xargs so cost scales
+  with bytes, measured ~0.2s per 10k files). Trees over
+  `LOKI_PRD_SIG_CONTENT_BUDGET` bytes (default 50MB, documented in
+  wiki/Environment-Variables.md) fall back to the previous fast listing
+  (`files-shallow:`), where the limitation is documented honestly.
+- The one-time signature-format upgrade is invisible and honest: a stored
+  old-format signature whose listing fields match decides reuse (no false
+  "Codebase changed" disclosure, no spurious update cycle) and the persisted
+  date is preserved. Corrupted or truncated stored signatures still fall to
+  update, as before.
+- Empty-tree signature no longer embeds a double-zero count.
+- Git projects are unaffected (git status already detects all edits).
+
 ## [7.32.2] - 2026-06-10
 
 ### Fixed
@@ -135,22 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - mcp/lsp_proxy.py loads the real MCP SDK via a shared loader and serves
   its 7 LSP tools (it previously degraded to a silent no-op under modern
   SDK layouts); degradation is now loud.
-
-### Fixed
-- 15 findings from a 4-dimension adversarial hunt (30 agents, per-finding
-  adversarial verification) plus 3 council rounds, all pre-release. The
-  notable ones: documented fable levers that quoted a model the runner
-  never dispatched; a mid-flight override that bypassed LOKI_MAX_TIER; an
-  override file that silently pinned all future runs; clamp resolution that
-  disagreed across quote/dashboard/runner on stock installs (including
-  miscased cap values reachable from settings.json); loki mcp --yes
-  documented but unparsed and leaked into server argv; a run-alias
-  telemetry side effect violating the no-side-effect alias contract; ANSI
-  codes in piped help output.
-
-### Tests
-- model-override 53/53 (incl. the 224-cell clamp parity matrix and
-  cross-route agreement transcripts), session-model endpoint 20/20,
-  alias-forwarding 112/112 on both routes, mcp-launch 15/15, cli 26/26 on
-  both routes, plan 25/25, lsp-proxy loader pytest, full pytest 1015+
-  passed. All wired into scripts/local-ci.sh.
