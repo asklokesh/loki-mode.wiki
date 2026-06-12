@@ -15,6 +15,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.35.0] - 2026-06-12
+
+### Added
+- Dashboard: running-project chips in the sidebar are now clickable. Clicking
+  a chip name focuses that project (the same path as the project dropdown),
+  so switching apps is one click. The Stop button keeps its own handler;
+  clicking the name never triggers Stop. The active project's chip is
+  emphasized and is a no-op (already focused). Project names remain
+  textContent-only (no HTML injection).
+
+### Fixed
+- Dashboard: switching projects (or refreshing) no longer resets the view to
+  Overview. The active nav section is now URL-encoded as `#section=<id>` and
+  restored on load (hash -> localStorage -> overview), so a project switch
+  (which reloads the page) and a browser refresh both land on the SAME tab.
+  Added a `hashchange` listener for back/forward + shared links; stale or
+  invalid hashes fall back safely and can never blank the page.
+
 ## [7.34.1] - 2026-06-11
 
 ### Fixed
@@ -136,21 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (heal/migrate) nouns group their legacy commands under the alias contract:
   byte-identical stdout, exit parity, exactly one stderr deprecation pointer,
   suppressed under `--json`/`-q`/`--quiet` and positional machine formats
-  (json/csv/timeline), zero side effects in clean directories.
-- Homebrew now installs from a counted GitHub Release asset: the
-  update-homebrew release job builds a `git archive` tarball, uploads it to
-  the GitHub Release, and points the formula at it (sha256 of the same
-  bytes), so brew installs appear in release download counts.
-- `tests/test_dashboard_port_arg.py`: coverage for the v7.31 `--port`/`--host`
-  argparse on direct `python -m dashboard.server` launches.
-
-### Fixed
-- Cost-honesty (task 568): on the stock session path the estimator and the
-  dashboard now quote the model the runner actually dispatches (a `sonnet`
-  session pin routes through the development tier to Opus; the quote said
-  Sonnet and underquoted ~1.7x). `loki plan` output now names the model AND
-  the lever that selected it. Demo cost quote corrected to the Opus truth.
-- Tier-name session pins (`planning`/`development`/`fast`), documented in
-  skills/model-selection.md, now resolve byte-faithfully across all three
-  readers (run.sh dispatch, `loki plan` estimator, dashboard). run.sh folds
-  miscased/padded pins (trim + lowercase). Session-pin parity matrix grown
