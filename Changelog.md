@@ -15,6 +15,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.39.1] - 2026-06-14
+
+### Fixed
+- Fable model (claude-fable-5) is not available at the Claude API ("Claude
+  Fable 5 is not available, use Opus 4.8"). A session pin, mid-flight override,
+  or architect opt-in to fable now resolves to opus consistently across all
+  three readers: the dispatched model (providers/claude.sh resolve_model_for_tier,
+  autonomy/run.sh static fallback and the final pre-argv backstop,
+  loki-ts claudeTierToModel and rarv.ts getProviderTierParam), the `loki plan`
+  cost quote, and the dashboard effective-model. A fable pin now both runs AND
+  quotes opus ($5/$25), not fable ($10/$50), so the quote matches the dispatch
+  (cost honesty). The fable tier label, session-pin parsing (fable stays a valid
+  input alias), and pricing-table rows are preserved; only the resolved model
+  changes. The 224-cell session-pin parity matrix stays green (dispatch == quote
+  == dashboard for every fable cell).
+
 ## [7.39.0] - 2026-06-14
 
 ### Added
@@ -138,19 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   matching the normalization already in scripts/local-ci.sh. This stops
   env-only false positives while still surfacing real route-logic divergence.
 
-## [7.35.0] - 2026-06-12
-
-### Added
-- Dashboard: running-project chips in the sidebar are now clickable. Clicking
-  a chip name focuses that project (the same path as the project dropdown),
-  so switching apps is one click. The Stop button keeps its own handler;
-  clicking the name never triggers Stop. The active project's chip is
-  emphasized and is a no-op (already focused). Project names remain
-  textContent-only (no HTML injection).
-
-### Fixed
-- Dashboard: switching projects (or refreshing) no longer resets the view to
-  Overview. The active nav section is now URL-encoded as `#section=<id>` and
-  restored on load (hash -> localStorage -> overview), so a project switch
-  (which reloads the page) and a browser refresh both land on the SAME tab.
-  Added a `hashchange` listener for back/forward + shared links; stale or
