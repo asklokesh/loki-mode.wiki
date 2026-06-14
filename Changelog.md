@@ -15,6 +15,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.41.5] - 2026-06-14
+
+Defensive hardening from the bug-hunt fleet's lower-severity findings. Each fix
+has a regression test proven non-vacuous.
+
+### Fixed
+- Memory index no longer double-counts on episode re-save. _update_index_with_episode
+  de-duplicated episode_ids but incremented episode_count/total_cost_usd/total_tokens
+  unconditionally, so a resumed/checkpointed run (same trace id) inflated the
+  dashboard Memory panel and `loki memory index`. The aggregates now increment
+  only when the episode id is genuinely new to the topic.
+- Memory pattern reads tolerate a corrupt non-dict entry. The pattern loops in
+  engine.py (cleanup, get_pattern, find_patterns, index rebuild) now skip a
+  non-dict element instead of raising AttributeError and aborting the whole read,
+  preserving the per-file _load_json resilience.
+- save_pattern no longer loses a save when patterns.json is valid JSON but lacks
+  the "patterns" key (partial/external write). It now ensures the list exists
+  before the upsert (was a bare subscript that raised KeyError silently).
+- Completion council heuristic fallback now requires affirmative positive
+  evidence to vote COMPLETE (default flipped from COMPLETE to CONTINUE), so an
+  empty .loki/ with no test evidence no longer clears the threshold on
+  "absence of failure". Legitimate finished projects (passing or no-test) still
+  vote COMPLETE; the change is defense-in-depth behind the existing evidence
+  gates. Reuses the same test-results.json signal as council_evidence_gate.
+- log_debug writes to stderr, so LOKI_DEBUG=true no longer pollutes the
+  detect_rate_limit command-substitution capture (which silently skipped the
+  rate-limit reset wait and retried too early into a live limit).
+
 ## [7.41.4] - 2026-06-14
 
 Bun-route parity hardening. The autonomous live route is bash today, so these
@@ -126,31 +154,3 @@ with opt-out env knobs, never a required user decision.
   (run_code_review) now excludes .loki/ and .git/ via git pathspec, mirroring the
   evidence gate. Previously, when .loki/ was git-tracked, the diff could balloon
   (observed 2.18 MB), the reviewer model returned empty, all reviewers recorded
-  NO_OUTPUT, and the gate passed with zero real review. Additionally, a review
-  that yields zero real verdicts (all NO_OUTPUT / unparseable) is now treated as
-  INCONCLUSIVE and BLOCKS (bounded one-shot retry first; opt out with
-  LOKI_REVIEW_INCONCLUSIVE_BLOCK=0). APPROVE / PASS-with-concerns still pass.
-- Verified-completion gate no longer half-blind on missing test evidence. Loki
-  now runs the project's own tests and persists .loki/quality/test-results.json
-  before the completion evidence gate reads it, so absent test evidence can no
-  longer silently pass the test axis. Default-on, opt out with
-  LOKI_COMPLETION_TEST_CAPTURE=0; reuses the quality-ladder run (no double test
-  execution per iteration).
-- App-runner port accuracy. The app child now receives PORT (and HTTP_PORT /
-  SERVER_PORT / APP_PORT) so it honors Loki's chosen port, AND Loki reconciles
-  the actual bound port from the app's listen line in app.log, updating
-  state.json / detection.json / the dashboard preview URL to the real port.
-  Previously a guessed port could leave the dashboard Live Preview pointing at a
-  dead URL while the app served elsewhere.
-- Orchestrator no longer orphans on completion. A normal finish (council stop /
-  max-iterations / completion promise) now authoritatively reaps this run's own
-  process group (pgid-scoped to .loki/loki.pgid), matching the external `loki
-  stop` path, so the orchestrator and its agent terminate cleanly instead of
-  lingering. Foreign loki runs (different pgid / .loki) are structurally
-  unreachable and untouched.
-- Dashboard Live App Preview honesty. A running-but-unreachable app now shows an
-  amber "Starting / not responding yet" state instead of a false green "Running"
-  badge over a dead iframe; an iframe load failure surfaces an honest
-  "could not show the app here" with Open-in-browser + Retry; and a run whose
-  process is gone is reconciled to stopped/stale by /api/app-runner/status
-  instead of frozen at "running".
