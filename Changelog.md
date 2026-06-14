@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.37.1] - 2026-06-14
+
+### Fixed
+- CI: `tests/test-cli-session-v734.sh` tripped the shellcheck gate (SC2164: a
+  `cd` without an `|| exit` guard at line 516), failing the Tests workflow on
+  v7.37.0. Added the guard. Test-only change; no runtime behavior change. Root
+  cause: shellcheck was not installed locally when v7.37.0 was cut, so the
+  warning was not caught pre-push.
+
 ## [7.37.0] - 2026-06-13
 
 ### Added
@@ -145,12 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Embedded three Claude Code 2.1.170 CLI flags, all default-on with env
-  opt-outs and gated on CLI support (older `claude` degrades to no-op):
-  - `--strict-mcp-config` (`LOKI_STRICT_MCP=0` to disable): added wherever
-    Loki already passes an explicit `--mcp-config` bundle, so a run loads MCP
-    servers only from that curated bundle (which includes your
-    `~/.claude/mcp.json` overlay) and ignores all other MCP sources, keeping
-    runs reproducible.
-  - `--bare` (`LOKI_BARE_SUBCALLS=0` to disable): added to cheap,
-    self-contained internal subcalls (USAGE generation, conflict resolution,
-    bash-route reviewer/adversarial/council votes, the grill) for a faster,
