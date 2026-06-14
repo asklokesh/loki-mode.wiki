@@ -15,6 +15,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.37.0] - 2026-06-13
+
+### Added
+- Session-Continuity Phase 2, recovery resume (issue #165), opt-in via
+  `LOKI_RESUME_SESSION=1`, default OFF. When a previously interrupted run
+  (paused, rate-limited, or budget-cutoff) is restarted, the FIRST main-loop
+  claude call emits `--resume <stored-session-uuid>` to reattach the prior
+  Claude session context, then the run reverts to normal stateless
+  per-iteration behavior (no resume chain, so transcript context cannot
+  accumulate). `LOKI_SESSION_FORK=1` optionally adds `--fork-session` on the
+  resumed call. Gated on CLI support; degrades to a fresh call on an older
+  claude or a missing/malformed stored session file. Default argv is
+  byte-identical to v7.36; the resumed call never co-emits `--session-id` and
+  `--resume` together.
+  - NAMING: `LOKI_RESUME_SESSION` governs the underlying CLAUDE session-resume
+    layer. It is UNRELATED to the existing `loki heal`/`loki migrate --resume`
+    CHECKPOINT flag, which resumes a Loki run from its own saved checkpoint.
+    This is a narrow recovery feature, not whole-loop session continuity (a
+    `--resume` chain over every iteration was deliberately rejected because it
+    would compete with Loki's curated injected memory and grow context
+    unboundedly).
+  - The Bun runner honors a `resumeFirstCall` invocation field for parity, but
+    the production autonomous loop runs the bash route (autonomy/run.sh), which
+    is the fully-wired path; the Bun path is staged for when its main loop
+    becomes the live route.
+
 ## [7.36.0] - 2026-06-13
 
 ### Added
@@ -128,29 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `--bare` (`LOKI_BARE_SUBCALLS=0` to disable): added to cheap,
     self-contained internal subcalls (USAGE generation, conflict resolution,
     bash-route reviewer/adversarial/council votes, the grill) for a faster,
-    cheaper, cache-friendlier call. Never applied to the main RARV loop.
-    Auth-gated: `--bare` reads Anthropic auth strictly from
-    `ANTHROPIC_API_KEY`/`apiKeyHelper`, so Loki only enables it when one is
-    present; subscription/OAuth logins run full-auth unchanged.
-  - `--disallowedTools` (`LOKI_REVIEW_TOOL_GUARD=0` to disable): added to
-    reviewer/adversarial/council subcalls denying Edit/Write/NotebookEdit and
-    the git mutation forms (commit/reset/push/checkout/clean/rm/stash,
-    including the `git -C`/`--git-dir`/`-c` flag-prefixed forms), so a review
-    agent does not casually mutate the working tree. Read-only git stays
-    allowed. A guardrail, not a sandbox.
-- The three new env knobs are documented in `wiki/Environment-Variables.md`.
-
-## [7.32.3] - 2026-06-10
-
-### Fixed
-- Non-git codebase signature was blind to same-size content edits (path+size
-  pairs only), so a stale generated PRD could be silently reused with a false
-  "codebase unchanged" disclosure. The files: signature now also streams file
-  content through the hash (clone-stable, batched via xargs so cost scales
-  with bytes, measured ~0.2s per 10k files). Trees over
-  `LOKI_PRD_SIG_CONTENT_BUDGET` bytes (default 50MB, documented in
-  wiki/Environment-Variables.md) fall back to the previous fast listing
-  (`files-shallow:`), where the limitation is documented honestly.
-- The one-time signature-format upgrade is invisible and honest: a stored
-  old-format signature whose listing fields match decides reuse (no false
-  "Codebase changed" disclosure, no spurious update cycle) and the persisted
