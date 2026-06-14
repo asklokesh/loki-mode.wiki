@@ -15,6 +15,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.41.4] - 2026-06-14
+
+Bun-route parity hardening. The autonomous live route is bash today, so these
+are dormant in production, but the Bun route must agree with bash byte-for-byte
+before the Phase 6 bash sunset wires it in, and the cross-route parity matrix is
+an enforced gate. All fixes mirror the bash source of truth exactly.
+
+### Fixed
+- Bun `applyMaxTierCeiling` normalizes `LOKI_MAX_TIER` (lowercase + trim, empty
+  means no ceiling) before comparing, matching claude.sh:352. A user-typed
+  `LOKI_MAX_TIER="Sonnet"` / `" haiku "` is now honored instead of silently
+  blown past. The sonnet ceiling now also caps a `fable` session tier down to
+  development (claude.sh:358-362), not only `planning`.
+- Bun `claudeTierToModel` reads `LOKI_ALLOW_HAIKU` with exact `=== "true"`,
+  matching bash (claude.sh:294, claude-flags.sh:104) and Bun's own
+  `fallbackForPrimary`. `LOKI_ALLOW_HAIKU=1` no longer dispatches haiku on one
+  path while bash and the rest of the Bun route resolve sonnet.
+- Bun caveman `cavemanActivateEnv` branches on whether `LOKI_CAVEMAN_LEVEL` is
+  SET (not merely truthy), so an exported-empty `LOKI_CAVEMAN_LEVEL=""` resolves
+  to the `full` override like bash (claude-flags.sh:543/709) instead of inferring
+  `lite`. The wenyan-* compression ranks now mirror bash exactly so a user's
+  global `CAVEMAN_DEFAULT_MODE=wenyan-lite` is honored (no-raise), not raised to
+  full.
+
+### Notes
+- `applyCodexMaxTier` is intentionally left raw (no normalization): codex.sh
+  also compares `LOKI_MAX_TIER` raw, so normalizing only the Bun codex side
+  would create drift. Locked with a guard test.
+- `getProviderTierParam` (rarv.ts) is unchanged: it mirrors bash's legacy
+  fallback table, which applies no max-tier clamp; the clamp lives in
+  `applyMaxTierCeiling` on the dispatch path.
+
 ## [7.41.3] - 2026-06-14
 
 Accuracy + autonomy hardening from a 10-agent adversarial bug-hunt across the
@@ -122,35 +154,3 @@ with opt-out env knobs, never a required user decision.
   "could not show the app here" with Open-in-browser + Retry; and a run whose
   process is gone is reconciled to stopped/stale by /api/app-runner/status
   instead of frozen at "running".
-- Documentation quality gate now auto-generates docs in the autonomous loop
-  (LOKI_AUTO_DOCS=true default) instead of scoring the run down and telling the
-  user to run a separate command.
-- Cost-estimator comment corrected to reflect that a fable pin resolves to and
-  quotes Opus (v7.39.1 behavior), and a narrow test-evidence freshness-marker
-  ordering window was closed.
-
-### Changed
-- Caveman compression level is now inferred from the RARV tier instead of a fixed
-  default: planning (architecture / design, highest nuance) -> lite; development /
-  fast -> full; auto-inference never selects ultra. Conservative for accuracy
-  (protects design nuance). LOKI_CAVEMAN_LEVEL still overrides as an opt-out, and
-  the no-raise guard (never raise a user's lower global level) is preserved.
-  Parity across the bash and Bun routes; also fixed a Bun-route case where a
-  user's global "off" did not opt out of activation.
-- Caveman moat coverage extended to the loki CLI surface: a new tree-wide audit
-  (tests/test-caveman-loki-coverage.sh) asserts no captured-output subcall in
-  autonomy/loki is left uncompressed-unsafe; free-form narration sites activate,
-  the captured docs deliverable hard-suppresses (so generated docs are never
-  compressed into terse output).
-
-## [7.41.0] - 2026-06-14
-
-### Added
-- Optional output-token compressor integration (caveman). caveman
-  (https://github.com/JuliusBrussee/caveman, MIT, vendor-less pin) is a Claude
-  Code skill + SessionStart hook that instructs the model to compress its OUTPUT
-  tokens only (prose style), keeping all technical substance. Loki ACTIVATES it
-  on free-form generation (the main RARV development loop and parallel dev
-  streams) to cut output-token cost, and HARD-SUPPRESSES it on every
-  parsed-output trust-gate subcall so determinism is never affected: the
-  completion-council votes (VOTE:), the code-review verdict (^VERDICT:), the
