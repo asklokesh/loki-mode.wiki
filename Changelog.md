@@ -15,6 +15,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.38.0] - 2026-06-14
+
+### Added
+- Claude Code Dynamic Workflows adoption, opt-in and Claude-provider-only
+  (issue: workflows-embed). Two surfaces, both additive; the council, the 11
+  quality gates, the evidence gate, and the RARV loop are untouched (they stay
+  hand-rolled, deterministic, and provider-agnostic by design).
+  - `loki ultracode "<task>"`: a passthrough that prepends the `ultracode`
+    keyword so a native Claude Code Dynamic Workflow (background multi-agent
+    fan-out) runs for the task. Loki adds no orchestration of its own. Opt-in
+    (explicit command), capability-gated (Claude provider AND claude CLI
+    >= 2.1.154 AND workflows not disabled), with a cost-class disclosure printed
+    every time (workflows spawn many agents and cost meaningfully more; no dollar
+    figure is shown because there is no price API). Non-interactive without
+    `--yes` refuses with exit 2 and zero invocation. On Codex/Cline/Aider or an
+    older/disabled CLI it prints an honest message and exits cleanly.
+  - `LOKI_USE_CLAUDE_WORKFLOWS=1` (default OFF): when set on the Claude provider,
+    the first-run READ-ONLY codebase-analysis pass (the no-PRD reverse-engineer
+    step) is dispatched as a workflow fan-out. Default behavior is byte-identical
+    when the flag is off or the provider is not Claude (deterministic fallback to
+    the existing three-pass analysis). Read-only; never gates "done".
+
 ## [7.37.1] - 2026-06-14
 
 ### Fixed
@@ -132,25 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the dashboard `/api/status`, so a run can be correlated with its Claude
   session. Opt-in `LOKI_SESSION_STAMP=1` additionally passes a distinct
   per-iteration `--session-id` to the main-loop Claude call (never to subcalls;
-  never a pinned id across the run, so context is not accumulated). Default OFF
-  keeps the Claude argv byte-identical to v7.33.0. Bash and Bun routes derive
-  the same UUID byte-for-byte. Gated on CLI support.
-- `LOKI_NO_SESSION_PERSIST=1` (opt-in, default OFF): passes
-  `--no-session-persistence` so a run leaves no Claude session state on disk
-  (useful for ephemeral/CI runs). Gated on CLI support.
-- Both new env knobs documented in wiki/Environment-Variables.md;
-  `claude_session_id` documented in wiki/API-Reference.md.
-
-### Fixed
-- CLI honesty: `loki config` help no longer advertises a nonexistent
-  `config provider` subcommand; cold `loki status` tips now point at the
-  canonical `loki analyze context show` / `loki analyze code overview`
-  (instead of deprecated aliases that emitted a deprecation note); README.md
-  and docs/INSTALLATION.md use the canonical command names
-  (`loki modernize heal`, `loki analyze onboard`, `loki preview`,
-  `loki api start`) with "was:" annotations.
-
-## [7.33.0] - 2026-06-11
-
-### Added
-- Embedded three Claude Code 2.1.170 CLI flags, all default-on with env
