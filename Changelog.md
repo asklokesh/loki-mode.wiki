@@ -15,6 +15,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.39.0] - 2026-06-14
+
+### Added
+- Claude Code plugin and marketplace packaging. Loki now ships a plugin manifest
+  (plugins/loki-mode/.claude-plugin/plugin.json) and a marketplace manifest
+  (.claude-plugin/marketplace.json) so users can install via the Claude Code
+  plugin marketplace: `/plugin marketplace add asklokesh/loki-mode` then
+  `/plugin install loki-mode@loki-mode`. The plugin bundles the loki slash
+  commands, wires the MCP server via `loki mcp --transport stdio` (PATH-resolved,
+  install-location-independent, requires the loki CLI on PATH), and includes an
+  opt-in Bash safety guard hook gated on LOKI_GUARD=1 (default OFF). License is
+  BUSL-1.1 (source-available), declared as "SEE LICENSE IN LICENSE".
+
+### Changed
+- Review tool allowlist (LOKI_REVIEW_ALLOWLIST) is now default-ON. Council
+  reviewers run with a least-privilege read/inspect tool surface by default.
+  Opt out with LOKI_REVIEW_ALLOWLIST=0. The mutation-blocking denylist is
+  unchanged and still takes precedence; the allowlist can only narrow the
+  reviewer surface, never grant a mutating tool.
+- Front-page `loki --help` trimmed: grill, spec, and cleanup moved to the
+  collapsed "More commands" footer to keep the front page lean. All three remain
+  fully dispatchable and documented via `loki <command> --help`.
+
 ## [7.38.0] - 2026-06-14
 
 ### Added
@@ -131,26 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   restored on load (hash -> localStorage -> overview), so a project switch
   (which reloads the page) and a browser refresh both land on the SAME tab.
   Added a `hashchange` listener for back/forward + shared links; stale or
-  invalid hashes fall back safely and can never blank the page.
-
-## [7.34.1] - 2026-06-11
-
-### Fixed
-- `loki api start --help` (and `-h`) now short-circuit to the help text
-  instead of being swallowed by the `--host`/`--port` parse loop and starting
-  the dashboard server. `loki api --help` already worked; this covers the
-  flag-after-subcommand case.
-- README GitHub-stars badge: added `cacheSeconds=86400` so shields.io serves a
-  cached count instead of leaking its rate-limit error ("UNABLE TO SELECT NEXT
-  GITHUB TOKEN FROM POOL") into the badge when its shared GitHub token pool is
-  exhausted.
-
-## [7.34.0] - 2026-06-11
-
-### Added
-- Claude session-id stamping (Phase 1, correlation-only): every run writes a
-  deterministic per-run UUID (UUIDv5 of the trust-run-id) to
-  `.loki/state/claude-session.json` and surfaces it as `claude_session_id` on
-  the dashboard `/api/status`, so a run can be correlated with its Claude
-  session. Opt-in `LOKI_SESSION_STAMP=1` additionally passes a distinct
-  per-iteration `--session-id` to the main-loop Claude call (never to subcalls;
