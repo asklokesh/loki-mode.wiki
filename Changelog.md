@@ -15,6 +15,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.41.2] - 2026-06-14
+
+CI integrity patch. The v7.41.1 release shipped to npm but its Tests workflow
+went red on two test-only defects (the runtime code was unaffected). This patch
+makes the suite green again and adds a permanent guard for the class of
+regression that v7.41.1 introduced.
+
+### Fixed
+- Shell tests: `tests/test-completion-summary.sh` now accepts the v7.41.1
+  pathspec-filtered `review_cmd` (`git diff <sha>..HEAD -- . ':(exclude).loki/'`);
+  the glob previously required the command to end at `..HEAD`.
+- ShellCheck: `_loki_caveman_infer_level` in `autonomy/lib/claude-flags.sh` is
+  annotated `# shellcheck disable=SC2120` (its `$1` is intentionally optional with
+  a global fallback). Older shellcheck on CI flagged SC2120 as a warning and
+  failed the lint gate; newer shellcheck does not.
+
+### Added
+- `tests/test-plan-json-smoke.sh`: a fast direct regression guard asserting
+  `loki plan --json` exits 0, emits valid JSON with a populated
+  `cost.iterations_by_model`, and never prints "unbound variable" (the v7.41.1
+  heredoc `$5`-unbound regression). Wired into `tests/run-all-tests.sh`.
+
 ## [7.41.1] - 2026-06-14
 
 Accuracy + autonomy hardening. A real first-time-user E2E (published CLI, haiku,
@@ -132,25 +154,3 @@ with opt-out env knobs, never a required user decision.
   run (not always-on) and is parity-locked across both routes
   (autonomy/run.sh and loki-ts/src/runner/build_prompt.ts), evaluated in the same
   order: non-Claude provider or degraded provider -> three-pass;
-  `LOKI_USE_CLAUDE_WORKFLOWS=0` -> three-pass (escape hatch);
-  `LOKI_USE_CLAUDE_WORKFLOWS=1` -> workflow (force on); variable unset ->
-  workflow only when complexity == complex. Simple and standard repos keep the
-  byte-identical default behavior. When the workflow path is taken autonomously,
-  a one-time stderr disclosure names the higher cost class (no fabricated dollar
-  figure; there is no price API) and the `LOKI_USE_CLAUDE_WORKFLOWS=0` opt-out.
-
-### Fixed
-- `detect_complexity()` was defined but never called on the bash route, so
-  `DETECTED_COMPLEXITY` stayed empty and every complexity consumer
-  (effort-for-tier, telemetry, phase selection, and the new analysis gate)
-  silently fell back to "standard". It now runs once per run before the first
-  prompt build, so the complexity signal is live on bash, matching the Bun route.
-- parity-drift CI check: removed an over-normalization that blanked summary
-  counts, which was hiding real count drift between the bash and Bun routes.
-  The legitimate disk-space and route-specific Runtime normalizations are kept,
-  so genuine drift is caught while the prior false positive stays closed.
-
-### Docs
-- Installation guide now leads with Bun as the recommended install
-  (`bun install -g loki-mode`) with npm as a fully supported alternative,
-  matching the README and clarifying that the core autonomous engine runs the
