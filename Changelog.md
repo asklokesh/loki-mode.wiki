@@ -15,6 +15,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.40.0] - 2026-06-14
+
+### Added
+- Autonomous, complexity-gated decision for the no-PRD codebase-analysis pass.
+  When no PRD is provided, Loki reverse-engineers a PRD from the existing code.
+  On the Claude provider, when the repo is detected as complex (file_count > 50,
+  microservices, external deps, or a complex inferred spec), Loki now dispatches
+  that read-only analysis pass as a Claude Code Dynamic Workflow (parallel
+  fan-out, the `ultracode` trigger) for more thorough first-run analysis, and
+  otherwise keeps the cheaper three-pass analysis. The decision is made once per
+  run (not always-on) and is parity-locked across both routes
+  (autonomy/run.sh and loki-ts/src/runner/build_prompt.ts), evaluated in the same
+  order: non-Claude provider or degraded provider -> three-pass;
+  `LOKI_USE_CLAUDE_WORKFLOWS=0` -> three-pass (escape hatch);
+  `LOKI_USE_CLAUDE_WORKFLOWS=1` -> workflow (force on); variable unset ->
+  workflow only when complexity == complex. Simple and standard repos keep the
+  byte-identical default behavior. When the workflow path is taken autonomously,
+  a one-time stderr disclosure names the higher cost class (no fabricated dollar
+  figure; there is no price API) and the `LOKI_USE_CLAUDE_WORKFLOWS=0` opt-out.
+
+### Fixed
+- `detect_complexity()` was defined but never called on the bash route, so
+  `DETECTED_COMPLEXITY` stayed empty and every complexity consumer
+  (effort-for-tier, telemetry, phase selection, and the new analysis gate)
+  silently fell back to "standard". It now runs once per run before the first
+  prompt build, so the complexity signal is live on bash, matching the Bun route.
+- parity-drift CI check: removed an over-normalization that blanked summary
+  counts, which was hiding real count drift between the bash and Bun routes.
+  The legitimate disk-space and route-specific Runtime normalizations are kept,
+  so genuine drift is caught while the prior false positive stays closed.
+
+### Docs
+- Installation guide now leads with Bun as the recommended install
+  (`bun install -g loki-mode`) with npm as a fully supported alternative,
+  matching the README and clarifying that the core autonomous engine runs the
+  same on both routes (you lose no capability by choosing Bun).
+
 ## [7.39.1] - 2026-06-14
 
 ### Fixed
@@ -117,40 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `loki review --ultra` (issue #168): an explicit, opt-in, on-demand cloud
   multi-agent code review that wraps the upstream `claude ultrareview`
   subcommand. Paid cloud operation, billed by Anthropic, separate from local
-  model spend. Strictly opt-in: the disclosure prints every time, an interactive
-  TTY prompts with default NO, and a non-interactive shell without `--yes` (or
-  `LOKI_ULTRAREVIEW=1`) refuses with exit 2 and makes zero cloud calls. Findings
-  are advisory and do not block the completion gate. Capability-gated: if the
-  installed claude lacks `ultrareview` it prints an honest upgrade note and
-  exits. No dollar amount is shown (no price API exists); the disclosure states
-  the cost class only.
-- `loki plan` now states the trust moat (issue #166): a short, honest block
-  ("Why this estimate is trustworthy") naming verified completion (the
-  completion council blocks "done" without a real diff and green tests) and cost
-  honesty (the quoted model is the model the run dispatches and the dashboard
-  reports). Mirrored as a structured `moat` field in `loki plan --json`.
-- `--allowedTools` positive allowlist for reviewer/adversarial/council subcalls
-  (issue #167), opt-in via `LOKI_REVIEW_ALLOWLIST=1`, default OFF and
-  byte-identical default argv on both routes. Complements the v7.33.0
-  `--disallowedTools` denylist with a least-privilege read/inspect allowlist
-  (Read, Grep, Glob, read-only git and shell). Deny-precedence verified against
-  the live CLI and the Claude Code permissions docs, so allowlist and denylist
-  ship together. Gated on CLI support.
-
-### Fixed
-- Non-git codebase signature hardening (issue #171): trees over the content
-  budget (or file-count cap `LOKI_PRD_SIG_CONTENT_MAXFILES`, default 20000) now
-  use a sampled head+tail content hash (`files-sampled:`) instead of the old
-  content-blind `files-shallow:` listing, so most same-size edits on large
-  non-git trees are detected and a stale generated PRD is no longer silently
-  reused. Batched (xargs -0 -n 64) to avoid per-file fork cost. A stored
-  pre-upgrade `files-shallow:` signature with a matching listing + count still
-  decides reuse on the first post-upgrade run. Git projects unaffected. Residual
-  honest gap (a same-size edit confined to the middle of a file larger than 8KB)
-  documented in the signature docblock.
-- Nightly parity-drift workflow (issue #173) now normalizes environment-only
-  lines (disk space GB, the runtime-route block, the LOKI_LEGACY_BASH warning,
-  dashboard pid, summary counts) before diffing the bash and Bun `doctor` output,
-  matching the normalization already in scripts/local-ci.sh. This stops
-  env-only false positives while still surfacing real route-logic divergence.
-
