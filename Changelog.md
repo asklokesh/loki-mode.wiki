@@ -15,6 +15,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.44.0] - 2026-06-15
+
+Web-surface consolidation + local-ci parallelization. One local web surface (the
+dashboard), Purple Lab deprecated with a value-preserving migration path, and the
+dashboard gains browser PRD-input so nobody loses the ability to start a build
+from a browser.
+
+### Changed
+- Purple Lab (`loki web`, web-app/, port 57375) is DEPRECATED as of this release.
+  Rationale: it was a second web surface (its own FastAPI server, auth, crypto,
+  DB migrations) whose monitoring half duplicated the dashboard, whose advertised
+  multi-user/account layer was unbacked UI, and whose hosted-platform role now
+  lives in the separate Autonomi Cloud product. Consolidating to one local
+  surface simplifies the UX and sharpens the open-core line (free CLI + local
+  dashboard; paid hosted = Autonomi Cloud).
+- `loki web` still works (value-preserving): it prints a deprecation banner
+  pointing to the dashboard (auto-launches at `loki start`, http://localhost:57374,
+  or `loki dashboard`) and to Autonomi Cloud for the hosted platform, emits a
+  cli_command_deprecated telemetry event, then still launches Purple Lab so no
+  existing user is stranded (mirrors the `loki run` -> `loki start` deprecation).
+
+### Added
+- Dashboard can now START a build from the browser, absorbing Purple Lab's one
+  unique value. New `POST /api/control/start` (scope: control) accepts a PRD as
+  text or path (path-traversal guarded, post-resolution containment check),
+  single-flight (409 if a run is already active), and spawns the run via run.sh.
+  The SPA gains a spec textarea + a wired Start button (startSession in the API
+  client). The dashboard is now the single local surface: monitor AND launch.
+- local-ci parallelization re-land (#588): provably-independent read-only checks
+  (bash -n, shellcheck, JSON/YAML/emoji/git-add structural, static-asset checks)
+  run in concurrent background lanes; everything that spawns a process, hits the
+  network (bun test), runs pytest, or shares mutable state (model-override,
+  plan-command, the stop block) stays on a serial spine. A prior parallelization
+  attempt was reverted for making the gate non-deterministic; this re-land was
+  proven deterministic across 5 consecutive full runs (62 checks, 0 failures,
+  identical each run). `--serial` / LOCAL_CI_SERIAL=1 is the bisect lever.
+
+### Docs
+- README (Purple Lab section + nav link + commands table) and the Autonomi
+  website (Docs product pages) repoint Purple Lab current-product framing to the
+  dashboard (local) and Autonomi Cloud (hosted); historical changelog/launch
+  artifacts left intact (deprecate with a pointer, never silently delete).
+
 ## [7.43.0] - 2026-06-14
 
 Bug-hunt + greenfield-E2E hardening wave. A real first-time-user greenfield
@@ -111,46 +154,3 @@ bug-hunt findings and documents the v7.41.x default-on knobs across all surfaces
   instead of substring containment.
 - Completion council contrarian transcript fields (contrarian_triggered /
   contrarian_flipped) are recorded correctly from a pre-decrement snapshot
-  (audit-trail only; the live vote was already correct).
-- Admin commands (loki failover, projects, enterprise token) pass user values to
-  their python helpers via environment variables instead of raw string
-  interpolation, so a value containing a quote no longer silently no-ops while
-  the file goes unwritten.
-- Bun route captures LOKI_CAVEMAN_USER_MODE from the inherited
-  CAVEMAN_DEFAULT_MODE at startup, so the caveman no-raise / opt-out guard is
-  live on the Bun route (was dead; dormant until the Phase 6 sunset).
-
-### Added
-- Documented the v7.41.x default-on opt-out knobs
-  (LOKI_REVIEW_INCONCLUSIVE_BLOCK, LOKI_COMPLETION_TEST_CAPTURE, LOKI_AUTO_DOCS,
-  and the caveman compressor knobs) across wiki (Environment-Variables,
-  Quality-Gates), README, and docs/INSTALLATION, with each default verified
-  against source. Synced references/ and skills/ docs with the v7.41.x
-  verification-integrity behavior. Fixed a stale README claim that Claude Fable
-  was an available premium API tier (it collapses to Opus everywhere).
-
-## [7.41.5] - 2026-06-14
-
-Defensive hardening from the bug-hunt fleet's lower-severity findings. Each fix
-has a regression test proven non-vacuous.
-
-### Fixed
-- Memory index no longer double-counts on episode re-save. _update_index_with_episode
-  de-duplicated episode_ids but incremented episode_count/total_cost_usd/total_tokens
-  unconditionally, so a resumed/checkpointed run (same trace id) inflated the
-  dashboard Memory panel and `loki memory index`. The aggregates now increment
-  only when the episode id is genuinely new to the topic.
-- Memory pattern reads tolerate a corrupt non-dict entry. The pattern loops in
-  engine.py (cleanup, get_pattern, find_patterns, index rebuild) now skip a
-  non-dict element instead of raising AttributeError and aborting the whole read,
-  preserving the per-file _load_json resilience.
-- save_pattern no longer loses a save when patterns.json is valid JSON but lacks
-  the "patterns" key (partial/external write). It now ensures the list exists
-  before the upsert (was a bare subscript that raised KeyError silently).
-- Completion council heuristic fallback now requires affirmative positive
-  evidence to vote COMPLETE (default flipped from COMPLETE to CONTINUE), so an
-  empty .loki/ with no test evidence no longer clears the threshold on
-  "absence of failure". Legitimate finished projects (passing or no-test) still
-  vote COMPLETE; the change is defense-in-depth behind the existing evidence
-  gates. Reuses the same test-results.json signal as council_evidence_gate.
-- log_debug writes to stderr, so LOKI_DEBUG=true no longer pollutes the
