@@ -15,6 +15,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.43.0] - 2026-06-14
+
+Bug-hunt + greenfield-E2E hardening wave. A real first-time-user greenfield
+fullstack E2E run (the first since v7.41.1) exposed three verified-completion
+trust holes; a parallel adversarial bug-fleet found data-loss and concurrency
+defects across the memory, event, MCP, app-runner, and provider subsystems. All
+fixes are additive and reversible; the build_prompt bash<->Bun parity lock is
+unchanged (60/60 golden fixtures byte-identical).
+
+### Fixed
+- Memory vector index no longer destroys itself on save: VectorIndex.save() used
+  a tempfile suffix of ".npz.tmp", but numpy's savez appends ".npz", so the real
+  data was written to tmp+".npz" and a 0-byte file was atomically moved into
+  place. Every persisted index was being wiped on write. Suffix is now ".npz" so
+  the atomic replace moves the actual data (memory/vector_index.py).
+- Event bus subscribe() no longer drops events at or behind a subscriber's wall
+  clock: the previous since=last_check window silently skipped events whose
+  timestamp tied or trailed the poll time under clock skew. The time window is
+  removed; deduplication is now purely id-based via _processed_ids
+  (events/bus.py).
+- MCP resource handlers (continuity, memory index, pending tasks) return a
+  structured error envelope on any corrupt/unreadable state file instead of only
+  catching PathTraversalError (an unhandled JSONDecodeError previously bubbled
+  out); the memory-index handler parses and re-serializes so malformed JSON is
+  reported, not forwarded (mcp/server.py).
+- App-runner stop now reaps the full process tree on the default macOS path: when
+  setsid is unavailable, deep worker processes were orphaned because only the
+  direct child was signalled. Stop now snapshots descendants (BFS) once, then
+  TERM -> grace -> KILL. The crash-counter (_APP_RUNNER_CRASH_COUNT) also resets
+  to 0 on a healthy watchdog tick, so transient restarts no longer accumulate
+  toward a false permanent-failure state (autonomy/app-runner.sh).
+- Codex provider now pins the resolved model: provider_invoke and
+  provider_invoke_with_tier pass an explicit --model, so codex no longer silently
+  falls back to the installed CLI default (mispricing the run and ignoring
+  _codex_validate_model) (providers/codex.sh).
+- Dashboard XSS hardening: the council dashboard had no HTML escaping at all;
+  agent name/type/task and the memory-browser item name are now escaped before
+  insertion into the DOM (dashboard-ui/components/loki-council-dashboard.js,
+  loki-memory-browser.js; dashboard/static/index.html rebuilt).
+- Bun runner loop-termination correctness: council_approved,
+  council_force_approved, completion_promise_fulfilled, and running are now in
+  TERMINAL_STATUSES (mirroring run.sh), and the max-iteration guard uses >=
+  (was >) with the default raised to 1000 and read from MAX_ITERATIONS
+  (loki-ts/src/runner/state.ts, autonomous.ts).
+- Verified-completion evidence gate no longer reads a clean committed tree as
+  empty-diff fabrication when the run-start base SHA is unreachable (history
+  rewrite / reset --hard): the unreachable-base fallback marks the diff axis
+  inconclusive (pass-through) instead of blocking (autonomy/completion-council.sh).
+
+### Fixed (greenfield-E2E trust holes)
+- Test-coverage gate is no longer fail-open on no-runner projects: when no test
+  runner is detected it now records pass:"inconclusive" instead of pass:true, so
+  "tests never ran" is no longer indistinguishable from "tests passed" in
+  test-results.json. The completion-council evidence gate already short-circuits
+  runner=="none" to pass-through (before the passed-is-False check), so genuine
+  no-test projects stay non-blocking while a detected runner that fails still
+  writes pass:false and blocks (autonomy/run.sh).
+- The critical-checklist hard gate now also guards the DEFAULT completion-promise
+  / loki_complete_task route, not only the council-interval and dashboard
+  force-review paths. An agent that left a priority:critical checklist item
+  failing and claimed done on a non-council iteration previously bypassed the
+  checklist gate entirely (autonomy/run.sh).
+- New --allow-haiku flag on loki start: exports LOKI_ALLOW_HAIKU=true so a
+  first-time evaluator can run the cheaper local-testing tier explicitly. Opt-in
+  only; the default development tier remains opus (autonomy/loki).
+
+### Tests
+- New regression coverage: tests/memory/test_vector_index_save_load.py,
+  tests/mcp/test_resource_corrupt_state.py, tests/test_event_bus_subscribe_skew.py,
+  tests/test-app-runner-tree-stop.sh, tests/test-cli-allow-haiku-flag.sh,
+  tests/test-completion-route-checklist-gate.sh, tests/test-coverage-gate-fail-open.sh.
+  Evidence-gate unreachable-base case added to tests/test-evidence-gate.sh; codex
+  --model assertions added to tests/test-provider-invocation.sh.
+
 ## [7.42.0] - 2026-06-14
 
 Ten-team parallel hardening + documentation completeness wave (worktree-isolated,
@@ -80,77 +154,3 @@ has a regression test proven non-vacuous.
   vote COMPLETE; the change is defense-in-depth behind the existing evidence
   gates. Reuses the same test-results.json signal as council_evidence_gate.
 - log_debug writes to stderr, so LOKI_DEBUG=true no longer pollutes the
-  detect_rate_limit command-substitution capture (which silently skipped the
-  rate-limit reset wait and retried too early into a live limit).
-
-## [7.41.4] - 2026-06-14
-
-Bun-route parity hardening. The autonomous live route is bash today, so these
-are dormant in production, but the Bun route must agree with bash byte-for-byte
-before the Phase 6 bash sunset wires it in, and the cross-route parity matrix is
-an enforced gate. All fixes mirror the bash source of truth exactly.
-
-### Fixed
-- Bun `applyMaxTierCeiling` normalizes `LOKI_MAX_TIER` (lowercase + trim, empty
-  means no ceiling) before comparing, matching claude.sh:352. A user-typed
-  `LOKI_MAX_TIER="Sonnet"` / `" haiku "` is now honored instead of silently
-  blown past. The sonnet ceiling now also caps a `fable` session tier down to
-  development (claude.sh:358-362), not only `planning`.
-- Bun `claudeTierToModel` reads `LOKI_ALLOW_HAIKU` with exact `=== "true"`,
-  matching bash (claude.sh:294, claude-flags.sh:104) and Bun's own
-  `fallbackForPrimary`. `LOKI_ALLOW_HAIKU=1` no longer dispatches haiku on one
-  path while bash and the rest of the Bun route resolve sonnet.
-- Bun caveman `cavemanActivateEnv` branches on whether `LOKI_CAVEMAN_LEVEL` is
-  SET (not merely truthy), so an exported-empty `LOKI_CAVEMAN_LEVEL=""` resolves
-  to the `full` override like bash (claude-flags.sh:543/709) instead of inferring
-  `lite`. The wenyan-* compression ranks now mirror bash exactly so a user's
-  global `CAVEMAN_DEFAULT_MODE=wenyan-lite` is honored (no-raise), not raised to
-  full.
-
-### Notes
-- `applyCodexMaxTier` is intentionally left raw (no normalization): codex.sh
-  also compares `LOKI_MAX_TIER` raw, so normalizing only the Bun codex side
-  would create drift. Locked with a guard test.
-- `getProviderTierParam` (rarv.ts) is unchanged: it mirrors bash's legacy
-  fallback table, which applies no max-tier clamp; the clamp lives in
-  `applyMaxTierCeiling` on the dispatch path.
-
-## [7.41.3] - 2026-06-14
-
-Accuracy + autonomy hardening from a 10-agent adversarial bug-hunt across the
-trust-gate, app-runner, dashboard, healing, and memory surfaces. Every fix has a
-concrete trigger and a regression test; latent / dormant-Bun-route / dead-code
-findings were deferred (tracked in internal/v7413-bughunt-findings.md).
-
-### Fixed
-- Completion gate now blocks on the most-severe code-review state. The guard
-  matched `code_review` (BLOCKED) and `code_review_ESCALATED` but not
-  `code_review_PAUSED`, so an iteration that hit the PAUSE limit AND claimed
-  completion could return "fulfilled", bypassing the human-intervention PAUSE.
-- Council vote parsing no longer drops or misreads verdicts: (a) the verdict
-  capture no longer `tail`-truncates, so a reviewer that lists many issues can no
-  longer push its own `VOTE:` line out of the window and be silently counted as
-  REJECT; (b) the matcher is word-bounded and markdown-tolerant, so `VOTE:
-  APPROVED` / `VOTE: APPROVE_WITH_CONCERNS` no longer count as a clean APPROVE and
-  `**VOTE:** APPROVE` now parses; ambiguous verdicts resolve conservatively.
-- council-v2 now uses the ceiling(2/3) quorum like every other council path
-  (was a flat threshold of 2, which approved at 2/5 when COUNCIL_SIZE=5); an
-  explicit LOKI_COUNCIL_THRESHOLD is still honored.
-- App-runner port reconcile liveness-verifies a reconciled port before
-  committing it, so a metrics-server port (e.g. 9464) or a DB-connection port
-  (5432) logged after the serving URL can no longer become the dashboard preview
-  URL, and a correct recorded port is no longer clobbered when the fast-path
-  health check flakes. Adds serving-keyword filtering and a Spring Boot
-  `port(s): N` parser.
-- Dashboard no longer freezes the event loop: `/api/wiki/ask` (up to 180s) and
-  `/api/checkpoints` (git + copytree) now run via `asyncio.to_thread`, so one
-  request can no longer stall liveness/status/WebSocket for every other client.
-  The checkpoint git-sha is now read with the correct project cwd.
-- `loki monitor --help` (and `loki assets --help`) now print help and exit 0
-  even when Docker / python3 is unavailable, instead of erroring on a
-  precondition before reaching the help arm.
-- Healing test gate fails CLOSED: when a healing run has no detectable test
-  command and LOKI_TEST_COMMAND is unset, the phase gate now BLOCKS with an
-  actionable message instead of treating "no tests" as "tests passed" (the
-  behavioral-preservation safety net was silently absent). Non-healing callers
-  are unchanged.
