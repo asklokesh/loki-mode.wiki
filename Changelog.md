@@ -15,6 +15,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.45.1] - 2026-06-15
+
+### Fixed
+- Project registry concurrent-write race: `dashboard/registry.py` `_save_registry`
+  now writes atomically (temp file in the registry dir + `os.replace`) so a reader
+  never sees a torn file, and the leaf mutators (register_project,
+  unregister_project, update_last_accessed, mark_project_stopped) take a
+  best-effort advisory file lock (graceful fallback when fcntl is unavailable).
+  Matters most now that multi-repo `loki docker` makes concurrent registration the
+  common path.
+
+### Changed
+- DOCKER_README.md documents that the dashboard Stop for a `loki docker` project is
+  honored at the next iteration boundary (writes `.loki/STOP`, the runner polls
+  it), so Stop is reliable but not instant for containerized builds;
+  `docker stop loki-<hash>` stops immediately.
+
+### Notes
+- The published v7.45.0 image was validated end-to-end: `loki docker start`
+  against the published `asklokesh/loki-mode:7.45.0` built a working app and
+  committed as the correct GitHub identity (asklokesh), confirming the v7.45.0
+  Docker fixes work in the real artifact.
+
 ## [7.45.0] - 2026-06-15
 
 Docker is now a first-class way to run Loki. The published image could not run a
@@ -131,26 +154,3 @@ from a browser.
 Bug-hunt + greenfield-E2E hardening wave. A real first-time-user greenfield
 fullstack E2E run (the first since v7.41.1) exposed three verified-completion
 trust holes; a parallel adversarial bug-fleet found data-loss and concurrency
-defects across the memory, event, MCP, app-runner, and provider subsystems. All
-fixes are additive and reversible; the build_prompt bash<->Bun parity lock is
-unchanged (60/60 golden fixtures byte-identical).
-
-### Fixed
-- Memory vector index no longer destroys itself on save: VectorIndex.save() used
-  a tempfile suffix of ".npz.tmp", but numpy's savez appends ".npz", so the real
-  data was written to tmp+".npz" and a 0-byte file was atomically moved into
-  place. Every persisted index was being wiped on write. Suffix is now ".npz" so
-  the atomic replace moves the actual data (memory/vector_index.py).
-- Event bus subscribe() no longer drops events at or behind a subscriber's wall
-  clock: the previous since=last_check window silently skipped events whose
-  timestamp tied or trailed the poll time under clock skew. The time window is
-  removed; deduplication is now purely id-based via _processed_ids
-  (events/bus.py).
-- MCP resource handlers (continuity, memory index, pending tasks) return a
-  structured error envelope on any corrupt/unreadable state file instead of only
-  catching PathTraversalError (an unhandled JSONDecodeError previously bubbled
-  out); the memory-index handler parses and re-serializes so malformed JSON is
-  reported, not forwarded (mcp/server.py).
-- App-runner stop now reaps the full process tree on the default macOS path: when
-  setsid is unavailable, deep worker processes were orphaned because only the
-  direct child was signalled. Stop now snapshots descendants (BFS) once, then
