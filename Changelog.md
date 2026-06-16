@@ -15,6 +15,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.48.0] - 2026-06-16
+
+### Fix: shellcheck SC2120 on spec-interrogation.sh (v7.47.0 workflow red)
+
+- The v7.47.0 spec-interrogation module tripped SC2120 (optional-arg warning) on
+  the GH shellcheck runner (a stricter shellcheck version than the local one).
+  Added a targeted `# shellcheck disable=SC2120` with rationale (the `[path]`
+  argument is optional by design). Tests workflow is green again.
+
+### Enterprise: telemetry is now opt-in (P3-2)
+
+- Telemetry and diagnostics no longer egress by default. Nothing is collected or
+  sent unless explicitly enabled (`LOKI_TELEMETRY=on` or `loki telemetry on`).
+  A default install, including air-gapped / GDPR / FedRAMP environments, sends us
+  nothing. All prior opt-out flags still work and always win. Documented the exact
+  (PII-free) data inventory in docs/PRIVACY.md.
+
+### Verification depth: semantic test-authenticity detector (P1-3)
+
+- New `tests/detect-semantic-test-problems.sh` catches fake tests that the
+  existing mock/mutation detectors miss: assertions that echo a literal through a
+  variable, assertions on a mock's own return value, and net-deleted assertions
+  across commits. Conservative by design (never flags a genuine computed
+  assertion like `expect(add(2,2)).toBe(4)`). Available now; wiring it as a
+  blocking gate is a tracked follow-up.
+
+### Verification depth: real coverage measurement + run manifest (P0-1 Fix A, P3-5)
+
+- The test gate can now actually MEASURE coverage per language (vitest, jest,
+  pytest-cov, go, cargo-llvm-cov) and records it honestly in
+  `.loki/quality/coverage.json`. Measurement is opt-in (it re-runs the suite
+  instrumented, so it is off by default to keep autonomous iterations fast): set
+  `LOKI_COVERAGE_GATE=1` to measure-and-record (warn if below `LOKI_MIN_COVERAGE`,
+  default 80), or `LOKI_ENFORCE_COVERAGE=1` to also block a below-threshold-and-
+  measurable result. When no coverage tool is present the gate passes through and
+  records "not measured" (never fabricates a number).
+- Every run now emits `.loki/loki-run.json`, a bill-of-materials (spec path+hash,
+  model tier used, provider, loki + tool versions, evidence hashes, git SHAs,
+  outcome) so a run is auditable and reproducible. Best-effort, never aborts a run.
+
+Each stream built in an isolated worktree, council-reviewed, local-ci green.
+
 ## [7.47.0] - 2026-06-16
 
 ### Security: OIDC RBAC bypass fixed (P3-1)
@@ -112,45 +154,3 @@ beyond the gates now actually blocking on the conditions documented.
 
 ### Changed
 - DOCKER_README.md documents that the dashboard Stop for a `loki docker` project is
-  honored at the next iteration boundary (writes `.loki/STOP`, the runner polls
-  it), so Stop is reliable but not instant for containerized builds;
-  `docker stop loki-<hash>` stops immediately.
-
-### Notes
-- The published v7.45.0 image was validated end-to-end: `loki docker start`
-  against the published `asklokesh/loki-mode:7.45.0` built a working app and
-  committed as the correct GitHub identity (asklokesh), confirming the v7.45.0
-  Docker fixes work in the real artifact.
-
-## [7.45.0] - 2026-06-15
-
-Docker is now a first-class way to run Loki. The published image could not run a
-single build (it shipped the runtime but no AI provider CLI), so this release
-makes the image buildable, adds a zero-friction `loki docker` host wrapper, and a
-docker compose .env workflow, plus a security fix for a tracked empty .env.
-
-### Fixed
-- Docker image could not run builds. The published `asklokesh/loki-mode` image
-  shipped the Loki runtime (bun/node/python) but NO AI provider CLI, so
-  `docker run ... start` died at the first provider call with "No AI provider CLI
-  found; cannot prompt to install in a non-interactive shell." The Dockerfile now
-  installs `@anthropic-ai/claude-code` (the Tier-1 default provider). Verified:
-  `claude --version` (2.1.177) runs in the image and a `claude -p` call succeeds
-  with valid auth.
-- Security: a tracked empty `.env` defeated gitignore. An empty `.env` had been
-  committed since v6.36.2, so `.gitignore` could not protect a user's real `.env`.
-  Untracked it (`git rm --cached .env`) and added `.env`, `.env.*`, and
-  `.loki-oauth-credentials.json` to `.gitignore` (with `!.env.example` kept
-  tracked).
-- Docker resume refused to restart in the same folder. Inside a `--rm`
-  container the orchestrator is always PID 1, so a prior run recorded
-  `loki.pid=1`. On the next `loki docker start` in that folder the stale-PID
-  lock check ran `kill -0 1`, which always succeeds (PID 1 is the live init
-  process), so the lock falsely read "another loki instance is running" and
-  refused to resume. Fixed: a recorded pid of 1 from a prior container is now
-  treated as stale unless it is the live container's own pid (`$$` == 1), so
-  re-running `loki docker start` in the same folder resumes correctly with full
-  memory and session continuity.
-
-### Added
-- `loki docker <any-loki-command>` zero-friction host wrapper. Runs loki inside
