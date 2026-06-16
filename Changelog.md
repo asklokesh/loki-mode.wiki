@@ -15,6 +15,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.50.0] - 2026-06-16
+
+### Spec-robustness, enterprise depth, and verification breadth (10-stream batch)
+
+All default-on or zero-config-intelligent; opt-out knobs only. Each stream built
+in an isolated worktree, council-reviewed.
+
+- **Acceptance oracle triangulation (P2-3).** The checklist now cross-checks the
+  spec against actual codebase reality (e.g. spec says Postgres, repo wired to
+  Mongo) and surfaces the conflict as evidence to the council instead of silently
+  letting the spec win. Opt out: `LOKI_CHECKLIST_ORACLE=0`.
+- **Spec-structure validation (P2-5).** A malformed, unparseable, or
+  missing-referenced-file spec is now flagged early with an actionable message in
+  `.loki/prd-observations.md`.
+- **Spec-drift is now blocking (P2-6).** When a spec is locked (`loki spec lock`),
+  real drift emits High and blocks `loki verify` instead of a soft concern.
+- **Contradiction detection (P2-4).** Spec contradictions (internal, and spec vs
+  the repo's declared dependencies) are tagged as a distinct class that cannot be
+  assumed away and must be resolved (never auto-acknowledged).
+- **Spec-independent invariant detector (P1-4).** New detector flags secrets in
+  source and PII in logs regardless of what the spec says. Available now.
+- **Stronger secret scanning (P3-4).** `loki verify` secret scan hardened with a
+  documented high-confidence pattern set (AWS, private keys, GitHub/Slack/cloud
+  tokens) that blocks, with low false positives (placeholders and env refs
+  ignored). Also fixed a latent bug where PEM private-key blocks were never caught.
+- **Static-analysis language coverage (P1-6).** Auto-detected C/C++ (cppcheck),
+  Kotlin (ktlint/detekt), and Java (checkstyle) static analysis, with honest
+  pass-through when the tool is absent. No new flags.
+- **Approval workflows (P3-3).** The policy-engine approval gate is now a tested,
+  usable pause-and-await gate; zero-config runs have no gate (engages only when a
+  policy file declares one).
+- **Org-level cost governance (P3-8).** Org/tenant spend rollup + ceiling on top
+  of per-run budgets, auto-detecting org context; per-run behavior unchanged when
+  no org ceiling is configured.
+- **Unified audit trail (P3-9).** A cross-link + unified-verify capability for the
+  dashboard (Python) and agent (JS) audit chains now exists and is tested: it can
+  link the two chains and verify them together. Tamper-evidence here is SHA-chain
+  integrity (detects truncation or in-place edits of a chain), not HMAC signing.
+  The capability is not yet wired into a runtime auto-call path, and the
+  append-only witness is off by default; wiring it into the live verify flow is a
+  follow-up.
+- **SIEM on-ramps (P3-10).** CEF and Splunk HEC export for security/audit events
+  plus Datadog/Honeycomb OTEL templates; no egress unless an endpoint is set.
+- **Bun parity-gap commands (P4-6).** `loki status` now renders the budget/context
+  gauges identically on the Bun route; parity test extended.
+
 ## [7.49.0] - 2026-06-16
 
 ### Verification depth + enterprise isolation + parity guard
@@ -108,49 +154,3 @@ Each stream built in an isolated worktree, council-reviewed, local-ci green.
   severity, what it affects). A new `council_assumption_ledger_gate` surfaces them
   in the proof-of-done so "done" means "done, plus here are the places your spec
   was ambiguous and what I assumed." Set `LOKI_ASSUMPTIONS_REQUIRE_CONFIRM=1` to
-  make high-severity unconfirmed assumptions block completion (human-in-the-loop);
-  default mode records and surfaces without blocking autonomous runs. Opt out with
-  `LOKI_ASSUMPTION_GATE=0`. Degrades cleanly when no provider CLI is present (no
-  fabricated questions).
-
-### Honesty: license claims corrected (source-available, not open source)
-
-- Loki is BUSL-1.1 source-available, not "open source". Corrected false
-  "open source"/"OSS"/"MIT" claims about Loki across the product UI
-  (web-app), the marketing site, and docs to "source-available (BUSL-1.1)". True
-  statements about other tools being open-source are unchanged. The repo-wide
-  honesty regression guard now also covers web-app and website surfaces.
-
-Reviewed by a unanimous completion council. Each stream was built in an isolated
-worktree and verified independently (OIDC 17/17, spec-robustness 22/22, P0 gates
-non-regressing, local-ci green).
-
-## [7.46.0] - 2026-06-16
-
-### Verification-credibility sweep (the trust layer is now honest and real)
-
-This release makes Loki's verification layer match its claims. An internal audit
-found gates that were advertised but hollow, unwired, or described inaccurately.
-The fix: make every gate real or stop claiming it. The deterministic gate set is
-now an honest 8.
-
-- **Mock-integrity and test-mutation detectors are now wired as blocking gates.**
-  `tests/detect-mock-problems.sh` and `tests/detect-test-mutations.sh` existed but
-  were never invoked by the build loop. They now run every iteration: HIGH-severity
-  findings block; Medium/Low are advisory and injected into the next iteration.
-  Opt out with `LOKI_GATE_MOCK=0` / `LOKI_GATE_MUTATION=0`. Both detectors honor
-  `LOKI_SCAN_DIR` so they scan the target project, not the Loki install.
-- **Anti-sycophancy now acts, not just logs.** On a unanimous code-review PASS, a
-  Devil's-Advocate reviewer is dispatched; a Critical/High finding blocks
-  completion. Previously this path only wrote an audit note. Opt out with
-  `LOKI_GATE_DEVILS_ADVOCATE=0`.
-- **Test-coverage gate honesty.** The gate ran tests for pass/fail but never
-  measured a coverage percentage, while docs claimed ">80% coverage". Docs and
-  log labels now state pass/fail accurately; the `min_coverage` JSON field is
-  retained as a target. Real coverage measurement is a planned follow-up.
-- **Phantom gates removed.** "Input Guardrails" and "Output Guardrails" were
-  listed among the gates but had no implementation. Removed. The canonical count
-  is now 8: static analysis, test suite (pass/fail), blind 3-reviewer code review
-  with severity blocking, anti-sycophancy Devil's Advocate, mock integrity, test
-  mutation, documentation coverage, and Magic Modules debate. Backward-compat is a
-  conditional healing-mode auditor, not one of the 8.
