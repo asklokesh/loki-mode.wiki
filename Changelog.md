@@ -15,6 +15,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.49.0] - 2026-06-16
+
+### Verification depth + enterprise isolation + parity guard
+
+- **Evidence-gate loopholes tightened (P1-1).** A project with no test runner no
+  longer counts as affirmative "done" evidence; it is recorded inconclusive and
+  routed to the completion council's explicit vote instead of a silent pass.
+  Every evidence-gate decision is now persisted to
+  `.loki/council/evidence-gate-details.json` for audit. Opt out:
+  `LOKI_EVIDENCE_NO_TESTS_AFFIRMATIVE=1`.
+- **Tenant isolation enforced (P3-7).** API-level cross-tenant access is now
+  blocked: project, run, and task endpoints are scoped to the caller's tenant
+  (derived from the trusted token, never a client header); a global admin may
+  still cross tenants. Closes a real cross-tenant read/write/delete gap.
+- **LSP diagnostics verification gate (P1-5).** A new opt-in
+  `LOKI_GATE_LSP_DIAGNOSTICS` gate on the Bun route blocks on language-server
+  errors in changed files (pass-through when no LSP server is available; a
+  diagnostics writer is a tracked follow-up).
+- **Automated bash/Bun parity test (P4-2).** A new local-ci check asserts the
+  load-bearing runtime invariants stay identical across routes (autonomy-override
+  text, phase keys, effort-per-tier, model fallback, gate toggle set), so route
+  drift fails the gate instead of shipping silently.
+
+Each stream built in an isolated worktree, council-reviewed, local-ci green.
+
 ## [7.48.0] - 2026-06-16
 
 ### Fix: shellcheck SC2120 on spec-interrogation.sh (v7.47.0 workflow red)
@@ -129,28 +154,3 @@ now an honest 8.
   with severity blocking, anti-sycophancy Devil's Advocate, mock integrity, test
   mutation, documentation coverage, and Magic Modules debate. Backward-compat is a
   conditional healing-mode auditor, not one of the 8.
-- **Severity-blocking documented accurately.** Code-review blocks on Critical/High
-  only; Medium/Low are advisory. Docs and the dashboard-served gate list now match
-  the code (previously several surfaces said Medium blocks).
-- **Bun-route parity** for the new gates and the Devil's-Advocate toggle in
-  `loki-ts/src/runner/quality_gates.ts`.
-- **Regression guards** added (`tests/test-p0-verification-sweep.sh`,
-  `tests/test-p0-gate-behavior.sh`, wired into local-ci) so gate-count and
-  severity-blocking claims cannot silently drift again.
-
-Reviewed by a 3-of-3 unanimous completion council. No runtime behavior changes
-beyond the gates now actually blocking on the conditions documented.
-
-## [7.45.1] - 2026-06-15
-
-### Fixed
-- Project registry concurrent-write race: `dashboard/registry.py` `_save_registry`
-  now writes atomically (temp file in the registry dir + `os.replace`) so a reader
-  never sees a torn file, and the leaf mutators (register_project,
-  unregister_project, update_last_accessed, mark_project_stopped) take a
-  best-effort advisory file lock (graceful fallback when fcntl is unavailable).
-  Matters most now that multi-repo `loki docker` makes concurrent registration the
-  common path.
-
-### Changed
-- DOCKER_README.md documents that the dashboard Stop for a `loki docker` project is
