@@ -15,6 +15,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.47.0] - 2026-06-16
+
+### Security: OIDC RBAC bypass fixed (P3-1)
+
+- **Every SSO/OIDC user previously became admin.** `validate_oidc_token` hardcoded
+  `"scopes": ["*"]` for all OIDC-authenticated users, defeating the entire RBAC
+  system. Now OIDC role/group claims are mapped to the existing roles
+  (admin/operator/viewer/auditor) with the scope hierarchy. When no recognized
+  role claim is present, the user defaults to least-privilege `viewer`, never
+  admin. Recognized claim sources: a configurable `LOKI_OIDC_ROLES_CLAIM`
+  (supports dotted paths), `roles`, `groups`, Keycloak `realm_access.roles`, and
+  Cognito `cognito:groups`. Default role configurable via `LOKI_OIDC_DEFAULT_ROLE`
+  (defaults to viewer). API-token auth is unchanged.
+
+### Spec-robustness: interrogation gate + assumption ledger (P2-1, P2-2)
+
+- **Loki now interrogates the spec before building and records its assumptions.**
+  A Devil's-Advocate spec interrogation (built on `loki grill`) now runs by
+  default in the DISCOVERY phase before the first iteration, classifying findings
+  as ambiguous / contradictory / underspecified / missing. Opt out with
+  `LOKI_SPEC_GRILL=0`.
+- **Assumptions are a first-class, tracked artifact.** Spec gaps Loki fills become
+  recorded entries under `.loki/assumptions/` (the gap, the assumption, why,
+  severity, what it affects). A new `council_assumption_ledger_gate` surfaces them
+  in the proof-of-done so "done" means "done, plus here are the places your spec
+  was ambiguous and what I assumed." Set `LOKI_ASSUMPTIONS_REQUIRE_CONFIRM=1` to
+  make high-severity unconfirmed assumptions block completion (human-in-the-loop);
+  default mode records and surfaces without blocking autonomous runs. Opt out with
+  `LOKI_ASSUMPTION_GATE=0`. Degrades cleanly when no provider CLI is present (no
+  fabricated questions).
+
+### Honesty: license claims corrected (source-available, not open source)
+
+- Loki is BUSL-1.1 source-available, not "open source". Corrected false
+  "open source"/"OSS"/"MIT" claims about Loki across the product UI
+  (web-app), the marketing site, and docs to "source-available (BUSL-1.1)". True
+  statements about other tools being open-source are unchanged. The repo-wide
+  honesty regression guard now also covers web-app and website surfaces.
+
+Reviewed by a unanimous completion council. Each stream was built in an isolated
+worktree and verified independently (OIDC 17/17, spec-robustness 22/22, P0 gates
+non-regressing, local-ci green).
+
 ## [7.46.0] - 2026-06-16
 
 ### Verification-credibility sweep (the trust layer is now honest and real)
@@ -111,46 +154,3 @@ docker compose .env workflow, plus a security fix for a tracked empty .env.
 
 ### Added
 - `loki docker <any-loki-command>` zero-friction host wrapper. Runs loki inside
-  the published image with the same experience as the local CLI. It bind-mounts
-  the current folder to /workspace so `.loki/` state (memory, session, queue,
-  checkpoints) persists on the host and resume + continuity work exactly like
-  local. Auth is auto-detected: ANTHROPIC_API_KEY if set, else the host's
-  existing Claude Code login (macOS keychain or `~/.claude/.credentials.json`) is
-  extracted to a private 0600 temp file and mounted read-write (so the
-  in-container claude can refresh the short-lived token and it persists), else an
-  honest error with setup guidance. Forwards `~/.gitconfig`, `~/.config/gh`, and
-  GITHUB_TOKEN/GH_TOKEN. Flags: `--image`, `--dry-run`. New module
-  `autonomy/docker-run.sh` with 24 hermetic unit tests (`tests/test-docker-run.sh`).
-- Multi-repo + unified-dashboard parity for `loki docker`. You can now run
-  `loki docker start` in several different repos at once, exactly like the host
-  CLI supports many repos. Each repo gets its own container (deterministic name
-  `loki-<sha256-prefix-of-path>`), its own bind-mounted `/workspace`, and its own
-  `.loki/` state on the host, so two repos run as two concurrent containers
-  without colliding. Each `loki docker` project also registers on the HOST with
-  its real folder path and no pid into the same machine-global registry
-  (`~/.loki/dashboard/projects.json`) the host dashboard reads, so a single host
-  `loki dashboard` lists ALL your projects whether they run via local
-  `loki start` or via `loki docker start` (the dashboard derives "running" from
-  each project's bind-mounted `.loki/session.json`). Docker is now a first-class
-  multi-repo surface with one unified view, matching the local CLI experience.
-  Builds run with the dashboard off by default (so concurrent runs never fight
-  over port 57374); use `loki start --api` or the host `loki dashboard` for the
-  UI.
-- docker compose .env workflow. `docker-compose.yml` now has `env_file: .env`, an
-  ANTHROPIC_API_KEY passthrough, and a commented host-OAuth-mount volume. New
-  `.env.example` template. Users copy `.env.example` to `.env`, set their key, run
-  `docker compose run loki start prd.md`, and edit/re-run without retyping flags.
-
-### Changed
-- Docker docs currency. Removed deprecated Gemini references from DOCKER_README.md
-  and the release.yml Docker Hub short-description. Fixed stale Docker image tags
-  (were 7.40.0) in README.md. Documented both auth methods and the `loki docker`
-  wrapper across DOCKER_README.md, README.md, docs/INSTALLATION.md, and SKILL.md.
-
-## [7.44.0] - 2026-06-15
-
-Web-surface consolidation + local-ci parallelization. One local web surface (the
-dashboard), Purple Lab deprecated with a value-preserving migration path, and the
-dashboard gains browser PRD-input so nobody loses the ability to start a build
-from a browser.
-
