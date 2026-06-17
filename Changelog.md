@@ -15,6 +15,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.61.0] - 2026-06-17
+
+### Verification-gate honesty + correctness (6 MEDIUM findings)
+
+Lead theme: gates that silently pass when they should fail (the on-brand-critical class).
+- **Coverage gate fails loudly on parse drift** (.github/workflows/coverage.yml):
+  an unparseable coverage line printed a warning and exit 0, silently disabling
+  the 70% threshold. Now exit 1 (::error::).
+- **License audit checks the PINNED version, not @latest** (scripts/license-audit.sh):
+  the audit queried the bare (latest) package license and used the pinned range
+  only as a fallback, so it could pass a non-permissive version that actually
+  ships. The pinned/resolved range is now queried first.
+- **Benchmark patch-validation is no longer a no-op** (benchmarks/run-benchmarks.sh):
+  `has_changes = "+" in patch or "-" in patch` was always true (every diff has
+  +++/--- headers), so the empty-patch QA gate could never fire. Now counts real
+  change lines only.
+- **Memory retrieval correctness** (memory/retrieval.py, token_economics.py):
+  detect_task_type crashed on a present-but-None goal/action/phase; skills step
+  joins crashed on null/non-str steps; and a token budget threw away task-aware
+  ranking (optimize_context re-ranked on raw score, ignoring the computed
+  weighted score). All fixed; weighted-score order now preserved under budget.
+- **emit.sh now writes events.jsonl** (events/emit.sh): events emitted via the
+  shell helper landed only in the pending dir and were invisible to the
+  dashboard (which reads .loki/events.jsonl). Now appends the flat-schema record
+  the dashboard consumes.
+- **get_logs lines param bounded** (dashboard/server.py): a negative/zero lines
+  value inverted the tail contract; now Query(ge=1, le=10000) -> clean 422.
+
+Each fix ships with a non-vacuous regression test. Full pytest gate: 1176 passed.
+
 ## [7.60.0] - 2026-06-17
 
 ### Security hardening: 5 HIGH findings from the adversarial sweep
@@ -124,33 +154,3 @@ No user-facing behavior changes; everything is additive or a bug fix.
 
 #### Memory data integrity
 - **Consolidation merge no longer drops entries** (`memory/consolidation.py`):
-  when two newly-generated patterns merged into the same existing pattern in one
-  consolidation run, the second merge read a stale in-memory copy and the full
-  overwrite silently dropped the first merge's conditions, source episodes, and
-  confidence bump. The in-memory list is now refreshed after each merge, so no
-  entry is lost. Regression-tested (proven non-vacuous: the test fails against
-  the old code with the exact data-loss symptom).
-- **Memory store hardened against malformed input** (`memory/storage.py`,
-  `memory/retrieval.py`): non-dict entries in a pattern list are now skipped
-  instead of raising `AttributeError`; a store missing the `patterns` key
-  degrades to empty instead of `KeyError`; re-saving a pattern stays idempotent
-  (no index double-count). Each failure mode has a regression fixture.
-
-#### SWE-bench instance durability
-- **Completed SWE-bench instances now persist durably and resume** 
-  (`benchmarks/swebench-pro-pilot/run_batch.py`): the pilot harness wrote
-  per-instance results only under `/tmp` and rewrote a single monolithic ledger
-  every iteration, so a reboot or a crash mid-write could lose every completed
-  instance. Results now write incrementally, one atomic file per instance
-  (temp + fsync + rename), to a durable repo-relative ledger under
-  `benchmarks/results/swebench-pro-pilot/` (git-ignored data, tracked
-  `.gitignore`, so it survives reboots but stays internal). Re-runs skip
-  already-completed instances; `--force`/`--rerun` re-runs from scratch. Infra
-  failures and budget placeholders are not frozen as "done", so they stay
-  re-runnable. Cleanup globs (`/tmp`, test-branch pruning) structurally cannot
-  reach the durable results.
-
-### Dashboard concurrency hardening + heredoc CI guard (reliability)
-
-- **Dashboard no longer stalls under concurrent requests** (`dashboard/server.py`):
-  several FastAPI endpoints did blocking filesystem work (event-log reads,
