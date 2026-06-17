@@ -15,6 +15,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.54.0] - 2026-06-16
+
+### Tech-debt elimination + provider honesty + regression hardening
+
+- **Dead-stub removal (P4-3)** (`loki-ts/src/runner/autonomous.ts`): the Bun
+  runner carried logStub/noopCouncil/stubProvider fallbacks for modules that all
+  exist and conform. These were unreachable dead code that silently degraded to
+  wrong results if ever hit. Replaced with a fail-fast `requireModule()` (a
+  missing load-bearing module now errors loudly at resolution time instead of
+  producing a wrong build), while genuine runtime-error fallbacks are preserved.
+- **Antigravity de-listed (P4-5)**: "Antigravity CLI" was advertised across docs
+  as an upcoming Loki provider but had zero implementation, and was misattributed
+  to Anthropic (it is Google's product). Removed from all provider tables/lists
+  (README, SKILL, CLAUDE, wiki, docs/INSTALLATION). Honest competitor references
+  in docs/COMPARISON.md are retained.
+- **Bun semantic-findings consumer wired** (`loki-ts/src/runner/build_prompt.ts`):
+  the Bun semantic-test gate persisted `.loki/quality/semantic-findings.txt` but
+  nothing on the Bun route read it (a writer-with-no-reader). build_prompt.ts now
+  reads and injects those severity-tagged findings into the next-iteration prompt,
+  independent of gate-failures.txt, byte-parity with the bash route. Absent/empty
+  injects nothing.
+- **Policy-context quoting fix** (`autonomy/run.sh` check_policy): `${2:-{}}`
+  brace-eating expansion turned a non-empty JSON context into invalid JSON
+  (`{"a":1}}`), so the policy engine received garbage and returned DENY every
+  iteration when a `.loki/policies.json`/`.yaml` existed (and made the P3-3
+  approval-wait unreachable on the live path). Fixed to a split default yielding
+  valid `{}`; non-empty contexts now pass through unchanged. Users with no policy
+  file are unaffected.
+- **Compliance snapshot scheduler (P3-11, optional)** (`src/audit/compliance-scheduler.js`):
+  a default-disabled helper that periodically persists a compliance snapshot from
+  the real audit chain (honest empty-state, never a fabricated verdict). Ships as
+  a tested helper; not yet auto-invoked (documented).
+- **Regression hardening**: added guards for the v7.51-v7.54 features, notably
+  `tests/test-no-deprecated-codex-flag.sh` (fails if any live `codex exec
+  --full-auto` is reintroduced), plus coverage-artifact, evidence-gate-consumer,
+  approval-phase-gate, and semantic-gate-bash-route regression tests.
+
+Gates: local-ci 83/83, full pytest + bun test (1009 Bun tests) + bash/Bun parity
+green, 3-reviewer council unanimous APPROVE (after a round that correctly caught a
+self-contradicting code comment, now fixed).
+
 ## [7.53.0] - 2026-06-16
 
 ### Verification depth + enterprise compliance surface (P1-2, P1-3, P3-6, P3-11)
@@ -113,44 +154,3 @@ deadlock the autonomous loop. Defaults are unchanged for existing users.
   exact return code, so completion detection is unchanged. Absent/malformed file
   degrades silently.
 - **Approval phase-gate enforcement** (`autonomy/run.sh`): a policy
-  "approval required" result (exit 2) previously logged and proceeded. It now
-  honors an approval wait on `.loki/signals/POLICY_APPROVED|POLICY_REJECTED`
-  (same mechanism as staged autonomy) when `LOKI_STAGED_AUTONOMY=true` or
-  `LOKI_POLICY_APPROVAL_ENFORCE=1`. With neither knob set, behavior is unchanged
-  (advisory log + proceed).
-
-Gates: local-ci 78/78, full pytest + bun test + bash/Bun parity matrix green,
-3-reviewer council unanimous APPROVE (2 Opus adversarial + 1 Sonnet).
-
-## [7.50.0] - 2026-06-16
-
-### Spec-robustness, enterprise depth, and verification breadth (10-stream batch)
-
-All default-on or zero-config-intelligent; opt-out knobs only. Each stream built
-in an isolated worktree, council-reviewed.
-
-- **Acceptance oracle triangulation (P2-3).** The checklist now cross-checks the
-  spec against actual codebase reality (e.g. spec says Postgres, repo wired to
-  Mongo) and surfaces the conflict as evidence to the council instead of silently
-  letting the spec win. Opt out: `LOKI_CHECKLIST_ORACLE=0`.
-- **Spec-structure validation (P2-5).** A malformed, unparseable, or
-  missing-referenced-file spec is now flagged early with an actionable message in
-  `.loki/prd-observations.md`.
-- **Spec-drift is now blocking (P2-6).** When a spec is locked (`loki spec lock`),
-  real drift emits High and blocks `loki verify` instead of a soft concern.
-- **Contradiction detection (P2-4).** Spec contradictions (internal, and spec vs
-  the repo's declared dependencies) are tagged as a distinct class that cannot be
-  assumed away and must be resolved (never auto-acknowledged).
-- **Spec-independent invariant detector (P1-4).** New detector flags secrets in
-  source and PII in logs regardless of what the spec says. Available now.
-- **Stronger secret scanning (P3-4).** `loki verify` secret scan hardened with a
-  documented high-confidence pattern set (AWS, private keys, GitHub/Slack/cloud
-  tokens) that blocks, with low false positives (placeholders and env refs
-  ignored). Also fixed a latent bug where PEM private-key blocks were never caught.
-- **Static-analysis language coverage (P1-6).** Auto-detected C/C++ (cppcheck),
-  Kotlin (ktlint/detekt), and Java (checkstyle) static analysis, with honest
-  pass-through when the tool is absent. No new flags.
-- **Approval workflows (P3-3).** The policy-engine approval gate is now a tested,
-  usable pause-and-await gate; zero-config runs have no gate (engages only when a
-  policy file declares one).
-- **Org-level cost governance (P3-8).** Org/tenant spend rollup + ceiling on top
