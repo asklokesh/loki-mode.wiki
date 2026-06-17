@@ -15,6 +15,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.63.0] - 2026-06-17
+
+### PRD-reuse on rerun + Docker UX (features) plus wave-4 crash/data fixes
+
+Two coherent batches, each developed in parallel with non-vacuous regression tests
+and each cleared by an independent 3-of-3 reviewer council. Full local gate green:
+pytest 1181 passed, bun typecheck clean, bun 1064 pass (1 known non-hermetic flake
+that passes in isolation), all bash syntax OK.
+
+#### Features
+
+- **PRD-reuse: `loki start` continues from the last PRD on rerun.** First run with a
+  PRD/spec file persists it to `.loki/generated-prd.md` (source=user); first run with no
+  file generates one from codebase analysis (source=generated, unchanged). A later run
+  with NO file continues from the persisted PRD instead of re-analyzing. A later run WITH
+  a file makes that the new PRD (brownfield: the app exists, a new spec applies). This is
+  an intelligent default auto-decided from the file argument plus persisted state, not a
+  new flag. Identical semantics on both the bash route (`autonomy/run.sh`) and the Bun
+  route (`loki-ts/src/runner/prd_reuse.ts`). A user-provided PRD is always reused as-is
+  and never triggers the generated-PRD update path; `--fresh-prd` / `LOKI_PRD_REGEN`
+  re-runs analysis.
+- **`loki docker start` opens the dashboard on a host port.** It now starts (or reuses)
+  the host dashboard and auto-opens the browser, gated like local `loki start`
+  (TTY, not background, `LOKI_NO_AUTO_OPEN` honored). The dashboard shows both local and
+  docker runs (the host dashboard already aggregates both; the container stays
+  dashboard-off to avoid a port collision).
+- **`loki docker start` prunes old images after pulling latest.** After pulling
+  `asklokesh/loki-mode:latest`, it removes only dangling/old `asklokesh/loki-mode` images
+  that are not in use by a running container (never the just-pulled latest, never an
+  in-use image, never a non-loki-mode image, never a blanket `docker image prune -a`).
+  Default-on; opt out with `LOKI_DOCKER_PRUNE=0`. Honest output of what was reclaimed.
+- **`loki stop` reaps the docker container.** Fixes the case where `loki docker start`
+  ran a container but `loki stop` reported "No active session running" while the
+  container kept running. The docker run is tracked in `.loki/docker/run.json`;
+  `loki stop` (folder-scoped) stops and removes this project's loki-mode container,
+  with a deterministic-name fallback if the state file is missing. `loki stop --all`
+  reaps every loki-mode container on the machine.
+
+#### Wave-4 crash and data-integrity fixes (read-only hunt on previously un-hunted live surfaces)
+
+- **sandbox.sh:** two `((x++))` post-increments aborted `loki sandbox stop` and
+  `loki sandbox cleanup` under `set -e` on the first iteration (leaving containers and
+  worktrees behind); replaced with `x=$((x+1))`. The desktop env-file and readonly state
+  copy that wrote secrets/state to predictable, never-deleted temp paths now use
+  `mktemp` + restricted perms + lifecycle cleanup.
+- **spec-interrogation.sh:** the unanchored `pg` driver token substring-matched words like
+  "upgrade" in package.json, falsely blocking a clean spec until max iterations; driver
+  detection now matches dependency names with boundaries. Reworded "no issues" negatives
+  are skipped and non-`N.`/`- ` finding formats are parsed (with an unparsed-line count).
+- **prd-checklist.sh:** a non-numeric or empty `LOKI_CHECKLIST_INTERVAL` crashed the
+  sourced RARV loop (`set -u` unbound-variable in arithmetic); the guard now normalizes
+  any invalid value to the default.
+- **Bun council (`council.ts` / `voter_agents.ts`):** the reviewer subcall had no timeout,
+  so a hung reviewer wedged the loop forever despite a "we never hang" comment; added a
+  killable timeout (`LOKI_COUNCIL_TIMEOUT_MS`, default 10 min) with documented
+  fall-through, and stderr is no longer left undrained. A corrupt `failed.json` is now
+  treated as CANNOT_VALIDATE, not APPROVE.
+- **Bun prompt builder (`build_prompt.ts`):** a non-string queue task id threw and
+  discarded the entire prompt for an iteration (now coerced); the runner adapter passed
+  PRD content where a path was contracted (now passes the path); the gate-failures read
+  is capped at the first 8000 bytes on both routes (parity with bash `head -c 8000`).
+- **migration_engine.py:** per-instance locks gave no cross-request safety (lost manifest
+  updates under concurrent advance/start-phase); now an `fcntl` file lock per migration
+  serializes the read-modify-write. Advancing an already-advanced phase returns 409 not
+  500. Migration ids get a random suffix to avoid same-second collisions.
+
 ## [7.62.0] - 2026-06-17
 
 ### Parallel-worktree cleanup batch (9 isolated fixes, file-disjoint)
@@ -88,69 +154,3 @@ Lead theme: gates that silently pass when they should fail (the on-brand-critica
   detect_task_type crashed on a present-but-None goal/action/phase; skills step
   joins crashed on null/non-str steps; and a token budget threw away task-aware
   ranking (optimize_context re-ranked on raw score, ignoring the computed
-  weighted score). All fixed; weighted-score order now preserved under budget.
-- **emit.sh now writes events.jsonl** (events/emit.sh): events emitted via the
-  shell helper landed only in the pending dir and were invisible to the
-  dashboard (which reads .loki/events.jsonl). Now appends the flat-schema record
-  the dashboard consumes.
-- **get_logs lines param bounded** (dashboard/server.py): a negative/zero lines
-  value inverted the tail contract; now Query(ge=1, le=10000) -> clean 422.
-
-Each fix ships with a non-vacuous regression test. Full pytest gate: 1176 passed.
-
-## [7.60.0] - 2026-06-17
-
-### Security hardening: 5 HIGH findings from the adversarial sweep
-
-- **Policy enforcement now fails CLOSED on a malformed policy file**
-  (src/policies/check.js, engine.js): a corrupt .loki/policies.json previously
-  caused check.js to return ALLOW with a misleading "No policies configured"
-  reason, silently disabling all policy enforcement. A present-but-unparseable
-  policy file now denies (exit 1). A genuinely absent policy file still allows.
-- **Tenant lifecycle ops are global-admin-only** (dashboard/api_v2.py):
-  create_tenant required only the control scope and skipped tenant enforcement,
-  so a tenant-scoped (non-admin) token could create arbitrary tenants outside
-  any isolation boundary. create/update/delete tenant now require global admin.
-- **Authorization/Cookie headers are now redacted** (autonomy/lib/proof_redact.py):
-  a negative lookahead + Bearer-only rule meant `Authorization: Basic ...`,
-  lowercase auth headers, and `Cookie:`/`Set-Cookie:` leaked their credentials
-  in proofs and crash reports. A header-line rule now redacts the value (scheme
-  word preserved) without over-redacting normal lines.
-- **Dockerfile.sandbox dead-image fixed** (Dockerfile.sandbox): the runtime
-  stage never put the claude binary on PATH (loki start died "No AI provider CLI
-  found"), the claude install was unvalidated, and loki-ts/data/ was missing
-  (stale fallback pricing). All three fixed and verified with a real build +
-  `claude --version` in-container.
-- **cmd_magic python-literal injection closed** (autonomy/loki): magic
-  generate/update interpolated raw --description/--tags/--name into a python -c
-  body; now passed via environment variables (the established LOKI_MEM_QUERY
-  pattern) plus --name validation. cmd_memory export filename hardened too.
-
-Each fix ships with a non-vacuous regression test. Full pytest gate: 1172 passed.
-
-## [7.59.2] - 2026-06-17
-
-### Fix: release gate broken by test-isolation pollution (v7.59.0/.1 stranded)
-
-- tests/dashboard/test_control_app_auth.py (added in v7.59.0) called
-  importlib.reload(dashboard.auth), which rebinds auth.get_current_token to a
-  new function object. FastAPI dependency_overrides are keyed by callable
-  identity, so after the reload all 20 tenant-isolation tests overrode a stale
-  callable and hit real auth (401) instead of the tenant check (403), failing
-  the full-suite Release gate (v7.59.0 and v7.59.1 tags stranded; npm stuck at
-  7.58.1). Fixed by running the enterprise-auth assertions in subprocesses so
-  the parent interpreter never reloads dashboard modules. Full pytest tree now
-  1167 passed, 0 failed (verified locally, the exact release-gate command).
-
-## [7.59.1] - 2026-06-17
-
-### Fix: v7.59.0 release gate broke on numpy-less CI env
-
-- tests/test_embeddings_edge_cases.py hard-imported numpy, which the Release
-  gate's Python env does not install, so pytest collection errored and failed
-  the whole release (v7.59.0 published to npm at 7.58.1, the Release workflow
-  went red). Guarded the import with a clean pytest skip when numpy is absent,
-  matching the optional-dep treatment of the embeddings module itself.
-
-## [7.59.0] - 2026-06-17
-
