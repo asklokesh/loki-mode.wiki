@@ -15,6 +15,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.62.0] - 2026-06-17
+
+### Parallel-worktree cleanup batch (9 isolated fixes, file-disjoint)
+
+Nine fixes developed in parallel isolated git worktrees, each with a non-vacuous
+regression test, merged conflict-free (zero file overlap). Full pytest gate: 1176
+passed; all 6 standalone tests pass.
+
+CI hardening:
+- **Release gate now runs bun typecheck + test** (release.yml): publish-npm and
+  publish-docker ship the loki-ts Bun dist, but the gate was python-only. A broken
+  TS build or failing bun test can no longer reach npm/Docker.
+- **bun-parity stops blanking doctor pass/fail/warning counts** (bun-parity.yml):
+  the blocking gate normalized away the exact count-shift class that broke v7.58.0
+  (doctor crash off-TTY). It now keeps the counts, matching the nightly parity-drift.
+
+Reliability:
+- **App Runner non-compose watchdog runs a health check** (app-runner.sh): a
+  hung-but-alive HTTP app (passes kill -0, no longer serving) is now detected and
+  restarted; the HTTP-fail path writes ok:false instead of a misleading ok:true.
+- **Benchmark harness: atomic results write + resume + dead-flag removal**
+  (run-benchmarks.sh): intermediate results now write via temp+os.replace (a crash
+  mid-write no longer corrupts the file), a new --resume <dir> skips already-solved
+  instances (no redundant paid calls), and the misleading unused --parallel flag is
+  removed.
+- **Checkpoint prune sorts by basename** (run.sh): the index rebuild sorted full
+  metadata paths with -t- -k3, so a hyphen in the cwd path (the repo is literally
+  loki-mode) shifted the epoch field and corrupted rollback ordering. Now sorts on
+  the checkpoint dir basename.
+
+Memory:
+- **Valid ISO timestamps + Layer-2 budget gating** (cross_project.py,
+  knowledge_graph.py, layers/loader.py): dropped the double-Z suffix that produced
+  invalid +00:00Z timestamps (broke fromisoformat), and gated Layer-2 timeline
+  loading on the remaining token budget so an oversized timeline no longer overspends
+  max_tokens.
+- **Index/timeline layer dead cache removed + non-mutating relevance boost**
+  (layers/index_layer.py, timeline_layer.py): removed a _cache field that was written
+  but never read (3 disk reads per query; a real cache would serve stale data across
+  the separate writer/reader processes), and the keyword match boost now lives on a
+  transient match_score so a topic's returned relevance_score reflects its stored
+  value.
+
+Audit + docs:
+- **verifyManifestLink detects trailing-truncation** (src/audit/crosslink.js): a
+  truncated audit chain (dropping the manifest-link anchor) re-linked cleanly and read
+  as valid; it now cross-checks the witness file's agentEntries high-water mark and
+  flags truncation.
+- **Template complexity buckets + stack row corrected** (templates/README.md): the
+  simple-todo-app stack was wrong (listed React/Express/SQLite; it is vanilla
+  JS/localStorage), and the Simple/Standard/Complex gallery now matches how
+  detect_complexity actually classifies each template by section count.
+
 ## [7.61.0] - 2026-06-17
 
 ### Verification-gate honesty + correctness (6 MEDIUM findings)
@@ -101,56 +154,3 @@ Each fix ships with a non-vacuous regression test. Full pytest gate: 1172 passed
 
 ## [7.59.0] - 2026-06-17
 
-### Reliability hardening wave (20-agent fleet: bug-hunt + fixes across all subsystems)
-
-Real bugs found and fixed, each with a non-vacuous regression test:
-- Bun code-review reviewer dispatch defaulted to an always-PASS stub (verification
-  theater); now dispatches the real reviewer with honest unavailable handling
-  (loki-ts/src/runner/quality_gates.ts).
-- Completion-council devil's-advocate veto was a silent no-op for councils of size
-  3+ (the decrement never dropped below the 2/3 threshold); now forces CONTINUE
-  on a non-confirming DA (autonomy/completion-council.sh).
-- Memory engine crashed on partial disk state (KeyError on missing index
-  'topics', ValueError on a non-ISO episode timestamp); both hardened (memory/engine.py).
-- MCP server telemetry stack leak + IndexError on malformed co-changes data fixed
-  (mcp/server.py).
-- Event-bus import dropped run.sh event payloads via a schema mismatch (events/bus.py).
-- Provider invoke crashed under set -u on stock macOS bash 3.2 when an optional
-  flag array was empty (providers/claude.sh, cline.sh, codex.sh).
-- Dashboard UI: keydown-listener leak on re-render + spec textarea lost focus/caret
-  every 3s poll (broke multi-line browser PRD input) (dashboard-ui/components).
-- loki status rendered blank counts on an empty-but-valid state file (autonomy/loki).
-- Migration hook block_and_rollback used a blanket git checkout that could nuke
-  unrelated uncommitted edits; now snapshot-scoped (autonomy/hooks/migration-hooks.sh).
-- Standalone dashboard control app exposed unauthenticated state-mutating endpoints;
-  now require_scope-gated (dashboard/control.py).
-- Memory embeddings crashed on a 1-D corpus vector; hardened (memory/embeddings.py).
-
-New features: App Runner now detects Next.js standalone + reverse-proxy URLs and
-Spring Boot multi-port stacks (autonomy/app-runner.sh, dashboard/server.py); PID
-liveness uses process start-time identity to avoid PID-reuse false positives
-(dashboard/server.py); run-start cost estimate + budget-cap disclosure on the
-non-TTY path (autonomy/run.sh). Docs accuracy + license-honesty corrections.
-
-## [7.58.1] - 2026-06-17
-
-### Fix: doctor bash-route crash off a TTY (Bun Parity green)
-
-- The v7.58.0 doctor progress helpers (doctor_probe_note / doctor_probe_clear)
-  ended in `[ -t 2 ]`, which returns 1 when stderr is not a TTY. Under
-  `set -euo pipefail` that non-zero return aborted the entire bash `loki doctor`
-  before the Summary line, on CI / headless / non-TTY runs only (it was masked
-  on an interactive Mac TTY). The GitHub Bun Parity workflow caught it. Fixed by
-  returning 0 from both helpers. TTY progress feedback is unchanged.
-
-## [7.58.0] - 2026-06-17
-
-### Reliability + data-durability + repo hygiene wave (12 fixes)
-
-This release is a quality/reliability pass: dashboard concurrency hardening,
-memory data-integrity fixes, durable SWE-bench instance persistence, doctor UX,
-healing-hook safety, and test-suite hygiene (no more leaked branches/temp dirs).
-No user-facing behavior changes; everything is additive or a bug fix.
-
-#### Memory data integrity
-- **Consolidation merge no longer drops entries** (`memory/consolidation.py`):
