@@ -15,6 +15,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.56.0] - 2026-06-17
+
+### Reachable audit helpers + invariant-findings prompt surfacing
+
+- **Audit/compliance CLI commands** (`autonomy/loki`): the manifest tamper-evidence
+  helpers (v7.55 linkManifest/verifyManifestLink) and the compliance snapshot
+  scheduler (v7.54 maybeGenerateSnapshot) shipped as tested-but-not-invoked.
+  They are now reachable on demand: `loki audit link-manifest [dir]` hashes the
+  run manifest into the audit chain, `loki audit verify-manifest [dir]` checks it
+  (detects tamper), and `loki compliance snapshot [dir] [--force]` generates a
+  compliance snapshot (respecting the default-disabled interval unless --force).
+  All are explicit on-demand commands (never gate or slow a run); honest no-op
+  when the manifest is absent.
+- **Invariant-findings surfaced into the prompt** (`loki-ts/src/runner/build_prompt.ts`):
+  the invariant gate wrote `.loki/quality/invariant-findings.txt` but nothing read
+  it into the next-iteration prompt (the actionable per-finding text was not
+  surfaced). build_prompt.ts now reads and injects it, mirroring the semantic-
+  findings consumer. Closes the writer-with-no-reader on the prompt side.
+
+Gates: local-ci 83/83, bun tests + parity green, 2-reviewer council APPROVE (both
+verified the CLI commands work empirically and the prompt injection reaches the
+rendered prompt).
+
 ## [7.55.0] - 2026-06-16
 
 ### Verification depth: invariant gate + anti-sycophancy parity + manifest tamper-evidence
@@ -131,26 +154,3 @@ unanimous APPROVE.
 - **Codex `--full-auto` -> `--sandbox workspace-write` (repo-wide)**: Codex CLI
   v0.125+ deprecated `--full-auto` (removed from `codex exec --help`, emits a
   deprecation warning; will hard-error in a future release). Every live
-  `codex exec --full-auto` invocation across the codebase is now
-  `codex exec --sandbox workspace-write` (the documented replacement;
-  `codex exec` is non-interactive by default so the loop stays autonomous).
-  `--skip-git-repo-check` is preserved where it already applied. Swept across
-  both routes and all helpers: `autonomy/run.sh`, `autonomy/loki`,
-  `providers/codex.sh`, `loki-ts/src/runner/providers.ts`,
-  `autonomy/completion-council.sh`, `autonomy/grill.sh`, `magic/core/debate.py`,
-  `magic/core/generator.py`, `autonomy/lib/wiki_llm.py`, plus all user-facing
-  docs. The tier path and Bun route (which previously used the broader
-  `danger-full-access`) now converge on `workspace-write`, matching what
-  `--full-auto` always expanded to. Verified empirically against codex 0.132.0
-  (new flag: no deprecation warning, runs at approval: never; old flag: warns).
-- **Budget-file quoting footgun fixed** (`autonomy/lib/claude-flags.sh`): the
-  remaining-budget computation interpolated a file path into a `python3 -c`
-  program, so a path containing a quote raised a SyntaxError. The path and
-  numeric values now pass via `os.environ` (single-quoted program), matching the
-  established `run.sh` convention. Behavior-preserving; closes the injection
-  footgun.
-
-Gates: local-ci 78/78, full pytest + bun test + bash/Bun parity green,
-3-reviewer council unanimous APPROVE (2 Opus adversarial + 1 Sonnet) after a
-first round that correctly rejected on a test-assertion regression (now fixed).
-
