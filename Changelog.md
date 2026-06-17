@@ -15,6 +15,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.60.0] - 2026-06-17
+
+### Security hardening: 5 HIGH findings from the adversarial sweep
+
+- **Policy enforcement now fails CLOSED on a malformed policy file**
+  (src/policies/check.js, engine.js): a corrupt .loki/policies.json previously
+  caused check.js to return ALLOW with a misleading "No policies configured"
+  reason, silently disabling all policy enforcement. A present-but-unparseable
+  policy file now denies (exit 1). A genuinely absent policy file still allows.
+- **Tenant lifecycle ops are global-admin-only** (dashboard/api_v2.py):
+  create_tenant required only the control scope and skipped tenant enforcement,
+  so a tenant-scoped (non-admin) token could create arbitrary tenants outside
+  any isolation boundary. create/update/delete tenant now require global admin.
+- **Authorization/Cookie headers are now redacted** (autonomy/lib/proof_redact.py):
+  a negative lookahead + Bearer-only rule meant `Authorization: Basic ...`,
+  lowercase auth headers, and `Cookie:`/`Set-Cookie:` leaked their credentials
+  in proofs and crash reports. A header-line rule now redacts the value (scheme
+  word preserved) without over-redacting normal lines.
+- **Dockerfile.sandbox dead-image fixed** (Dockerfile.sandbox): the runtime
+  stage never put the claude binary on PATH (loki start died "No AI provider CLI
+  found"), the claude install was unvalidated, and loki-ts/data/ was missing
+  (stale fallback pricing). All three fixed and verified with a real build +
+  `claude --version` in-container.
+- **cmd_magic python-literal injection closed** (autonomy/loki): magic
+  generate/update interpolated raw --description/--tags/--name into a python -c
+  body; now passed via environment variables (the established LOKI_MEM_QUERY
+  pattern) plus --name validation. cmd_memory export filename hardened too.
+
+Each fix ships with a non-vacuous regression test. Full pytest gate: 1172 passed.
+
 ## [7.59.2] - 2026-06-17
 
 ### Fix: release gate broken by test-isolation pollution (v7.59.0/.1 stranded)
@@ -124,33 +154,3 @@ No user-facing behavior changes; everything is additive or a bug fix.
 
 - **Dashboard no longer stalls under concurrent requests** (`dashboard/server.py`):
   several FastAPI endpoints did blocking filesystem work (event-log reads,
-  learning-signal scans, memory blobs, cost/timeline aggregation, council
-  transcripts, checkpoint listing, log tails) directly on the asyncio event
-  loop. A single slow read could freeze every other in-flight request, so the
-  status poller and live panels could hang while one endpoint did heavy I/O.
-  Those blocking call sites now run via `asyncio.to_thread`, keeping the event
-  loop responsive. Verified: `/api/status` stayed sub-millisecond while a
-  deliberately slow endpoint blocked for seconds; all endpoints still return
-  200. The shared compose-discovery TTL cache reachable from the new concurrent
-  path is `threading.Lock`-guarded (read-modify-write bracketed); the wrapped
-  helpers are pure reads, and no shared-state writer was newly threaded.
-- **CI guard against the v7.41 heredoc `$<digit>` footgun**
-  (`tests/check-heredoc-dollar-digit.sh`, wired into `scripts/local-ci.sh`):
-  scans `autonomy/loki` and `autonomy/run.sh` for unescaped `$1`..`$9` inside
-  `python3 -c "..."` bodies, which `set -u` bash silently expands as positional
-  params (the class of bug that once crashed `loki plan --json` for every user).
-  Non-vacuity proven (the check fires on a planted violation). Runs on every
-  `local-ci` pre-push.
-
-#### Doctor UX
-- **`loki doctor` now prints the exact install command for a missing provider**
-  (`autonomy/loki`): a missing optional provider CLI (claude/codex/cline/aider)
-  previously printed only "not found" with no remedy; it now prints the precise
-  install command under the warning. Bounded network probes (ChromaDB, MiroFish)
-  gained `--connect-timeout`/`--max-time` so a doctor run can no longer hang on a
-  dead endpoint, with transient stderr-only progress feedback (stdout stays
-  byte-identical for bash/Bun parity).
-
-#### Healing-hook safety + test hygiene
-- **Healing hooks regression test for live-tree safety**
-  (`tests/test-healing-hooks-safety.sh`): locks in that a healing revert
