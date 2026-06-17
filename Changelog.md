@@ -15,6 +15,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.52.0] - 2026-06-16
+
+### Codex CLI compatibility: --full-auto deprecation swept repo-wide + budget quoting hardening
+
+- **Codex `--full-auto` -> `--sandbox workspace-write` (repo-wide)**: Codex CLI
+  v0.125+ deprecated `--full-auto` (removed from `codex exec --help`, emits a
+  deprecation warning; will hard-error in a future release). Every live
+  `codex exec --full-auto` invocation across the codebase is now
+  `codex exec --sandbox workspace-write` (the documented replacement;
+  `codex exec` is non-interactive by default so the loop stays autonomous).
+  `--skip-git-repo-check` is preserved where it already applied. Swept across
+  both routes and all helpers: `autonomy/run.sh`, `autonomy/loki`,
+  `providers/codex.sh`, `loki-ts/src/runner/providers.ts`,
+  `autonomy/completion-council.sh`, `autonomy/grill.sh`, `magic/core/debate.py`,
+  `magic/core/generator.py`, `autonomy/lib/wiki_llm.py`, plus all user-facing
+  docs. The tier path and Bun route (which previously used the broader
+  `danger-full-access`) now converge on `workspace-write`, matching what
+  `--full-auto` always expanded to. Verified empirically against codex 0.132.0
+  (new flag: no deprecation warning, runs at approval: never; old flag: warns).
+- **Budget-file quoting footgun fixed** (`autonomy/lib/claude-flags.sh`): the
+  remaining-budget computation interpolated a file path into a `python3 -c`
+  program, so a path containing a quote raised a SyntaxError. The path and
+  numeric values now pass via `os.environ` (single-quoted program), matching the
+  established `run.sh` convention. Behavior-preserving; closes the injection
+  footgun.
+
+Gates: local-ci 78/78, full pytest + bun test + bash/Bun parity green,
+3-reviewer council unanimous APPROVE (2 Opus adversarial + 1 Sonnet) after a
+first round that correctly rejected on a test-assertion regression (now fixed).
+
 ## [7.51.0] - 2026-06-16
 
 ### Tech-debt closure: four inert/half-wired features made real (both routes)
@@ -124,33 +154,3 @@ in an isolated worktree, council-reviewed.
   load-bearing runtime invariants stay identical across routes (autonomy-override
   text, phase keys, effort-per-tier, model fallback, gate toggle set), so route
   drift fails the gate instead of shipping silently.
-
-Each stream built in an isolated worktree, council-reviewed, local-ci green.
-
-## [7.48.0] - 2026-06-16
-
-### Fix: shellcheck SC2120 on spec-interrogation.sh (v7.47.0 workflow red)
-
-- The v7.47.0 spec-interrogation module tripped SC2120 (optional-arg warning) on
-  the GH shellcheck runner (a stricter shellcheck version than the local one).
-  Added a targeted `# shellcheck disable=SC2120` with rationale (the `[path]`
-  argument is optional by design). Tests workflow is green again.
-
-### Enterprise: telemetry is now opt-in (P3-2)
-
-- Telemetry and diagnostics no longer egress by default. Nothing is collected or
-  sent unless explicitly enabled (`LOKI_TELEMETRY=on` or `loki telemetry on`).
-  A default install, including air-gapped / GDPR / FedRAMP environments, sends us
-  nothing. All prior opt-out flags still work and always win. Documented the exact
-  (PII-free) data inventory in docs/PRIVACY.md.
-
-### Verification depth: semantic test-authenticity detector (P1-3)
-
-- New `tests/detect-semantic-test-problems.sh` catches fake tests that the
-  existing mock/mutation detectors miss: assertions that echo a literal through a
-  variable, assertions on a mock's own return value, and net-deleted assertions
-  across commits. Conservative by design (never flags a genuine computed
-  assertion like `expect(add(2,2)).toBe(4)`). Available now; wiring it as a
-  blocking gate is a tracked follow-up.
-
-### Verification depth: real coverage measurement + run manifest (P0-1 Fix A, P3-5)
