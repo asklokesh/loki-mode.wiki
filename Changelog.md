@@ -15,6 +15,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.64.0] - 2026-06-17
+
+### Wave-5 bug-hunt fixes (server.py, mcp, app-runner) + coverage gate repair
+
+Eleven bugs found by a read-only adversarial sweep of previously un-hunted live
+surfaces, each re-verified against source and fixed with a non-vacuous regression
+test (proven to fail pre-fix). Plus the every-release Coverage check, red since it
+gained a threshold, root-caused and fixed.
+
+- **Coverage CI gate repaired** (.github/workflows/coverage.yml): the job ran
+  `bun test --coverage --coverage-reporter=lcov`, which writes lcov.info but pipes
+  NO text summary, so the `^All files` line-% parse found nothing and the gate
+  failed every run ("could not parse line coverage"). Now emits BOTH `text` (for
+  the parse) and `lcov` (for the artifact), and strips ANSI before parsing.
+- **/api/logs secret redaction** (dashboard/server.py): the endpoint returned raw
+  session-log lines while its sibling /api/app-runner/logs redacted; now both run
+  through the same redactor (sk-ant-/ghp_/Bearer/AWS secrets no longer leak).
+- **WebSocket broadcast backpressure** (dashboard/server.py): one stalled client
+  could freeze the broadcast + the 2s state pusher for all clients; sends now run
+  concurrently with a per-client timeout and a dead client is dropped.
+- **Cost/metrics/budget endpoints hardened** (dashboard/server.py): a corrupt
+  efficiency or budget file (non-object JSON, non-numeric value) returned 500;
+  now guarded (isinstance + AttributeError) and degrades cleanly.
+- **MCP telemetry start/complete balance** (mcp/server.py): loki_findings and
+  loki_counter_evidence_template emitted 'start' but skipped 'complete' on
+  early-return paths, leaking start-times and corrupting execution-time signals;
+  now balanced on every path.
+- **MCP async loop no longer blocked** (mcp/server.py): loki_code_search ran a
+  synchronous reindex subprocess (up to 300s) and a blocking ChromaDB query
+  directly on the event loop; both offloaded via asyncio.to_thread.
+- **MCP robustness** (mcp/server.py): loki_get_co_changes coerces mixed-type
+  counts before sorting (was a TypeError crash); loki_task_queue_add uses
+  setdefault (was a KeyError on a malformed queue).
+- **app-runner PID-reuse + restart** (autonomy/app-runner.sh): health-check and
+  watchdog now verify a process-identity token (ps lstart+comm) before trusting a
+  reused PID (a foreign process is no longer reported healthy, and the watchdog no
+  longer signals an innocent stranger); a failed restart now logs an error and
+  returns non-zero instead of silently leaving the app stopped.
+
+Gate green: pytest 1196 passed, bun typecheck clean, bun --coverage 1067 pass/0 fail.
+
 ## [7.63.1] - 2026-06-17
 
 ### Hotfix: doctor install-hint bash/Bun parity (GH Bun Parity went red on v7.63.0)
@@ -113,44 +154,3 @@ CI hardening:
   (doctor crash off-TTY). It now keeps the counts, matching the nightly parity-drift.
 
 Reliability:
-- **App Runner non-compose watchdog runs a health check** (app-runner.sh): a
-  hung-but-alive HTTP app (passes kill -0, no longer serving) is now detected and
-  restarted; the HTTP-fail path writes ok:false instead of a misleading ok:true.
-- **Benchmark harness: atomic results write + resume + dead-flag removal**
-  (run-benchmarks.sh): intermediate results now write via temp+os.replace (a crash
-  mid-write no longer corrupts the file), a new --resume <dir> skips already-solved
-  instances (no redundant paid calls), and the misleading unused --parallel flag is
-  removed.
-- **Checkpoint prune sorts by basename** (run.sh): the index rebuild sorted full
-  metadata paths with -t- -k3, so a hyphen in the cwd path (the repo is literally
-  loki-mode) shifted the epoch field and corrupted rollback ordering. Now sorts on
-  the checkpoint dir basename.
-
-Memory:
-- **Valid ISO timestamps + Layer-2 budget gating** (cross_project.py,
-  knowledge_graph.py, layers/loader.py): dropped the double-Z suffix that produced
-  invalid +00:00Z timestamps (broke fromisoformat), and gated Layer-2 timeline
-  loading on the remaining token budget so an oversized timeline no longer overspends
-  max_tokens.
-- **Index/timeline layer dead cache removed + non-mutating relevance boost**
-  (layers/index_layer.py, timeline_layer.py): removed a _cache field that was written
-  but never read (3 disk reads per query; a real cache would serve stale data across
-  the separate writer/reader processes), and the keyword match boost now lives on a
-  transient match_score so a topic's returned relevance_score reflects its stored
-  value.
-
-Audit + docs:
-- **verifyManifestLink detects trailing-truncation** (src/audit/crosslink.js): a
-  truncated audit chain (dropping the manifest-link anchor) re-linked cleanly and read
-  as valid; it now cross-checks the witness file's agentEntries high-water mark and
-  flags truncation.
-- **Template complexity buckets + stack row corrected** (templates/README.md): the
-  simple-todo-app stack was wrong (listed React/Express/SQLite; it is vanilla
-  JS/localStorage), and the Simple/Standard/Complex gallery now matches how
-  detect_complexity actually classifies each template by section count.
-
-## [7.61.0] - 2026-06-17
-
-### Verification-gate honesty + correctness (6 MEDIUM findings)
-
-Lead theme: gates that silently pass when they should fail (the on-brand-critical class).
