@@ -15,6 +15,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.55.0] - 2026-06-16
+
+### Verification depth: invariant gate + anti-sycophancy parity + manifest tamper-evidence
+
+- **Invariant/property gate wired on both routes**: `tests/detect-invariant-violations.sh`
+  (property/metamorphic checks: idempotency, round-trip, no-secrets-in-output)
+  existed but was never invoked (inert). It is now an opt-in gate via
+  `LOKI_GATE_INVARIANTS` (default off), wired on the bash route
+  (`autonomy/run.sh` enforce_invariant_integrity) and the Bun route
+  (`loki-ts/src/runner/quality_gates.ts` runInvariants) with byte-identical
+  semantics: CRITICAL/HIGH (detector exit 1 under --strict) blocks; clean,
+  timeout, absent, or any other result never fires (deny-filtered); default-off
+  means the detector is not invoked.
+- **Bun devil's-advocate auto-wired (anti-sycophancy parity)**: the Bun council
+  had a built-but-uncalled devil's-advocate voter, so a Bun-route completion
+  council lacked the anti-sycophancy re-review the bash council performs. It now
+  fires automatically on a unanimous APPROVE (mirroring the bash trigger), as a
+  blind review (not shown the base voters' verdicts), and folds in conservatively
+  (only a clean APPROVE upholds; REJECT/CANNOT_VALIDATE flips to CONTINUE). If the
+  LLM dispatch fails it falls back to the deterministic file-scan check, so it
+  never hangs and never silently drops scrutiny.
+- **Run-manifest tamper-evidence (additive)** (`src/audit`): `linkManifest` /
+  `verifyManifestLink` hash the run manifest (`loki-run.json`) and record it into
+  the unified audit chain so the build bill-of-materials becomes tamper-evident
+  and verifiable against the evidence chain. Honest no-op when the manifest is
+  absent; verification fails if the manifest is tampered after recording. Ships
+  as a tested API; not yet auto-invoked (documented).
+
+Gates: local-ci 83/83, bash/Bun parity 6/6 (LOKI_GATE_INVARIANTS now a genuine
+shared toggle, no allow-list exception), 595 Bun tests + 75 audit tests + full
+pytest green, 3-reviewer council unanimous APPROVE.
+
 ## [7.54.0] - 2026-06-16
 
 ### Tech-debt elimination + provider honesty + regression hardening
@@ -122,35 +154,3 @@ Gates: local-ci 78/78, full pytest + bun test + bash/Bun parity green,
 3-reviewer council unanimous APPROVE (2 Opus adversarial + 1 Sonnet) after a
 first round that correctly rejected on a test-assertion regression (now fixed).
 
-## [7.51.0] - 2026-06-16
-
-### Tech-debt closure: four inert/half-wired features made real (both routes)
-
-This release removes scaffolding that read like a feature but did nothing,
-honoring the no-tech-debt mandate. Each activation is advisory-first and
-deny-filters clean results, so an activated gate can never false-fire and
-deadlock the autonomous loop. Defaults are unchanged for existing users.
-
-- **Coverage artifact honesty** (`autonomy/run.sh`): at the default (measurement
-  off) the coverage block was skipped entirely, so no `coverage.json` was ever
-  written -- a missing-artifact gap in the reproducibility manifest. The gate now
-  writes `coverage.json` with `measured:false` even when measurement is off, with
-  zero added runtime (no instrumented re-run) and no blocking. Measurement stays
-  opt-in (`LOKI_COVERAGE_GATE=1`); default-on would double every test run.
-- **LSP-diagnostics gate made real on both routes**: the gate read
-  `.loki/quality/lsp-diagnostics.json` but nothing wrote it (inert). A
-  route-neutral writer (`mcp/lsp_proxy.py --write-diagnostics`) is now invoked
-  identically from the Bun gate (`loki-ts/src/runner/quality_gates.ts`) and the
-  bash gate (`autonomy/run.sh`), with byte-identical blocking semantics: single
-  knob `LOKI_GATE_LSP_DIAGNOSTICS` (default off); `count_errors > 0` blocks only
-  when enabled; absent/malformed/clean never fires; no language server present ->
-  writes nothing (never fabricates a clean verdict). `LOKI_GATE_LSP_WRITER=0`
-  lets a caller supply a pre-built artifact. The bash/Bun parity test now
-  validates these as genuinely shared toggles (prior bun-only carve-out removed).
-- **Evidence-gate-details consumer** (`autonomy/run.sh`, closes P1-1): the
-  completion council wrote `.loki/council/evidence-gate-details.json` but run.sh
-  had no consumer. run.sh now surfaces the details advisory (WARN on block, INFO
-  otherwise) without introducing a new block; the wrapper preserves the gate's
-  exact return code, so completion detection is unchanged. Absent/malformed file
-  degrades silently.
-- **Approval phase-gate enforcement** (`autonomy/run.sh`): a policy
