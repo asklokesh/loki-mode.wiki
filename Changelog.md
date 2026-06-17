@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.59.1] - 2026-06-17
+
+### Fix: v7.59.0 release gate broke on numpy-less CI env
+
+- tests/test_embeddings_edge_cases.py hard-imported numpy, which the Release
+  gate's Python env does not install, so pytest collection errored and failed
+  the whole release (v7.59.0 published to npm at 7.58.1, the Release workflow
+  went red). Guarded the import with a clean pytest skip when numpy is absent,
+  matching the optional-dep treatment of the embeddings module itself.
+
 ## [7.59.0] - 2026-06-17
 
 ### Reliability hardening wave (20-agent fleet: bug-hunt + fixes across all subsystems)
@@ -144,13 +154,3 @@ No user-facing behavior changes; everything is additive or a bug fix.
 
 ## [7.57.0] - 2026-06-17
 
-### App Runner shows running apps + URLs, intelligent tasks, default-on advisory gates
-
-- **App Runner now detects externally-launched apps (compose stacks) and shows
-  the service URL** (`dashboard/server.py`, `dashboard/static/index.html` via
-  `dashboard-ui/`): previously the panel showed "Not Started / No app yet" even
-  when a full docker-compose stack was running (e.g. web on :3000 + api on :8000),
-  because the app-runner only recorded state for apps IT launched. The dashboard
-  now discovers a running compose stack for the active project (bounded, fail-open
-  docker probes; ~2.5s cache; offloaded off the event loop), identifies the
-  primary web service, and surfaces a clickable URL + a live-preview iframe with
