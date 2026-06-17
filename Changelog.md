@@ -15,6 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.59.2] - 2026-06-17
+
+### Fix: release gate broken by test-isolation pollution (v7.59.0/.1 stranded)
+
+- tests/dashboard/test_control_app_auth.py (added in v7.59.0) called
+  importlib.reload(dashboard.auth), which rebinds auth.get_current_token to a
+  new function object. FastAPI dependency_overrides are keyed by callable
+  identity, so after the reload all 20 tenant-isolation tests overrode a stale
+  callable and hit real auth (401) instead of the tenant check (403), failing
+  the full-suite Release gate (v7.59.0 and v7.59.1 tags stranded; npm stuck at
+  7.58.1). Fixed by running the enterprise-auth assertions in subprocesses so
+  the parent interpreter never reloads dashboard modules. Full pytest tree now
+  1167 passed, 0 failed (verified locally, the exact release-gate command).
+
 ## [7.59.1] - 2026-06-17
 
 ### Fix: v7.59.0 release gate broke on numpy-less CI env
@@ -140,17 +154,3 @@ No user-facing behavior changes; everything is additive or a bug fix.
 #### Healing-hook safety + test hygiene
 - **Healing hooks regression test for live-tree safety**
   (`tests/test-healing-hooks-safety.sh`): locks in that a healing revert
-  preserves unrelated uncommitted edits (snapshot-scoped restore, no blanket
-  `git checkout`) and that friction path matching is exact (no substring false
-  hits). The source already had these guards; this test prevents regression and
-  proves non-vacuity against the old destructive behavior.
-- **Test suite no longer leaks git branches or temp dirs**
-  (`tests/test-e2e-features.sh`, `tests/test-stop-process-group.sh`): added
-  unconditional `trap ... EXIT INT TERM` cleanup so an interrupted test can no
-  longer leave a `loki-test-wt-*` worktree/branch in the real repo or a
-  `loki-pgtest-*` temp dir behind. New `scripts/clean-test-branches.sh` safely
-  prunes only test-artifact branches from a sandbox repo (refuses the real repo,
-  protected branches, or while a live run is active).
-
-## [7.57.0] - 2026-06-17
-
