@@ -15,6 +15,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.65.0] - 2026-06-17
+
+### Memory subsystem hardening (wave-6 bug-hunt)
+
+A dedicated hardening pass on the memory subsystem (storage.py, engine.py,
+retrieval.py, consolidation.py, token_economics.py). The headline is a real
+data-integrity fix; the rest is defensive robustness against corrupt or
+hand-edited records. Reviewed by a 3-reviewer council (2 Opus + 1 Sonnet) to
+unanimous approve. Full Python test suite: 1248 passed, 11 skipped.
+
+Data-integrity (the real HIGH):
+- Lost-update under concurrent writes: `storage._decay_semantic` /
+  `_decay_episodic` / `_decay_skills` and `engine._update_index_with_episode` /
+  `_update_index_with_pattern` previously read a JSON state file under one lock
+  scope, mutated in memory, then wrote under a separate lock scope. A concurrent
+  `save_pattern` / `store_episode` landing between the read and the write was
+  silently clobbered (dropped patterns, under-counted index totals). All sites
+  now hold ONE exclusive file lock across the full read-modify-write, mirroring
+  the already-correct `save_pattern` template. This completes the v7.58.0
+  lost-update fix, which had been applied unevenly. Cross-process safe (fcntl
+  flock on the sidecar lock file).
+
+Defensive robustness (corrupt / hand-edited records; no live writer emits these
+values, schema validation enforces ranges):
+- Null-field guards across every score/keyword path that does arithmetic or
+  `.lower()` on a raw record field: `boost_on_retrieval`, `apply_decay`,
+  `calculate_importance` (importance, phase, category), `_score_result`,
+  `_keyword_search_semantic` / `_anti_patterns` / `_skills` / `_episodic`,
+  `optimize_context` (confidence, usage_count), and the engine search /
+  update-pattern confidence + usage_count paths. An explicit `null` field no
+  longer crashes a query with TypeError / AttributeError. The guard preserves a
+  legitimate stored `0.0` (is-None check, not truthiness) where 0.0 is
+  meaningful (importance, confidence).
+- Path-traversal hardening: `engine.store_skill` and `storage.save_episode`
+  now sanitize the filename / validate the date component before building the
+  on-disk path, matching `save_skill`. A poisoned skill name or episode
+  timestamp (`../../../tmp/evil`) can no longer escape the memory root.
+- `_cleanup_stale_locks` now probes a stale lock with a non-blocking flock
+  before unlinking, so a long-running (>5min) live writer's lock is not removed
+  out from under it.
+
+Correctness:
+- consolidation: cluster-merge dedup now appends the saved pattern to the
+  in-memory set so two similar clusters in one run dedup correctly (no more
+  near-duplicate patterns); zettelkasten link-count is incremented only for
+  links that actually persisted.
+- retrieval Layer-2 progressive budget now trims topic summaries to the
+  remaining budget (mirroring Layer 3) instead of all-or-nothing admission.
+- retrieval topic-relevance ranking now reads the keys the writer actually
+  emits (`id` / `summary`), so the previously-inert layer-1 ranking works.
+- token_economics `optimize_context` is now strict-by-default (never exceeds
+  the stated budget); a previously-hardcoded 10% overage is now an explicit,
+  documented, opt-in `slack_ratio` parameter (default 0.0).
+
+Test infrastructure:
+- pytest.ini now collects hyphen-named Python test files
+  (`python_files = test_*.py test-*.py`). The repo had long carried hyphen-named
+  tests (e.g. test-memory-retrieval-bugs.py, test-memory-consolidation-merge.py)
+  that the default `test_*.py`-only pattern silently skipped, so their
+  regression guards never ran under `pytest tests/`. They now do.
+
 ## [7.64.0] - 2026-06-17
 
 ### Wave-5 bug-hunt fixes (server.py, mcp, app-runner) + coverage gate repair
@@ -93,64 +154,3 @@ that passes in isolation), all bash syntax OK.
   and never triggers the generated-PRD update path; `--fresh-prd` / `LOKI_PRD_REGEN`
   re-runs analysis.
 - **`loki docker start` opens the dashboard on a host port.** It now starts (or reuses)
-  the host dashboard and auto-opens the browser, gated like local `loki start`
-  (TTY, not background, `LOKI_NO_AUTO_OPEN` honored). The dashboard shows both local and
-  docker runs (the host dashboard already aggregates both; the container stays
-  dashboard-off to avoid a port collision).
-- **`loki docker start` prunes old images after pulling latest.** After pulling
-  `asklokesh/loki-mode:latest`, it removes only dangling/old `asklokesh/loki-mode` images
-  that are not in use by a running container (never the just-pulled latest, never an
-  in-use image, never a non-loki-mode image, never a blanket `docker image prune -a`).
-  Default-on; opt out with `LOKI_DOCKER_PRUNE=0`. Honest output of what was reclaimed.
-- **`loki stop` reaps the docker container.** Fixes the case where `loki docker start`
-  ran a container but `loki stop` reported "No active session running" while the
-  container kept running. The docker run is tracked in `.loki/docker/run.json`;
-  `loki stop` (folder-scoped) stops and removes this project's loki-mode container,
-  with a deterministic-name fallback if the state file is missing. `loki stop --all`
-  reaps every loki-mode container on the machine.
-
-#### Wave-4 crash and data-integrity fixes (read-only hunt on previously un-hunted live surfaces)
-
-- **sandbox.sh:** two `((x++))` post-increments aborted `loki sandbox stop` and
-  `loki sandbox cleanup` under `set -e` on the first iteration (leaving containers and
-  worktrees behind); replaced with `x=$((x+1))`. The desktop env-file and readonly state
-  copy that wrote secrets/state to predictable, never-deleted temp paths now use
-  `mktemp` + restricted perms + lifecycle cleanup.
-- **spec-interrogation.sh:** the unanchored `pg` driver token substring-matched words like
-  "upgrade" in package.json, falsely blocking a clean spec until max iterations; driver
-  detection now matches dependency names with boundaries. Reworded "no issues" negatives
-  are skipped and non-`N.`/`- ` finding formats are parsed (with an unparsed-line count).
-- **prd-checklist.sh:** a non-numeric or empty `LOKI_CHECKLIST_INTERVAL` crashed the
-  sourced RARV loop (`set -u` unbound-variable in arithmetic); the guard now normalizes
-  any invalid value to the default.
-- **Bun council (`council.ts` / `voter_agents.ts`):** the reviewer subcall had no timeout,
-  so a hung reviewer wedged the loop forever despite a "we never hang" comment; added a
-  killable timeout (`LOKI_COUNCIL_TIMEOUT_MS`, default 10 min) with documented
-  fall-through, and stderr is no longer left undrained. A corrupt `failed.json` is now
-  treated as CANNOT_VALIDATE, not APPROVE.
-- **Bun prompt builder (`build_prompt.ts`):** a non-string queue task id threw and
-  discarded the entire prompt for an iteration (now coerced); the runner adapter passed
-  PRD content where a path was contracted (now passes the path); the gate-failures read
-  is capped at the first 8000 bytes on both routes (parity with bash `head -c 8000`).
-- **migration_engine.py:** per-instance locks gave no cross-request safety (lost manifest
-  updates under concurrent advance/start-phase); now an `fcntl` file lock per migration
-  serializes the read-modify-write. Advancing an already-advanced phase returns 409 not
-  500. Migration ids get a random suffix to avoid same-second collisions.
-
-## [7.62.0] - 2026-06-17
-
-### Parallel-worktree cleanup batch (9 isolated fixes, file-disjoint)
-
-Nine fixes developed in parallel isolated git worktrees, each with a non-vacuous
-regression test, merged conflict-free (zero file overlap). Full pytest gate: 1176
-passed; all 6 standalone tests pass.
-
-CI hardening:
-- **Release gate now runs bun typecheck + test** (release.yml): publish-npm and
-  publish-docker ship the loki-ts Bun dist, but the gate was python-only. A broken
-  TS build or failing bun test can no longer reach npm/Docker.
-- **bun-parity stops blanking doctor pass/fail/warning counts** (bun-parity.yml):
-  the blocking gate normalized away the exact count-shift class that broke v7.58.0
-  (doctor crash off-TTY). It now keeps the counts, matching the nightly parity-drift.
-
-Reliability:
