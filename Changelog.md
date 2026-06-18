@@ -15,6 +15,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.68.0] - 2026-06-18
+
+### Queued bug-hunt tail (wave-9) + CI test-isolation repair
+
+A file-sharded verify-then-fix fleet cleared the WAVE8 queued MED/LOW findings.
+Each finding was reproduced before fixing; STALE findings were refuted with
+evidence rather than "fixed". Reviewed by a 3-reviewer council (2 Opus + 1
+Sonnet) to unanimous approve. local-ci 84/84 on a quiet box.
+
+CI / test-isolation:
+- The two `loki internal phase1-hooks` H2 batch-abort tests stubbed
+  learnings_writer via Bun's `mock.module`, a GLOBAL registry with no reliable
+  per-test revert (`mock.restore()` does not touch it). Under cross-file test
+  discovery ordering on Linux the throwing stub leaked into the learnings_writer
+  suite, producing a nondeterministic CI red on the Tests and Coverage workflows
+  (green on macOS where readdir order differs). Replaced with a module-local
+  test seam reset deterministically in afterEach. Production behavior unchanged.
+
+Memory subsystem:
+- Consolidation no longer inflates pattern confidence on idempotent re-runs: the
+  +0.05 merge boost is now gated on genuinely new source_episodes, so
+  re-running consolidate() over an unchanged episode set is a no-op for
+  confidence (was ratcheting +0.05 per run).
+- Retrieval-time importance boost is now persisted to disk via a lock-spanning
+  read-mutate-write keyed by id+source (mirrors the decay path), closing the
+  "use it or lose it" asymmetry where decay persisted but the boost never did.
+  Persistence is opt-in (persist_boost): only the autonomous RARV loop reinforces
+  importance; manual surfaces (loki memory CLI, dashboard, MCP) do not silently
+  inflate it. A failed boost-write never breaks retrieval.
+
+Dashboard / migration:
+- The terminal migration phase (verify) can now be advanced and completed via
+  POST /api/migration/{id}/advance with only from_phase (it has no successor, so
+  to_phase and the phase gate are meaningless for it). Previously the endpoint
+  required to_phase and ran the gate for every phase, so verify could never be
+  completed via the API and overall_status could never reach "completed". The
+  409/idempotency semantics for already-advanced phases are preserved.
+
+CLI / runtime (bash):
+- `loki status --json` no longer crashes on a malformed status file: the
+  JSON-error fallback was dead under `set -e` (a bare python3 call aborted the
+  function before the fallback ran); it is now guarded so a parse error degrades
+  to an honest error object.
+- `loki explain --json`, `loki heal`, and `loki onboard` pass values to their
+  python helpers via the environment instead of interpolating raw bash values
+  into `python3 -c` heredocs, fixing a quote/apostrophe-injection class that
+  silently degraded output (e.g. a project path containing an apostrophe).
+- Removed the dead `invoke_with_timeout` helper and its unused spawn-config vars
+  from run.sh (never wired to the provider invocation; kept route parity with
+  the Bun side, which has no such wrapper).
+- Checkpoint pruning now deletes the matching `refs/loki/cp/<id>` git refs (and
+  their anchored stash commits) for pruned checkpoints, which previously leaked
+  unbounded.
+
+Refuted (verified STALE, no change): a PERPETUAL_MODE gate in run.sh (compounding
+it would disable the completion council on every default run) and the crash.ts
+global unhandledRejection handler (intentional, documented fail-fast).
+
 ## [7.67.0] - 2026-06-17
 
 ### Trust-surface + data-integrity hardening (wave-8 bug-hunt)
@@ -96,61 +154,3 @@ and a test harness, not in v7.66.0's completion-council changes).
   Linux CPython 3.13 (16 threads: 3/25 runs dropped a topic pre-fix; 25/25 pass
   after). Persistent lock files are the standard flock pattern; stale ones are
   GC'd by `_cleanup_stale_locks`, which is itself flock-safe (probe-before-unlink,
-  v7.65.0). This completes the v7.65.0 lost-update hardening (the lock body was
-  correct; the release path was not).
-- loki-ts/tests/gate-failures-cap-parity.test.ts: removed the `execFileSync("head")`
-  subprocess spawns. They were non-hermetic (returned 0 bytes on some CI runners,
-  e.g. macos-latest + bun 1.3.13) and unnecessary -- the head-vs-tail semantics
-  the test pins are fully captured by comparing Bun's cap against the
-  deterministic expected slice. No loss of coverage.
-
-## [7.66.0] - 2026-06-17
-
-### Completion-council trust-surface hardening (wave-7 bug-hunt)
-
-Hardening pass on the completion-detection trust surface (autonomy/completion-council.sh,
-autonomy/run.sh) plus forward-looking fixes on the dormant Bun-route quality gates
-(loki-ts/src/runner/quality_gates.ts). Reviewed by a 3-reviewer council (2 Opus + 1
-Sonnet) to unanimous approve, with a non-vacuous behavioral test (before/after proof).
-
-Live trust fix (the real HIGH):
-- An unverified force-stopped run was reported as a verified-complete product. The
-  completion council's `council_should_stop` returns 0 both from a genuine approval
-  AND from two safety valves (stagnation flood, repeated done-signals), and the
-  runner treated all three identically as "PROJECT COMPLETE" / council_approved,
-  even opening a "done" PR (when LOKI_DELEGATE_PR=1). A force-stop is not a verified
-  completion. A sentinel (`COUNCIL_FORCE_STOPPED`, reset at function entry, set only
-  at the two valves) now disambiguates: the runner reports `force_stopped` (honest
-  "stopped without approval" summary, no PR) for a force-stop and keeps the genuine
-  council-approval path byte-for-byte unchanged. The run still stops in both cases.
-  This upholds the core "does not call work done until verified" contract.
-
-Reliability fixes (live bash route):
-- All 10 council reviewer / devil's-advocate provider subcalls are now wrapped in
-  `timeout` (LOKI_COUNCIL_REVIEW_TIMEOUT, default 600s), so a hung provider CLI can
-  no longer stall the whole council. A timed-out call yields an empty verdict that
-  flows to the existing conservative fallback (member to heuristic, devil's-advocate
-  to REJECT). Mirrors the Bun route's reviewer timeout.
-- The heuristic-fallback aggregate-vote path could never report COMPLETE because
-  log lines on stdout polluted the captured verdict (exact-match never succeeded),
-  causing a false-BLOCK on the degraded path. The caller now reads the verdict
-  token via `tail -n1`, neutralizing all current and future log-line pollution.
-
-Forward-looking fixes (Bun route, currently dormant / tree-shaken until `loki start`
-routes through runAutonomous):
-- The Bun code-review aggregation was fail-OPEN when every reviewer returned
-  non-empty but unparseable output (zero parseable verdicts passed the gate with
-  zero approvals). It now blocks by default (fail-closed) in that inconclusive case,
-  matching the bash route's behavior (LOKI_REVIEW_INCONCLUSIVE_BLOCK, default block).
-- The Bun verdict parser now tolerates leading whitespace/markdown on the VERDICT
-  line (`/^\s*VERDICT:/i`), matching the override-judge parser and the bash route,
-  shrinking the unparseable surface that fed the fail-open path.
-- Corrected a stale code comment that claimed a cross-process lock coordination with
-  the bash phase1-hooks writer that does not exist.
-
-## [7.65.0] - 2026-06-17
-
-### Memory subsystem hardening (wave-6 bug-hunt)
-
-A dedicated hardening pass on the memory subsystem (storage.py, engine.py,
-retrieval.py, consolidation.py, token_economics.py). The headline is a real
