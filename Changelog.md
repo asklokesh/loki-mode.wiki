@@ -15,6 +15,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.66.1] - 2026-06-17
+
+### Memory file-lock concurrency fix + CI test deflake
+
+Hotfix for two CI failures surfaced by the v7.66.0 test matrix (the shipped
+v7.66.0 runtime is unaffected; both issues are in the memory locking primitive
+and a test harness, not in v7.66.0's completion-council changes).
+
+- memory/storage.py `_file_lock`: removed the `os.remove(lock_path)` on lock
+  release. Unlinking the lock file on every release is a flock+unlink
+  inode-replacement race: with 3+ contenders, a holder can unlink the inode a
+  waiter just acquired, after which a third contender opens the path, finds it
+  gone, creates a NEW inode, and flocks that -- entering the critical section
+  while the waiter is still inside. This dropped index.json topics under
+  concurrent store_pattern / store_episode. Reproduced deterministically on
+  Linux CPython 3.13 (16 threads: 3/25 runs dropped a topic pre-fix; 25/25 pass
+  after). Persistent lock files are the standard flock pattern; stale ones are
+  GC'd by `_cleanup_stale_locks`, which is itself flock-safe (probe-before-unlink,
+  v7.65.0). This completes the v7.65.0 lost-update hardening (the lock body was
+  correct; the release path was not).
+- loki-ts/tests/gate-failures-cap-parity.test.ts: removed the `execFileSync("head")`
+  subprocess spawns. They were non-hermetic (returned 0 bytes on some CI runners,
+  e.g. macos-latest + bun 1.3.13) and unnecessary -- the head-vs-tail semantics
+  the test pins are fully captured by comparing Bun's cap against the
+  deterministic expected slice. No loss of coverage.
+
 ## [7.66.0] - 2026-06-17
 
 ### Completion-council trust-surface hardening (wave-7 bug-hunt)
@@ -128,29 +154,3 @@ Eleven bugs found by a read-only adversarial sweep of previously un-hunted live
 surfaces, each re-verified against source and fixed with a non-vacuous regression
 test (proven to fail pre-fix). Plus the every-release Coverage check, red since it
 gained a threshold, root-caused and fixed.
-
-- **Coverage CI gate repaired** (.github/workflows/coverage.yml): the job ran
-  `bun test --coverage --coverage-reporter=lcov`, which writes lcov.info but pipes
-  NO text summary, so the `^All files` line-% parse found nothing and the gate
-  failed every run ("could not parse line coverage"). Now emits BOTH `text` (for
-  the parse) and `lcov` (for the artifact), and strips ANSI before parsing.
-- **/api/logs secret redaction** (dashboard/server.py): the endpoint returned raw
-  session-log lines while its sibling /api/app-runner/logs redacted; now both run
-  through the same redactor (sk-ant-/ghp_/Bearer/AWS secrets no longer leak).
-- **WebSocket broadcast backpressure** (dashboard/server.py): one stalled client
-  could freeze the broadcast + the 2s state pusher for all clients; sends now run
-  concurrently with a per-client timeout and a dead client is dropped.
-- **Cost/metrics/budget endpoints hardened** (dashboard/server.py): a corrupt
-  efficiency or budget file (non-object JSON, non-numeric value) returned 500;
-  now guarded (isinstance + AttributeError) and degrades cleanly.
-- **MCP telemetry start/complete balance** (mcp/server.py): loki_findings and
-  loki_counter_evidence_template emitted 'start' but skipped 'complete' on
-  early-return paths, leaking start-times and corrupting execution-time signals;
-  now balanced on every path.
-- **MCP async loop no longer blocked** (mcp/server.py): loki_code_search ran a
-  synchronous reindex subprocess (up to 300s) and a blocking ChromaDB query
-  directly on the event loop; both offloaded via asyncio.to_thread.
-- **MCP robustness** (mcp/server.py): loki_get_co_changes coerces mixed-type
-  counts before sorting (was a TypeError crash); loki_task_queue_add uses
-  setdefault (was a KeyError on a malformed queue).
-- **app-runner PID-reuse + restart** (autonomy/app-runner.sh): health-check and
