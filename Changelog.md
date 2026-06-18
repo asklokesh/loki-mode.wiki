@@ -15,6 +15,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.73.0] - 2026-06-18
+
+### Feature-branch by default + advisory PR (enterprise-ready git flow)
+
+`loki start` now works out of a feature branch by default. It branches off the
+branch you ran it from (no longer hardcoded to main), commits the work at session
+end, and PRINTS the exact `git push` + `gh pr create` commands for YOU to open the
+pull request. This is the enterprise path: for teams whose existing CI/CD pipeline
+deploys on push/merge, "git commit + open a PR" IS the deploy, and Loki now leaves
+you on a committed branch ready to PR.
+
+- Branch is created off the run-from branch and persisted as the PR base (fixes the
+  prior hardcoded `main`). Detached HEAD and non-git directories no-op honestly.
+- Session-end commit is gated to Loki-minted `loki/session-*` branches only; a
+  branch you named yourself is never auto-committed.
+- Resume reuses the existing agent branch instead of minting a new one.
+- Secret-safe staging: `.loki/` runtime state is self-ignored, and every staged
+  file is scanned (filename heuristic + content patterns, including URI-embedded
+  credentials like `postgres://user:pass@host` and `redis://:pass@host`). If a
+  possible secret is detected the commit ABORTS, leaving your work uncommitted with
+  an honest message naming the file -- it never commits a possible secret.
+- PR is advisory by default (Loki prints, you run it). `LOKI_AUTO_PR=1` restores
+  auto-push + auto-PR for anyone who wants it (now with the correct `--base`).
+- `LOKI_BRANCH_PROTECTION=false` remains a full opt-out (prior behavior preserved).
+
+### `loki deploy`: advisory, print-only deploy guidance (CI/CD-aware)
+
+New `loki deploy` detects your project type and your installed cloud CLI, and
+PRINTS the exact deploy command for you to run. It NEVER deploys, NEVER runs a
+cloud CLI (not even `--version`), and NEVER runs `git push` -- Loki does not access
+your cloud account. When a CI/CD pipeline config is detected (GitHub Actions,
+GitLab CI, Jenkins, CircleCI, Azure Pipelines, Bitbucket), the primary advice is
+the git push + pull-request path, because your pipeline deploys on merge; cloud-CLI
+options (vercel/netlify/fly/wrangler) are shown as secondary. Best-effort clipboard
+copy of the idiomatic command.
+
 ## [7.72.0] - 2026-06-18
 
 ### Public preview link: share the app Loki built
@@ -118,39 +154,3 @@ Memory:
 Honesty:
 - The Aider provider now discloses its no-parallel limitation in its degraded
   reasons; a misleading Claude max-tier comment was corrected (behavior
-  unchanged, parity-locked).
-
-### CI
-- local-ci now gates dist freshness: it rebuilds loki-ts/dist/loki.js and
-  asserts the committed bundle matches a fresh build (ignoring the per-build
-  debugId line), so a forgotten rebuild can no longer ship stale runtime
-  behavior (the class that affected v7.68.0 and was caught in v7.69.0 review).
-
-## [7.69.0] - 2026-06-18
-
-### Deep bug-hunt sweep (wave-10): 9 fixes across council, app-runner, MCP, dashboard, memory, Bun runner, CLI
-
-A 12-agent file-sharded verify-then-fix hunt over previously deep-un-hunted
-surfaces. Every finding was reproduced before fixing; STALE findings were
-refuted with evidence. Reviewed by a 3-reviewer council (2 Opus + 1 Sonnet) to
-unanimous approve. local-ci 84/84; bun 1087, python 1336.
-
-Trust surfaces (the headline fixes):
-- Completion council (bash): a provider TIMEOUT on the force-review path yielded
-  EMPTY output that fell through to the heuristic reviewer, which defaults to
-  APPROVE on benign evidence -- so a full provider timeout could produce a 2/3
-  or 3/3 APPROVE and mark the project COMPLETE. A timeout (rc 124/137/143) now
-  forces VOTE:REJECT before the heuristic fallback. The legitimate no-provider
-  degraded mode (rc 0, CLI absent) is untouched.
-- Override council (Bun): two distinct blocking findings from the same reviewer
-  whose raw text differed only after char 80 collapsed to one canonicalFindingId,
-  so a finding with no counter-evidence of its own could be lifted on a sibling's
-  evidence. Any findingId shared by more than one finding is now force-rejected
-  (the BLOCK stays) without calling judges. The id formula (a dev-agent emit
-  contract) is unchanged.
-
-Memory subsystem:
-- engine.py: cleanup_old and rebuild_index no longer crash on a record with an
-  explicit-null source_episodes/timestamp (one bad record aborted the whole
-  pass); get_stats total_memories no longer undercounts (the incremental updater
-  disagreed with rebuild_index, now counts every episode).
