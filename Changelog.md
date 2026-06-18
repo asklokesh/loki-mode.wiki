@@ -15,6 +15,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.72.0] - 2026-06-18
+
+### Public preview link: share the app Loki built
+
+`loki preview --public` creates a PUBLIC URL for the app Loki built and is
+running locally, by wrapping YOUR OWN tunnel client (cloudflared or ngrok), so
+you can send a teammate or client a link to the live build. Loki never proxies
+the traffic and never bundles or downloads a tunnel binary -- your tunnel
+account is what egresses, by your explicit choice, preserving the
+"your keys, nothing leaves your network" model.
+
+```
+loki preview --public                 # auto-detect cloudflared, then ngrok
+loki preview --public --provider ngrok
+loki preview --public --yes           # skip the consent prompt (warning still shown)
+```
+
+- Consent-gated, default-OFF: it always prints a clear warning (the app may have
+  no auth; anyone with the URL can reach it; it stays up until you stop it), and
+  on an interactive terminal asks `[y/N]` (default no). Non-interactive use
+  requires `--yes`; without it on a non-TTY, it refuses rather than silently
+  exposing anything.
+- Preconditions: the app must be running (state.json present, status running) and
+  its local port must actually respond -- a dead port is never tunneled.
+- Provider allowlist (cloudflared|ngrok only), honest install hint when neither
+  is present (never a fake success), and a foreground lifecycle with Ctrl+C +
+  trap teardown so a failed or finished attempt never leaves an orphaned public
+  tunnel. Host-header rewrite is on by default (fixes the common dev-server
+  "Invalid Host header"); disable with --no-host-rewrite.
+- Architect-planned (docs/PREVIEW-LINK-PLAN.md), reviewed by a 3-reviewer council
+  to unanimous approve (consent-unbypassable, no-orphan-tunnel, and no-injection
+  all independently verified). bash-only; no dist behavior change.
+
 ## [7.71.0] - 2026-06-18
 
 ### Live in-terminal build HUD
@@ -121,36 +154,3 @@ Memory subsystem:
   explicit-null source_episodes/timestamp (one bad record aborted the whole
   pass); get_stats total_memories no longer undercounts (the incremental updater
   disagreed with rebuild_index, now counts every episode).
-- token_economics.py: optimize_context no longer crashes on a record with an
-  explicit-null score (null-on-.get class, matching the existing confidence guard).
-- vector_index.py: a missing numpy now raises a clear ImportError at construction
-  instead of an opaque AttributeError deep inside save/add (the NUMPY_AVAILABLE
-  flag was dead).
-
-Server surfaces:
-- MCP server: the per-tool timing stack leaked on early-return paths (file
-  not found, empty input, path-traversal handlers) across 7 tools -- an unbounded
-  slow memory leak in the long-running stdio server and a source of wrong timing
-  signals under concurrency. Every orphan return now emits its completion event.
-- Dashboard: the shared rate-limiter mutated its dict without a lock, so
-  concurrent requests (sync handlers run in Starlette's threadpool) could raise
-  "dictionary changed size during iteration" and 500 a trivial rate-limit guard.
-  Now guarded by a per-instance lock.
-
-App runner + CLI:
-- app-runner.sh: two restart/cleanup paths removed app.pid without the paired
-  app.token, leaving stale identity state; both now remove the token.
-- loki: loki onboard --format json|yaml and loki cluster run no longer produce
-  malformed output / silently skip work when a value (project name, cluster id)
-  contains a quote or apostrophe (heredoc-interpolation injection class; values
-  now passed via the environment). The inert spawn_timeout/spawn_retries config
-  knobs (no consumer since the run.sh timeout-helper removal) are now marked
-  deprecated and no longer export dead env vars.
-
-Refuted (verified STALE, no change): app-runner BSD grep \\s portability and the
-image-tag edge case, the completion-council no-provider heuristic-APPROVE mode
-(supported degraded mode), and several memory/Bun candidates. Deferred as
-separate scoped follow-ups (cross-file): codex LOKI_MAX_TIER case-normalization
-parity, the quality_gates.ts stub-judge artifact check, and read-scope on GET
-dashboard routes in enterprise mode.
-
