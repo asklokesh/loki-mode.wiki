@@ -15,6 +15,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.69.0] - 2026-06-18
+
+### Deep bug-hunt sweep (wave-10): 9 fixes across council, app-runner, MCP, dashboard, memory, Bun runner, CLI
+
+A 12-agent file-sharded verify-then-fix hunt over previously deep-un-hunted
+surfaces. Every finding was reproduced before fixing; STALE findings were
+refuted with evidence. Reviewed by a 3-reviewer council (2 Opus + 1 Sonnet) to
+unanimous approve. local-ci 84/84; bun 1087, python 1336.
+
+Trust surfaces (the headline fixes):
+- Completion council (bash): a provider TIMEOUT on the force-review path yielded
+  EMPTY output that fell through to the heuristic reviewer, which defaults to
+  APPROVE on benign evidence -- so a full provider timeout could produce a 2/3
+  or 3/3 APPROVE and mark the project COMPLETE. A timeout (rc 124/137/143) now
+  forces VOTE:REJECT before the heuristic fallback. The legitimate no-provider
+  degraded mode (rc 0, CLI absent) is untouched.
+- Override council (Bun): two distinct blocking findings from the same reviewer
+  whose raw text differed only after char 80 collapsed to one canonicalFindingId,
+  so a finding with no counter-evidence of its own could be lifted on a sibling's
+  evidence. Any findingId shared by more than one finding is now force-rejected
+  (the BLOCK stays) without calling judges. The id formula (a dev-agent emit
+  contract) is unchanged.
+
+Memory subsystem:
+- engine.py: cleanup_old and rebuild_index no longer crash on a record with an
+  explicit-null source_episodes/timestamp (one bad record aborted the whole
+  pass); get_stats total_memories no longer undercounts (the incremental updater
+  disagreed with rebuild_index, now counts every episode).
+- token_economics.py: optimize_context no longer crashes on a record with an
+  explicit-null score (null-on-.get class, matching the existing confidence guard).
+- vector_index.py: a missing numpy now raises a clear ImportError at construction
+  instead of an opaque AttributeError deep inside save/add (the NUMPY_AVAILABLE
+  flag was dead).
+
+Server surfaces:
+- MCP server: the per-tool timing stack leaked on early-return paths (file
+  not found, empty input, path-traversal handlers) across 7 tools -- an unbounded
+  slow memory leak in the long-running stdio server and a source of wrong timing
+  signals under concurrency. Every orphan return now emits its completion event.
+- Dashboard: the shared rate-limiter mutated its dict without a lock, so
+  concurrent requests (sync handlers run in Starlette's threadpool) could raise
+  "dictionary changed size during iteration" and 500 a trivial rate-limit guard.
+  Now guarded by a per-instance lock.
+
+App runner + CLI:
+- app-runner.sh: two restart/cleanup paths removed app.pid without the paired
+  app.token, leaving stale identity state; both now remove the token.
+- loki: loki onboard --format json|yaml and loki cluster run no longer produce
+  malformed output / silently skip work when a value (project name, cluster id)
+  contains a quote or apostrophe (heredoc-interpolation injection class; values
+  now passed via the environment). The inert spawn_timeout/spawn_retries config
+  knobs (no consumer since the run.sh timeout-helper removal) are now marked
+  deprecated and no longer export dead env vars.
+
+Refuted (verified STALE, no change): app-runner BSD grep \\s portability and the
+image-tag edge case, the completion-council no-provider heuristic-APPROVE mode
+(supported degraded mode), and several memory/Bun candidates. Deferred as
+separate scoped follow-ups (cross-file): codex LOKI_MAX_TIER case-normalization
+parity, the quality_gates.ts stub-judge artifact check, and read-scope on GET
+dashboard routes in enterprise mode.
+
 ## [7.68.0] - 2026-06-18
 
 ### Queued bug-hunt tail (wave-9) + CI test-isolation repair
@@ -93,64 +154,3 @@ Code-review gate (live bash route, the CRITICAL fix):
   (never silently passed), mirroring the completion council's parse-miss-to-REJECT
   contract. The token classifier also avoids the inverse error (a valid
   "PASS, no failures found" is no longer misread as FAIL).
-- Severity detection no longer requires literal `[Critical]`/`[High]` brackets;
-  it now also matches `**Critical**`, `Severity: High`, and `- Critical:` forms
-  (without over-matching prose like "highly readable"), at both the council and
-  Devil's-Advocate sites.
-- A single reviewer whose verdict line is unparseable no longer has their dissent
-  silently dropped while the gate passes on the surviving majority: any dropped
-  reviewer now makes the review inconclusive (retry, then block).
-- detect_complexity no longer misclassifies a simple PRD as standard: the
-  `grep -c ... || echo 0` idiom emitted a two-line "0\n0" that broke the integer
-  comparison; feature_count and section_count are now digit-sanitized.
-
-App runner (live):
-- The Dockerfile path built the image but never started the container: the method
-  was launched as `bash -lc "exec docker build ... && docker run ..."`, and `exec`
-  replaced the shell with `docker build` so `&& docker run` never executed (image
-  rebuilt forever, dead preview URL). The `exec` optimization is now applied only
-  to single commands; compound methods run in full. The Dockerfile image tag is
-  now project-hashed (was a shared `loki-app` that clobbered across projects), and
-  the verify/health/watchdog paths gained a Dockerfile-container branch.
-
-CLI:
-- `loki stop <session-id>` now performs the same process-group kill as the no-arg
-  `loki stop`, scoped to that session's process group. Previously the by-id path
-  returned early and left the autonomous agent (which shares the orchestrator's
-  group and reparents to init) running and still editing files (the v7.7.34
-  orphaned-agent bug, which had survived on the by-id route).
-
-Memory data-integrity:
-- storage.py delete_episode no longer unconditionally unlinks every lock file in
-  the date directory (the flock+unlink inode-replacement race fixed in v7.66.1 for
-  _file_lock); it now probes each lock and skips any held by a live writer.
-- consolidation.py no longer crashes the whole run on an episode with an explicit
-  null goal/tool (null-guard sweep of the remaining v7.61.0-class sites), and the
-  cluster-merge now re-reads each target pattern fresh before merging so a
-  concurrent usage-count bump is not clobbered from a stale snapshot.
-- The Bun-route learnings writer (live via `loki internal phase1-hooks`) now holds
-  a cross-process file lock across the full read-modify-write of
-  relevant-learnings.json (was an in-process mutex only, dropping entries under
-  concurrent phase1-hook processes); the reflect loop isolates per-finding
-  failures so one bad finding no longer drops the rest; and the learning dedup key
-  now includes the file so distinct same-worded findings in different files are
-  not collapsed.
-
-## [7.66.1] - 2026-06-17
-
-### Memory file-lock concurrency fix + CI test deflake
-
-Hotfix for two CI failures surfaced by the v7.66.0 test matrix (the shipped
-v7.66.0 runtime is unaffected; both issues are in the memory locking primitive
-and a test harness, not in v7.66.0's completion-council changes).
-
-- memory/storage.py `_file_lock`: removed the `os.remove(lock_path)` on lock
-  release. Unlinking the lock file on every release is a flock+unlink
-  inode-replacement race: with 3+ contenders, a holder can unlink the inode a
-  waiter just acquired, after which a third contender opens the path, finds it
-  gone, creates a NEW inode, and flocks that -- entering the critical section
-  while the waiter is still inside. This dropped index.json topics under
-  concurrent store_pattern / store_episode. Reproduced deterministically on
-  Linux CPython 3.13 (16 threads: 3/25 runs dropped a topic pre-fix; 25/25 pass
-  after). Persistent lock files are the standard flock pattern; stale ones are
-  GC'd by `_cleanup_stale_locks`, which is itself flock-safe (probe-before-unlink,
