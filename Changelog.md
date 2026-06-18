@@ -15,6 +15,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.71.0] - 2026-06-18
+
+### Live in-terminal build HUD
+
+`loki start ./prd.md` now shows a live per-iteration status line in an interactive
+terminal, so the build is no longer silent between the start banner and the end
+summary. Each iteration prints one clean line:
+
+```
+[HUD] REASON | iter 3/1000 | $0.42 | +180/-24 (4 files) | took 37s | elapsed 2m11s
+```
+
+- Fields: RARV phase, iteration N/max, cumulative cost (the same total the
+  dashboard shows), files changed (+/-) since the run started, this iteration's
+  duration, and total elapsed. ETA is shown only when an explicit small
+  LOKI_MAX_ITERATIONS is set. Any field whose data is unavailable (non-Claude
+  provider with no cost, non-git dir) is omitted rather than faked.
+- TTY-gated and opt-out: the HUD renders only on an interactive foreground TTY
+  and never in CI, pipes, or `--bg`. Off-TTY output is byte-identical to before
+  (verified). Set LOKI_HUD=0 to disable.
+- It is an append-only line at each iteration boundary (not a repainting status
+  bar), so it does not fight the agent's streamed output, and it is never written
+  to the logs or dashboard. Reviewed by a 3-reviewer council to unanimous approve.
+
 ## [7.70.0] - 2026-06-18
 
 ### Deep bug-hunt sweep (wave-11): cross-route trust guards + fail-closed healing gate + 6 more
@@ -130,27 +154,3 @@ separate scoped follow-ups (cross-file): codex LOKI_MAX_TIER case-normalization
 parity, the quality_gates.ts stub-judge artifact check, and read-scope on GET
 dashboard routes in enterprise mode.
 
-## [7.68.0] - 2026-06-18
-
-### Queued bug-hunt tail (wave-9) + CI test-isolation repair
-
-A file-sharded verify-then-fix fleet cleared the WAVE8 queued MED/LOW findings.
-Each finding was reproduced before fixing; STALE findings were refuted with
-evidence rather than "fixed". Reviewed by a 3-reviewer council (2 Opus + 1
-Sonnet) to unanimous approve. local-ci 84/84 on a quiet box.
-
-CI / test-isolation:
-- The two `loki internal phase1-hooks` H2 batch-abort tests stubbed
-  learnings_writer via Bun's `mock.module`, a GLOBAL registry with no reliable
-  per-test revert (`mock.restore()` does not touch it). Under cross-file test
-  discovery ordering on Linux the throwing stub leaked into the learnings_writer
-  suite, producing a nondeterministic CI red on the Tests and Coverage workflows
-  (green on macOS where readdir order differs). Replaced with a module-local
-  test seam reset deterministically in afterEach. Production behavior unchanged.
-
-Memory subsystem:
-- Consolidation no longer inflates pattern confidence on idempotent re-runs: the
-  +0.05 merge boost is now gated on genuinely new source_episodes, so
-  re-running consolidate() over an unchanged episode set is a no-op for
-  confidence (was ratcheting +0.05 per run).
-- Retrieval-time importance boost is now persisted to disk via a lock-spanning
