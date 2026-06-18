@@ -15,6 +15,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.66.0] - 2026-06-17
+
+### Completion-council trust-surface hardening (wave-7 bug-hunt)
+
+Hardening pass on the completion-detection trust surface (autonomy/completion-council.sh,
+autonomy/run.sh) plus forward-looking fixes on the dormant Bun-route quality gates
+(loki-ts/src/runner/quality_gates.ts). Reviewed by a 3-reviewer council (2 Opus + 1
+Sonnet) to unanimous approve, with a non-vacuous behavioral test (before/after proof).
+
+Live trust fix (the real HIGH):
+- An unverified force-stopped run was reported as a verified-complete product. The
+  completion council's `council_should_stop` returns 0 both from a genuine approval
+  AND from two safety valves (stagnation flood, repeated done-signals), and the
+  runner treated all three identically as "PROJECT COMPLETE" / council_approved,
+  even opening a "done" PR (when LOKI_DELEGATE_PR=1). A force-stop is not a verified
+  completion. A sentinel (`COUNCIL_FORCE_STOPPED`, reset at function entry, set only
+  at the two valves) now disambiguates: the runner reports `force_stopped` (honest
+  "stopped without approval" summary, no PR) for a force-stop and keeps the genuine
+  council-approval path byte-for-byte unchanged. The run still stops in both cases.
+  This upholds the core "does not call work done until verified" contract.
+
+Reliability fixes (live bash route):
+- All 10 council reviewer / devil's-advocate provider subcalls are now wrapped in
+  `timeout` (LOKI_COUNCIL_REVIEW_TIMEOUT, default 600s), so a hung provider CLI can
+  no longer stall the whole council. A timed-out call yields an empty verdict that
+  flows to the existing conservative fallback (member to heuristic, devil's-advocate
+  to REJECT). Mirrors the Bun route's reviewer timeout.
+- The heuristic-fallback aggregate-vote path could never report COMPLETE because
+  log lines on stdout polluted the captured verdict (exact-match never succeeded),
+  causing a false-BLOCK on the degraded path. The caller now reads the verdict
+  token via `tail -n1`, neutralizing all current and future log-line pollution.
+
+Forward-looking fixes (Bun route, currently dormant / tree-shaken until `loki start`
+routes through runAutonomous):
+- The Bun code-review aggregation was fail-OPEN when every reviewer returned
+  non-empty but unparseable output (zero parseable verdicts passed the gate with
+  zero approvals). It now blocks by default (fail-closed) in that inconclusive case,
+  matching the bash route's behavior (LOKI_REVIEW_INCONCLUSIVE_BLOCK, default block).
+- The Bun verdict parser now tolerates leading whitespace/markdown on the VERDICT
+  line (`/^\s*VERDICT:/i`), matching the override-judge parser and the bash route,
+  shrinking the unparseable surface that fed the fail-open path.
+- Corrected a stale code comment that claimed a cross-process lock coordination with
+  the bash phase1-hooks writer that does not exist.
+
 ## [7.65.0] - 2026-06-17
 
 ### Memory subsystem hardening (wave-6 bug-hunt)
@@ -110,47 +154,3 @@ gained a threshold, root-caused and fixed.
   counts before sorting (was a TypeError crash); loki_task_queue_add uses
   setdefault (was a KeyError on a malformed queue).
 - **app-runner PID-reuse + restart** (autonomy/app-runner.sh): health-check and
-  watchdog now verify a process-identity token (ps lstart+comm) before trusting a
-  reused PID (a foreign process is no longer reported healthy, and the watchdog no
-  longer signals an innocent stranger); a failed restart now logs an error and
-  returns non-zero instead of silently leaving the app stopped.
-
-Gate green: pytest 1196 passed, bun typecheck clean, bun --coverage 1067 pass/0 fail.
-
-## [7.63.1] - 2026-06-17
-
-### Hotfix: doctor install-hint bash/Bun parity (GH Bun Parity went red on v7.63.0)
-
-v7.63.0 added the per-provider doctor install hint on the Bun route's STDOUT to
-match bash. That matched the local-ci parity harness (which captures 2>&1) but
-broke the canonical GH bun-parity gate, which captures STDOUT only
-(`>out 2>/dev/null`): the bash route emits the hint to STDERR, so on a runner
-with all providers absent the Bun route showed four extra stdout lines and the
-gate went red. Fix: emit the hint on STDERR (matching bash run.sh `>&2`), so it
-is invisible to the stdout-only gate and aligned under 2>&1. Added a regression
-test that captures stdout only (mirroring the gate) and asserts the Bun route
-emits no per-provider Install line on stdout. Verified parity under BOTH capture
-modes (stdout-only and 2>&1).
-
-## [7.63.0] - 2026-06-17
-
-### PRD-reuse on rerun + Docker UX (features) plus wave-4 crash/data fixes
-
-Two coherent batches, each developed in parallel with non-vacuous regression tests
-and each cleared by an independent 3-of-3 reviewer council. Full local gate green:
-pytest 1181 passed, bun typecheck clean, bun 1064 pass (1 known non-hermetic flake
-that passes in isolation), all bash syntax OK.
-
-#### Features
-
-- **PRD-reuse: `loki start` continues from the last PRD on rerun.** First run with a
-  PRD/spec file persists it to `.loki/generated-prd.md` (source=user); first run with no
-  file generates one from codebase analysis (source=generated, unchanged). A later run
-  with NO file continues from the persisted PRD instead of re-analyzing. A later run WITH
-  a file makes that the new PRD (brownfield: the app exists, a new spec applies). This is
-  an intelligent default auto-decided from the file argument plus persisted state, not a
-  new flag. Identical semantics on both the bash route (`autonomy/run.sh`) and the Bun
-  route (`loki-ts/src/runner/prd_reuse.ts`). A user-provided PRD is always reused as-is
-  and never triggers the generated-PRD update path; `--fresh-prd` / `LOKI_PRD_REGEN`
-  re-runs analysis.
-- **`loki docker start` opens the dashboard on a host port.** It now starts (or reuses)
