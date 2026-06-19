@@ -15,6 +15,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.81.0] - 2026-06-19
+
+### Gap-closure: honest-gaps and known issues from the two-release arc, closed
+
+Every item is opt-in; local-first and default behavior are unchanged. Council 3/3
+after an adversarial bug-hunt that found (and this release fixes) a queue-item flag
+injection and a retry double-launch race.
+
+- Object-store checkpoint sync now also syncs the git refs/loki/cp/* worktree
+  snapshots (opt-in, storage.backend != local). Previously only the .loki
+  checkpoint metadata transferred, so a fresh-node resume could not restore the
+  working tree. Each snapshot is exported as a git bundle and re-fetched + the ref
+  re-created on hydrate. Best-effort; gated on git; snapshots capture tracked
+  changes only (same limit as the local checkpoint).
+- ALLOWED_PATHS is now genuinely enforced for the sandboxed write path: with
+  LOKI_ALLOWED_PATHS set and sandbox mode on, the worker refuses (fail-closed) to
+  mount the workspace writable if it is outside the allowlist, instead of always
+  mounting it. The non-sandbox host path remains unmediated and is documented as
+  such (no overclaim).
+- Fleet view gains retry: POST /api/fleet/runs/{id}/retry re-launches a finished
+  build from its own project directory against a recovered in-tree spec (control
+  scope; honest 409 when no spec is recoverable or a build is already running). A
+  check-and-claim under the registry lock prevents two concurrent retries from
+  double-launching.
+- Helm deployment and serverless modes are now usable, not just documented: the
+  image ships a reference redis/file queue-consumer (autonomy/queue-consumer.sh),
+  wired as the default queue.command, in loop mode for the Deployment and one-shot
+  mode for the serverless ScaledJob. Other queue backends remain bring-your-own.
+- loki bench degrades honestly on a packaged install (carried from 7.80.1).
+
+Security and hardening (from the bug-hunt)
+- Queue-item flag injection closed: a work item that is a single loki flag (e.g.
+  "--ship") was parsed by `loki start` as a flag and could change build mode. The
+  consumer now rejects a leading-dash spec as malformed, and `loki start` gained a
+  `--` end-of-options handler so an untrusted spec can never be read as a flag.
+- Retry double-launch race (TOCTOU) closed via the lock-held check-and-claim above.
+- Checkpoint-bundle ref-injection guard (_safe_cp_id) rejects git-special ref
+  forms from a crafted object-store key, applied symmetrically on sync and hydrate.
+
+Honesty
+- The hierarchical (PageIndex-pattern) tree retrieval was benchmarked against a
+  real LLM: guided descent measured WORSE than plain keyword on the current tree
+  shape (recall 2/6 vs 6/6) at higher cost. No improvement is claimed; the mode
+  stays opt-in and experimental. The benchmark records the result and the root
+  cause (intermediate tree nodes do not advertise descendant symbol names).
+- README enterprise-auth wording corrected from "OIDC/SSO" to "OIDC bearer-token
+  validation (the foundation for SSO; browser SAML login is roadmap)", matching
+  docs/ENTERPRISE-IDENTITY-ROADMAP.md. SSO/SAML/SCIM/SOC2 remain roadmap.
+
+local-ci green; full test suite (1408 pytest + bash suites) green; helm lint clean
+across all worker modes.
+
 ## [7.80.1] - 2026-06-19
 
 ### Post-release hardening (UX + test integrity)
@@ -102,55 +154,3 @@ two-round adversarial review that caught and closed real defects before ship.
 Features
 - Unified config file (#691): `loki start --config <file>` (aliases `--vars`,
   `--env-file`) loads one `.env` / YAML / JSON file, so Docker / compose / k8s /
-  Vault operators inject a single mounted file instead of a wall of `LOKI_*` env
-  vars. Locked precedence: CLI flags > `--config` > ambient env > auto
-  `.loki/config.yaml` > settings.json > defaults. Secrets are referenced via
-  `${VAR}` (resolved by bash indirect expansion, never eval), never inlined; a
-  literal secret value warns on load and fails `loki config validate`. New
-  `loki config example|schema|validate`, all generated from one canonical key map
-  (the three config-mapping tables that used to drift are now one).
-- Pluggable storage adapter (`lokistore/`): one local-first interface every
-  durability feature binds to. Default is the same `.loki/` files you already
-  use (zero new deps; importing it loads no cloud SDK). Opt in to `s3` / `gcs` /
-  `azure-blob` (lazy-imported only when selected) via `storage.backend`.
-- Object-store checkpoint sync (opt-in): with a non-local `storage.backend`, a
-  build's checkpoints sync off-cluster and a pod rescheduled onto a fresh node
-  hydrates and resumes. The Helm worker sets a stable `LOKI_RUN_ID` so keys match
-  across pod restarts.
-- Multi-build state isolation: per-build state is namespaced by `LOKI_SESSION_ID`,
-  so two builds in one pod no longer clobber each other (legacy single-build path
-  unchanged when unset).
-- Post-release smoke CI: a new workflow installs and runs the PUBLISHED npm /
-  Docker / Homebrew / SDK artifacts after each release and fails loud, replacing
-  the previous manual post-release check.
-
-Security and hardening
-- Webhook trigger server rewrite: refuses to run (or accepts) any webhook when no
-  HMAC secret is configured (was accept-all), constant-time signature compare,
-  threaded with a bounded worker queue (no listener blocking, load-shed on
-  storm), dispatches `loki start` (not the deprecated `loki run`), reaps children
-  (no zombies), dedups redelivered webhooks, and rejects a malformed
-  `owner/repo` so a webhook payload can never inject a CLI flag into the build.
-- Two unauthenticated WebSocket paths closed: the `/lab` sub-app and the native
-  `/ws/collab` endpoint were reachable without auth when enterprise auth was on
-  (the collab path could mutate shared state); both now require a valid scoped
-  token (close 1008 otherwise) and are pass-through when auth is off.
-- Config-value validator fixed: `validate_yaml_value` used a regex bracket class
-  that matched nothing and silently accepted shell metacharacters; it now
-  rejects `$(...)`, backticks, pipes, etc.
-- LokiStore path-traversal read closed: a leaf symlink inside the store base that
-  pointed outside it was followed on read; reads now realpath-check the full
-  target.
-- Dashboard RBAC consistency: seven `/api/memory/*` reads and the `/api/collab/*`
-  routes that were missing scope checks now match their gated siblings.
-
-Honest scope (NOT overclaimed)
-- `LOKI_ALLOWED_PATHS` is PARTIAL enforcement: it restricts the sandbox custom
-  `--mount` host path and an operator-supplied sandbox command. It does NOT
-  restrict provider-driven agent file writes (those go through the provider CLI,
-  not run.sh; the container is their containment). Docs say exactly this.
-- Object-store sync covers the `.loki` checkpoint state; the git `refs/loki/cp/*`
-  worktree snapshots are not synced. SSO/SAML, SCIM, app-level/tenant RBAC, and
-  SOC2 remain roadmap, not shipped.
-
-Every claim above maps to enforced, tested behavior: full local test suite green
