@@ -15,6 +15,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.78.0] - 2026-06-19
+
+### Dead-code removal + ALLOWED_PATHS honesty
+
+Cleanup release. No behavior change for any live path.
+
+- Removed 18 orphan bash functions from autonomy/run.sh (~946 lines), each proven
+  to have zero callers across the whole repo including dynamic dispatch
+  (eval / `type fn && fn` from autonomy/loki / traps / export -f / hook patterns)
+  and the bash<->Bun parity mirrors. Removed: the unused notify_task_* /
+  notify_phase_complete / notify_all_complete wrappers (the live helpers are
+  notify_intervention_needed / notify_rate_limit), spawn_feature_stream,
+  load_learnings_context, set_phase, save_learning, get_gate_failure_count,
+  generate_dashboard (the largest dead block, ~431 lines; the CLI uses
+  cmd_dashboard / server.py), list_checkpoints + rollback_to_checkpoint (the live
+  path is the cmd_rollback CLI), get_phase_names, get_complexity_phases,
+  enrich_from_knowledge_graph, store_to_knowledge_graph, and run_adversarial_testing.
+  Functions that LOOK orphan but are reachable (export_tasks_to_github via the
+  loki dispatch, check_command_allowed for external sandbox/hook callers) were
+  kept.
+- ALLOWED_PATHS honesty: LOKI_ALLOWED_PATHS was documented as a path-restriction
+  security control but the value was read from config and never enforced by any
+  runtime check. The docs/comments now state plainly that it is reserved and NOT
+  enforced (agent writes are constrained by the OS user + container sandbox, not
+  by this var), so no one relies on a control that does not exist. Wiring real
+  enforcement is deferred to a dedicated, tested feature. (The sibling
+  check_command_allowed / BLOCKED_COMMANDS helper is defined but, like
+  ALLOWED_PATHS, is not invoked by the live run.sh loop today; it is retained for
+  external callers such as sandbox.sh / hooks. Both are unchanged here.)
+- Reconciled stale references to the removed functions in loki-ts comments
+  (quality_gates.ts, checkpoint.ts), two bash tests, and NOTIFY_INTEGRATION.md.
+
+local-ci 85/0. Full bash + memory + dashboard + loki-ts test sweep green.
+
 ## [7.77.0] - 2026-06-19
 
 ### WAVE13-TAIL hardening: council timeout, /lab auth, memory + durability
@@ -120,37 +154,3 @@ are byte-for-byte unaffected (verified by the council and the test suite).
   paths; the default advisory-only path is unchanged.)
 - Helm chart (`deploy/helm/autonomi`): the RARV worker is now a `batch/v1` Job
   (restartPolicy Never + backoffLimit + activeDeadlineSeconds + podFailurePolicy:
-  exit 20 -> FailJob, pod eviction -> Ignore) with one durable volume at the
-  workdir and `LOKI_DURABLE_STATE=1` set. The broken liveness probe (`pgrep -f loki`
-  matched a hung process) and the phantom readiness probe (a file nothing created)
-  are removed. Decorative, never-read `LOKI_CHECKPOINT_DIR` / `LOKI_AUDIT_LOG_PATH`
-  env are removed. `worker.spec` selects what the Job builds (repo at the mounted
-  workdir, a PRD path, or a GitHub issue ref). The control plane stays a Deployment;
-  its audit mount now points at the path `dashboard/audit.py` actually writes. HPA /
-  worker Service / worker PDB render only under an opt-in `worker.mode: deployment`
-  (a reserved queue-consumer stub, off by default). Chart appVersion and image tag
-  bumped to current. Requires Kubernetes 1.31+ for the podFailurePolicy exit-code
-  contract.
-
-Honest scope (NOT claimed): the worker audit is plain JSONL on the durable volume
-(survives pod loss); it is not tamper-evident and not shipped to a SIEM (the
-hash-chained audit is the control-plane chain; full SIEM ingestion is roadmap). The
-`/workspace` volume is empty on a fresh install (the chart does not clone the repo
-or place the PRD; the operator pre-seeds it or passes an issue ref). A Job's
-template is immutable, so changing image/spec/resources means a new release, not an
-in-place upgrade. One build per release (one Job + one RWO volume); concurrent
-builds need separate releases. SSO/SAML, SCIM, app-level RBAC, and SOC2 remain
-roadmap, not present. The object-store checkpoint sync, the queue-consumer and
-serverless fleet modes, and the unified `--config` file loader are deferred to
-later releases.
-
-## [7.74.0] - 2026-06-18
-
-### Trust-gate hardening (completion + override + registry)
-
-A deep-hunt wave found and fixed trust-surface defects on the live `loki start` path.
-
-- Override council fail-closed: the agent-authored counter-evidence override (the
-  stub route reached by `loki start`) previously lifted a real Critical/High
-  code_review BLOCK when the gated agent supplied a trusted proofType plus any
-  artifact string. Because the gated agent authors the counter-evidence file
