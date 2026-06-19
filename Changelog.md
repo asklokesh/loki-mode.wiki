@@ -15,6 +15,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.79.0] - 2026-06-19
+
+### Enterprise + local foundation: one config knob, pluggable storage, hardened webhooks, real auth gating
+
+The first of two enterprise-hardening releases. Everything here is local-first by
+default (zero new dependencies, behavior byte-identical when you set nothing);
+enterprise backends and controls are strictly opt-in. Council 3/3 after a
+two-round adversarial review that caught and closed real defects before ship.
+
+Features
+- Unified config file (#691): `loki start --config <file>` (aliases `--vars`,
+  `--env-file`) loads one `.env` / YAML / JSON file, so Docker / compose / k8s /
+  Vault operators inject a single mounted file instead of a wall of `LOKI_*` env
+  vars. Locked precedence: CLI flags > `--config` > ambient env > auto
+  `.loki/config.yaml` > settings.json > defaults. Secrets are referenced via
+  `${VAR}` (resolved by bash indirect expansion, never eval), never inlined; a
+  literal secret value warns on load and fails `loki config validate`. New
+  `loki config example|schema|validate`, all generated from one canonical key map
+  (the three config-mapping tables that used to drift are now one).
+- Pluggable storage adapter (`lokistore/`): one local-first interface every
+  durability feature binds to. Default is the same `.loki/` files you already
+  use (zero new deps; importing it loads no cloud SDK). Opt in to `s3` / `gcs` /
+  `azure-blob` (lazy-imported only when selected) via `storage.backend`.
+- Object-store checkpoint sync (opt-in): with a non-local `storage.backend`, a
+  build's checkpoints sync off-cluster and a pod rescheduled onto a fresh node
+  hydrates and resumes. The Helm worker sets a stable `LOKI_RUN_ID` so keys match
+  across pod restarts.
+- Multi-build state isolation: per-build state is namespaced by `LOKI_SESSION_ID`,
+  so two builds in one pod no longer clobber each other (legacy single-build path
+  unchanged when unset).
+- Post-release smoke CI: a new workflow installs and runs the PUBLISHED npm /
+  Docker / Homebrew / SDK artifacts after each release and fails loud, replacing
+  the previous manual post-release check.
+
+Security and hardening
+- Webhook trigger server rewrite: refuses to run (or accepts) any webhook when no
+  HMAC secret is configured (was accept-all), constant-time signature compare,
+  threaded with a bounded worker queue (no listener blocking, load-shed on
+  storm), dispatches `loki start` (not the deprecated `loki run`), reaps children
+  (no zombies), dedups redelivered webhooks, and rejects a malformed
+  `owner/repo` so a webhook payload can never inject a CLI flag into the build.
+- Two unauthenticated WebSocket paths closed: the `/lab` sub-app and the native
+  `/ws/collab` endpoint were reachable without auth when enterprise auth was on
+  (the collab path could mutate shared state); both now require a valid scoped
+  token (close 1008 otherwise) and are pass-through when auth is off.
+- Config-value validator fixed: `validate_yaml_value` used a regex bracket class
+  that matched nothing and silently accepted shell metacharacters; it now
+  rejects `$(...)`, backticks, pipes, etc.
+- LokiStore path-traversal read closed: a leaf symlink inside the store base that
+  pointed outside it was followed on read; reads now realpath-check the full
+  target.
+- Dashboard RBAC consistency: seven `/api/memory/*` reads and the `/api/collab/*`
+  routes that were missing scope checks now match their gated siblings.
+
+Honest scope (NOT overclaimed)
+- `LOKI_ALLOWED_PATHS` is PARTIAL enforcement: it restricts the sandbox custom
+  `--mount` host path and an operator-supplied sandbox command. It does NOT
+  restrict provider-driven agent file writes (those go through the provider CLI,
+  not run.sh; the container is their containment). Docs say exactly this.
+- Object-store sync covers the `.loki` checkpoint state; the git `refs/loki/cp/*`
+  worktree snapshots are not synced. SSO/SAML, SCIM, app-level/tenant RBAC, and
+  SOC2 remain roadmap, not shipped.
+
+Every claim above maps to enforced, tested behavior: full local test suite green
+(1376 pytest + the new bash suites), local-ci 85/0, bash/Bun parity intact.
+
 ## [7.78.0] - 2026-06-19
 
 ### Dead-code removal + ALLOWED_PATHS honesty
@@ -88,69 +154,3 @@ green; dashboard auth behavior verified (off = pass-through, on = 401/403/200).
 Two HIGH memory data-integrity fixes and three dashboard usability improvements.
 Council 3/3. Memory: 28 + 9 existing tests pass plus adversarial concurrency
 probes (200-800 threads, zero lost updates).
-
-Memory:
-- Lost-update fix in pattern usage counting: increment_pattern_usage now performs
-  the entire read-mutate-write inside one exclusive file lock (new
-  storage.increment_pattern_usage, mirroring the boost path). The old path read
-  under a shared lock released immediately, mutated a detached object, then wrote
-  it back wholesale, dropping concurrent increments. The lock is reentrant, so the
-  inner atomic write does not deadlock.
-- Ingest idempotency: episode ids are now derived deterministically from the stable
-  session/task key (ep-<sha1[:12]>) with an existence check, so re-ingesting the
-  same session no longer double-counts episodes / cost / tokens. Keyless ingests
-  keep a random id (no false aliasing).
-- Cross-project pattern JSONL append is now done under an exclusive flock with
-  flush + fsync (buffer-all-rows-first), so concurrent writers cannot interleave or
-  tear lines; the reader logs dropped corrupt lines instead of silently skipping.
-
-Dashboard:
-- Overview tasks list: pagination + compact-by-default cards + status/priority
-  filtering, replacing the unbounded infinite scroll.
-- App Runner: the embedded app preview uses the full available width, and when the
-  running app exposes more than one service (UI plus API) the preview shows
-  per-service tabs. The tab bar is latent for single-service apps. The iframe src
-  is restricted to http/https and all labels/URLs are escaped.
-- Sidebar: running apps are surfaced in a dedicated, emphasized group (dropdown +
-  live count + tidy stop list), visually separated from inactive/known projects,
-  replacing the clumsy flat pill stack. Focus/stop/poll behavior is unchanged.
-
-## [7.75.0] - 2026-06-19
-
-### Enterprise container deployment: pod-loss-safe run-to-completion
-
-Loki Mode now deploys as a pod-loss-safe run-to-completion build in Kubernetes
-(and the same model maps to ECS run-task and docker-run + systemd). A single build
-is a k8s Job, not a long-lived Deployment, leaning on the platform's native
-restart primitives instead of a custom retry loop. The architecture was decided by
-a 3-reviewer council against the real code after the first proposal was rejected for
-overclaiming resilience the code did not have. All new runtime behavior is OPT-IN
-via `LOKI_DURABLE_STATE=1` (set automatically by the Helm chart). Local and CI runs
-are byte-for-byte unaffected (verified by the council and the test suite).
-
-- Durable-state substrate: all per-build state (`.loki/` checkpoints, state, queue,
-  signals, logs, the agent feature branch, and the `refs/loki/cp/*` checkpoint refs
-  in the checkout's `.git`) lives under the working directory, so mounting ONE
-  durable volume at the container workdir makes a build survive pod loss with no
-  path refactor. A startup assertion (`LOKI_DURABLE_STATE=1` only) fails fast with
-  exit 20 if the mount is missing or read-only, instead of silently losing state on
-  the first crash. The machine-global registry stays off the volume; `/tmp` scratch
-  stays ephemeral.
-- Crash-resume: in durable mode, a build whose pod was killed mid-run (status
-  `running`) with a valid run-start-SHA baseline on the volume RESUMES from its last
-  iteration on Job restart, instead of restarting from scratch. The agent branch,
-  checkpoint refs, queue, and checklist all survive on the volume and the next
-  iteration continues from them. Resume re-enters the RARV verification loop: a crash
-  never inherits a gate PASS, and a completed-then-rerun is still a new run. Outside
-  durable mode, the original safe reset behavior is unchanged.
-- Platform exit-code contract: in durable mode the process exit code is `0` for a
-  completed / human-stopped run, `20` for a deterministic terminal failure (failed
-  gate, max iterations) so the Job's podFailurePolicy fails it immediately without
-  burning retries, and a retryable nonzero for a crash so the Job retries and
-  resumes. (Local/CI exit codes are unchanged.)
-- Idempotent PR: the auto-PR and delegate-PR paths now check for an existing open PR
-  for the head branch before creating one, so a platform retry never opens a
-  duplicate PR. (Applies to the opt-in `LOKI_AUTO_PR=1` / `LOKI_DELEGATE_PR=1`
-  paths; the default advisory-only path is unchanged.)
-- Helm chart (`deploy/helm/autonomi`): the RARV worker is now a `batch/v1` Job
-  (restartPolicy Never + backoffLimit + activeDeadlineSeconds + podFailurePolicy:
