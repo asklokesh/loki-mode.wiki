@@ -15,6 +15,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.80.0] - 2026-06-19
+
+### Fleet + retrieval + scale: the second enterprise foundation release
+
+Builds on v7.79.0. Everything new is opt-in; local-first and default behavior are
+unchanged. Council 3/3 after an adversarial bug-hunt that caught and closed real
+defects (a Helm autoscaler collision and a latent recursion DoS) before ship.
+
+Features
+- Fleet observability: a cross-project view of every run (status, cost,
+  iteration, duration) at GET /api/fleet/runs + /summary + /runs/{id}, with a
+  control-scoped cancel and a new dashboard "Fleet" panel. Built by REUSING the
+  existing project registry and per-project .loki state (no new database, no k8s
+  operator). Honest scope: v1 polls the shared metadata store; a Job-watching
+  controller/CRD and cross-project retry are future work (cancel only today).
+- Hierarchical, structure-aware retrieval (the PageIndex pattern, native and
+  optional): a table-of-contents tree over the code index and large specs plus an
+  LLM-reasoning tree search, as an opt-in retrieval mode (LOKI_RETRIEVAL_MODE=tree)
+  alongside the existing keyword and vector paths. OFF by default (default
+  retrieval is byte-unchanged and the tree modules are not even imported on the
+  default path), no new heavy dependencies, no external service, tree cache via
+  the local store. Honest benchmark: on a no-LLM micro-benchmark recall is
+  COMPARABLE to keyword (no improvement claimed); the structure-aware value is
+  LLM-guided descent on large trees.
+- Helm scale modes (opt-in): a long-running queue-consumer Deployment with an
+  optional KEDA ScaledObject (worker.mode=deployment), and a scale-to-zero,
+  event-driven KEDA ScaledJob (worker.mode=serverless), alongside the default
+  run-to-completion Job. Each mode's tradeoffs are documented honestly (the scale
+  modes need a queue + KEDA installed + a consumer command; they are not turnkey).
+  A render-time guard fails loudly on an unknown worker.mode or on enabling both
+  a plain HPA and KEDA (which would thrash replicas).
+- Helm init-container repo clone (opt-in, workspace.initClone.enabled): seeds the
+  /workspace volume with a repo checkout and spec before the worker runs, closing
+  the empty-volume gap on a fresh install. The token is read from a Secret at
+  runtime, never inlined into the manifest.
+- loki why: an actionable failure/outcome diagnosis that reads the already-captured
+  run state, completion record, and handoff to explain what happened and what to
+  do next (--json for the raw record). Read-only; never fabricates.
+- Enterprise identity roadmap (docs/ENTERPRISE-IDENTITY-ROADMAP.md): an honest
+  current-vs-roadmap scoping of SSO/SAML, SCIM, tenant RBAC, and SOC2, with every
+  shipped claim cited to a real auth function. These remain roadmap, not shipped.
+
+Fixes
+- Packaging: the lokistore/ package (a runtime dependency of the opt-in
+  object-store sync) is now included in the npm files list (it was omitted in
+  v7.79.0, so enabling a cloud backend on an npm install would have failed to
+  import).
+- Helm: the worker image tag now follows Chart.appVersion (single source of
+  truth) instead of a literal that had drifted to a stale version.
+- Hardening from the bug-hunt: tree builders cap nesting depth and the tree-cache
+  deserializer rejects a pathologically deep forged cache (no recursion DoS); the
+  manifest fingerprint uses a collision-free encoding; the fleet cancel verifies a
+  pid still belongs to the project before signaling it (never kills a stale-reused
+  pid) and the Cancel button confirms first.
+
 ## [7.79.0] - 2026-06-19
 
 ### Enterprise + local foundation: one config knob, pluggable storage, hardened webhooks, real auth gating
@@ -99,58 +154,3 @@ Cleanup release. No behavior change for any live path.
   path is the cmd_rollback CLI), get_phase_names, get_complexity_phases,
   enrich_from_knowledge_graph, store_to_knowledge_graph, and run_adversarial_testing.
   Functions that LOOK orphan but are reachable (export_tasks_to_github via the
-  loki dispatch, check_command_allowed for external sandbox/hook callers) were
-  kept.
-- ALLOWED_PATHS honesty: LOKI_ALLOWED_PATHS was documented as a path-restriction
-  security control but the value was read from config and never enforced by any
-  runtime check. The docs/comments now state plainly that it is reserved and NOT
-  enforced (agent writes are constrained by the OS user + container sandbox, not
-  by this var), so no one relies on a control that does not exist. Wiring real
-  enforcement is deferred to a dedicated, tested feature. (The sibling
-  check_command_allowed / BLOCKED_COMMANDS helper is defined but, like
-  ALLOWED_PATHS, is not invoked by the live run.sh loop today; it is retained for
-  external callers such as sandbox.sh / hooks. Both are unchanged here.)
-- Reconciled stale references to the removed functions in loki-ts comments
-  (quality_gates.ts, checkpoint.ts), two bash tests, and NOTIFY_INTEGRATION.md.
-
-local-ci 85/0. Full bash + memory + dashboard + loki-ts test sweep green.
-
-## [7.77.0] - 2026-06-19
-
-### WAVE13-TAIL hardening: council timeout, /lab auth, memory + durability
-
-Final wave-13 bug-fix batch. Council 3/3.
-
-- Council dispatch timeout (HIGH regression): the Phase C completion-council
-  dispatch (autonomy/lib/voter-agents.sh) invoked `claude --agents` with no
-  timeout, so a hung dispatch stalled the entire run indefinitely. It is now
-  wrapped in `timeout ${LOKI_COUNCIL_REVIEW_TIMEOUT:-600}` (parity with the
-  heuristic path); a timeout (exit 124) or any non-zero exit falls back to the
-  heuristic council and can never become a false COMPLETE.
-- Dashboard /lab auth (HIGH, enterprise-auth mode): the Purple Lab sub-app
-  mounted at /lab bypassed the dashboard's auth because Starlette does not
-  propagate a parent app's auth to a mounted sub-app, leaving file write/delete
-  and process-spawn routes reachable unauthenticated when LOKI_ENTERPRISE_AUTH
-  was on. A mount-boundary ASGI guard now enforces the same scoped token as the
-  dashboard for all /lab/* requests; with auth off it is a pass-through (local
-  dashboards unchanged). Read endpoints that were missing require_scope("read")
-  (and /api/logs) are now consistent with their gated siblings.
-- Memory: bounded the keyword-search episodic scan (was unbounded); removed the
-  consolidation lock-file unlink that reintroduced a flock+unlink inode race
-  (two consolidations could run concurrently); load_episode now sanitizes the
-  episode id symmetrically with save_episode; store_episode validates the date
-  string.
-- Bun runtime durability: atomic writers now fsync the temp file before rename
-  and fsync the parent directory after, so tmp+rename gives durability not just
-  ordering. Subprocess stdout reads are capped at 16 MB.
-
-local-ci 85/0. Memory 28 + 9 tests, loki-ts 1098 tests, council quorum 7/7 all
-green; dashboard auth behavior verified (off = pass-through, on = 401/403/200).
-
-## [7.76.0] - 2026-06-19
-
-### Memory data-integrity fixes + dashboard UX
-
-Two HIGH memory data-integrity fixes and three dashboard usability improvements.
-Council 3/3. Memory: 28 + 9 existing tests pass plus adversarial concurrency
-probes (200-800 threads, zero lost updates).
