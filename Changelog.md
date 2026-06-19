@@ -15,6 +15,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.80.1] - 2026-06-19
+
+### Post-release hardening (UX + test integrity)
+
+- loki bench now degrades honestly on a packaged install. The benchmark harness
+  (~8MB, mostly historical result dumps) is intentionally not shipped in the npm
+  package; cmd_bench previously emitted a bare "harness not found" that read like
+  a broken install. It now explains it is a development/research feature and
+  points to running it from a source checkout (rc 0, not a failure).
+- Test integrity: the state-baseline-lifecycle test harness extracted load_state
+  but not its _loki_state_file dependency (added with the v7.79.0 multi-build
+  state isolation), so the harness silently skipped the load/reset block and went
+  red in CI while the runtime was correct. The harness now extracts both
+  functions. No runtime behavior change (verified: load_state resets
+  ITERATION_COUNT to 0 on a terminal status exactly as before).
+- CI parity: local-ci cherry-picked individual shell suites instead of mirroring
+  the CI "Shell tests" job (tests/run-all-tests.sh), so the harness break above
+  passed the local gate and only failed post-push. local-ci now mirrors the
+  state-baseline, loki-why, and bench suites so this class is caught pre-push.
+
 ## [7.80.0] - 2026-06-19
 
 ### Fleet + retrieval + scale: the second enterprise foundation release
@@ -134,23 +154,3 @@ Honest scope (NOT overclaimed)
   SOC2 remain roadmap, not shipped.
 
 Every claim above maps to enforced, tested behavior: full local test suite green
-(1376 pytest + the new bash suites), local-ci 85/0, bash/Bun parity intact.
-
-## [7.78.0] - 2026-06-19
-
-### Dead-code removal + ALLOWED_PATHS honesty
-
-Cleanup release. No behavior change for any live path.
-
-- Removed 18 orphan bash functions from autonomy/run.sh (~946 lines), each proven
-  to have zero callers across the whole repo including dynamic dispatch
-  (eval / `type fn && fn` from autonomy/loki / traps / export -f / hook patterns)
-  and the bash<->Bun parity mirrors. Removed: the unused notify_task_* /
-  notify_phase_complete / notify_all_complete wrappers (the live helpers are
-  notify_intervention_needed / notify_rate_limit), spawn_feature_stream,
-  load_learnings_context, set_phase, save_learning, get_gate_failure_count,
-  generate_dashboard (the largest dead block, ~431 lines; the CLI uses
-  cmd_dashboard / server.py), list_checkpoints + rollback_to_checkpoint (the live
-  path is the cmd_rollback CLI), get_phase_names, get_complexity_phases,
-  enrich_from_knowledge_graph, store_to_knowledge_graph, and run_adversarial_testing.
-  Functions that LOOK orphan but are reachable (export_tasks_to_github via the
