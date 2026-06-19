@@ -15,6 +15,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.77.0] - 2026-06-19
+
+### WAVE13-TAIL hardening: council timeout, /lab auth, memory + durability
+
+Final wave-13 bug-fix batch. Council 3/3.
+
+- Council dispatch timeout (HIGH regression): the Phase C completion-council
+  dispatch (autonomy/lib/voter-agents.sh) invoked `claude --agents` with no
+  timeout, so a hung dispatch stalled the entire run indefinitely. It is now
+  wrapped in `timeout ${LOKI_COUNCIL_REVIEW_TIMEOUT:-600}` (parity with the
+  heuristic path); a timeout (exit 124) or any non-zero exit falls back to the
+  heuristic council and can never become a false COMPLETE.
+- Dashboard /lab auth (HIGH, enterprise-auth mode): the Purple Lab sub-app
+  mounted at /lab bypassed the dashboard's auth because Starlette does not
+  propagate a parent app's auth to a mounted sub-app, leaving file write/delete
+  and process-spawn routes reachable unauthenticated when LOKI_ENTERPRISE_AUTH
+  was on. A mount-boundary ASGI guard now enforces the same scoped token as the
+  dashboard for all /lab/* requests; with auth off it is a pass-through (local
+  dashboards unchanged). Read endpoints that were missing require_scope("read")
+  (and /api/logs) are now consistent with their gated siblings.
+- Memory: bounded the keyword-search episodic scan (was unbounded); removed the
+  consolidation lock-file unlink that reintroduced a flock+unlink inode race
+  (two consolidations could run concurrently); load_episode now sanitizes the
+  episode id symmetrically with save_episode; store_episode validates the date
+  string.
+- Bun runtime durability: atomic writers now fsync the temp file before rename
+  and fsync the parent directory after, so tmp+rename gives durability not just
+  ordering. Subprocess stdout reads are capped at 16 MB.
+
+local-ci 85/0. Memory 28 + 9 tests, loki-ts 1098 tests, council quorum 7/7 all
+green; dashboard auth behavior verified (off = pass-through, on = 401/403/200).
+
 ## [7.76.0] - 2026-06-19
 
 ### Memory data-integrity fixes + dashboard UX
@@ -122,35 +154,3 @@ A deep-hunt wave found and fixed trust-surface defects on the live `loki start` 
   stub route reached by `loki start`) previously lifted a real Critical/High
   code_review BLOCK when the gated agent supplied a trusted proofType plus any
   artifact string. Because the gated agent authors the counter-evidence file
-  itself, this was self-certification: a trust gate the gated party can bypass is
-  not a gate. The stub route now lifts NOTHING. A code_review BLOCK is cleared only
-  by the operator (review and fix, or the human-escape path), or by the real
-  multi-judge override council (an adjudicator the agent does not control), which
-  is unchanged. Escalation and docs re-framed to stop promising that self-supplied
-  counter-evidence lifts a block.
-- Completion-council quorum fix: the live multi-agent vote computed its quorum
-  denominator from the number of findings the model returned, not the expected
-  council size, so a degraded response with a single APPROVE could declare a run
-  COMPLETE and silently skip the anti-sycophancy devil's-advocate. The quorum is
-  now computed against the expected council size with an exact-quorum assertion;
-  a partial or malformed response fails closed (never COMPLETE).
-- Project registry corruption fix: `loki projects add|remove|sync` now go through
-  the locked, atomic registry API (matching the v7.45.1 hardening) instead of an
-  unlocked truncating write that could lose updates or expose a partial file to a
-  concurrent reader.
-- Smaller fixes in the CLI: honest errors instead of silent set -e aborts when a
-  value flag is the last argument (`loki docker --image`, `loki watch --interval`
-  / `--debounce`), and `loki context add` no longer crashes on filenames with an
-  apostrophe.
-
-## [7.73.0] - 2026-06-18
-
-### Feature-branch by default + advisory PR (enterprise-ready git flow)
-
-`loki start` now works out of a feature branch by default. It branches off the
-branch you ran it from (no longer hardcoded to main), commits the work at session
-end, and PRINTS the exact `git push` + `gh pr create` commands for YOU to open the
-pull request. This is the enterprise path: for teams whose existing CI/CD pipeline
-deploys on push/merge, "git commit + open a PR" IS the deploy, and Loki now leaves
-you on a committed branch ready to PR.
-
