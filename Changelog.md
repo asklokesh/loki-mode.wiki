@@ -15,6 +15,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.76.0] - 2026-06-19
+
+### Memory data-integrity fixes + dashboard UX
+
+Two HIGH memory data-integrity fixes and three dashboard usability improvements.
+Council 3/3. Memory: 28 + 9 existing tests pass plus adversarial concurrency
+probes (200-800 threads, zero lost updates).
+
+Memory:
+- Lost-update fix in pattern usage counting: increment_pattern_usage now performs
+  the entire read-mutate-write inside one exclusive file lock (new
+  storage.increment_pattern_usage, mirroring the boost path). The old path read
+  under a shared lock released immediately, mutated a detached object, then wrote
+  it back wholesale, dropping concurrent increments. The lock is reentrant, so the
+  inner atomic write does not deadlock.
+- Ingest idempotency: episode ids are now derived deterministically from the stable
+  session/task key (ep-<sha1[:12]>) with an existence check, so re-ingesting the
+  same session no longer double-counts episodes / cost / tokens. Keyless ingests
+  keep a random id (no false aliasing).
+- Cross-project pattern JSONL append is now done under an exclusive flock with
+  flush + fsync (buffer-all-rows-first), so concurrent writers cannot interleave or
+  tear lines; the reader logs dropped corrupt lines instead of silently skipping.
+
+Dashboard:
+- Overview tasks list: pagination + compact-by-default cards + status/priority
+  filtering, replacing the unbounded infinite scroll.
+- App Runner: the embedded app preview uses the full available width, and when the
+  running app exposes more than one service (UI plus API) the preview shows
+  per-service tabs. The tab bar is latent for single-service apps. The iframe src
+  is restricted to http/https and all labels/URLs are escaped.
+- Sidebar: running apps are surfaced in a dedicated, emphasized group (dropdown +
+  live count + tidy stop list), visually separated from inactive/known projects,
+  replacing the clumsy flat pill stack. Focus/stop/poll behavior is unchanged.
+
 ## [7.75.0] - 2026-06-19
 
 ### Enterprise container deployment: pod-loss-safe run-to-completion
@@ -120,37 +154,3 @@ pull request. This is the enterprise path: for teams whose existing CI/CD pipeli
 deploys on push/merge, "git commit + open a PR" IS the deploy, and Loki now leaves
 you on a committed branch ready to PR.
 
-- Branch is created off the run-from branch and persisted as the PR base (fixes the
-  prior hardcoded `main`). Detached HEAD and non-git directories no-op honestly.
-- Session-end commit is gated to Loki-minted `loki/session-*` branches only; a
-  branch you named yourself is never auto-committed.
-- Resume reuses the existing agent branch instead of minting a new one.
-- Secret-safe staging: `.loki/` runtime state is self-ignored, and every staged
-  file is scanned (filename heuristic + content patterns, including URI-embedded
-  credentials like `postgres://user:pass@host` and `redis://:pass@host`). If a
-  possible secret is detected the commit ABORTS, leaving your work uncommitted with
-  an honest message naming the file -- it never commits a possible secret.
-- PR is advisory by default (Loki prints, you run it). `LOKI_AUTO_PR=1` restores
-  auto-push + auto-PR for anyone who wants it (now with the correct `--base`).
-- `LOKI_BRANCH_PROTECTION=false` remains a full opt-out (prior behavior preserved).
-
-### `loki deploy`: advisory, print-only deploy guidance (CI/CD-aware)
-
-New `loki deploy` detects your project type and your installed cloud CLI, and
-PRINTS the exact deploy command for you to run. It NEVER deploys, NEVER runs a
-cloud CLI (not even `--version`), and NEVER runs `git push` -- Loki does not access
-your cloud account. When a CI/CD pipeline config is detected (GitHub Actions,
-GitLab CI, Jenkins, CircleCI, Azure Pipelines, Bitbucket), the primary advice is
-the git push + pull-request path, because your pipeline deploys on merge; cloud-CLI
-options (vercel/netlify/fly/wrangler) are shown as secondary. Best-effort clipboard
-copy of the idiomatic command.
-
-## [7.72.0] - 2026-06-18
-
-### Public preview link: share the app Loki built
-
-`loki preview --public` creates a PUBLIC URL for the app Loki built and is
-running locally, by wrapping YOUR OWN tunnel client (cloudflared or ngrok), so
-you can send a teammate or client a link to the live build. Loki never proxies
-the traffic and never bundles or downloads a tunnel binary -- your tunnel
-account is what egresses, by your explicit choice, preserving the
