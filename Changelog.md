@@ -15,6 +15,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.88.0] - 2026-06-20
+
+### Finish and own: a plain-English handoff for whoever owns the result
+
+Loki has always produced a developer-oriented handoff. This adds a plain-English
+ownership handoff for a non-technical owner -- a founder or PM who needs to
+understand what was built and how to run it without reading the code.
+
+- loki own (alias: loki handoff) prints, in plain language: what you have now
+  (restated from your brief), whether Loki verified it works, how to run it on
+  your computer, how to put it online, what a developer needs to know, and what
+  is left to do or decide. loki own --md writes HANDOFF.md to the project root;
+  --json emits the structured form.
+- A build also writes HANDOFF.md at the end (default-on, opt out with
+  LOKI_HANDOFF=0), so the ownership doc is there without running a command.
+- It is a pure render over data Loki already captured -- the Evidence Receipt,
+  the completion summary, and USAGE.md -- so it cannot fabricate. The "is it
+  working?" verdict is the receipt's honest headline verbatim: it never says the
+  work is ready unless the receipt is VERIFIED, and it lists what was not
+  verified, what was not deployed, and what you still need to decide.
+
+About 13 tests lock the honesty guarantees (a not-verified build can never render
+a green "it works" claim; the doc introduces no feature beyond your brief).
+
 ## [7.87.0] - 2026-06-20
 
 ### Secure-by-default gate (advisory by default)
@@ -130,27 +154,3 @@ quality gate on the uncommitted diff, but a Loki build auto-commits the session'
 work to the loki/session-* branch -- so by ship time the working tree is clean,
 the review saw an empty diff, and ship reported "clean" and advised a PR without
 gating the actual branch work. ship was always print-only (it never pushed), so
-nothing unsafe shipped, but the gate it advertises was a no-op exactly when it
-mattered. Fix: on a clean loki/* branch with no explicit scope, ship now reviews
-the branch-vs-base range (resolved from base-branch.txt), so the shippable work
-is gated. Explicit scope flags are still respected; ship stays print-only.
-
-## [7.83.0] - 2026-06-20
-
-### UX: less friction, more wow
-
-Six experience improvements that cut the number of commands and flags you need to
-learn, make output worth screenshotting, and tell you the next step everywhere.
-All additive and opt-out; default behavior is unchanged.
-
-- One-command forward motion: `loki next` reads the build's own state and runs the
-  right next step (resume / ship / why), confirm-then-run on a TTY, print-only
-  with --dry-run or off a TTY. `loki ship` finishes a build in one command:
-  optional preview, the same diff quality gates as review, and the exact
-  branch-aware PR command on a clean result (print-only; never pushes).
-- Zero-config `loki start`: when run with no spec it auto-discovers an on-disk
-  spec (prd.md, a single top-level *.md/*.yaml), shows a resume hint if a previous
-  build here was interrupted (naming the last checkpoint), and prints a one-line
-  pre-flight summary. All opt-out; nothing changes when a spec is given or none
-  is found.
-- Visible delight: an inline completion card after a build, a "Building:" headline
