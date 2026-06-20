@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.90.2] - 2026-06-20
+
+### Cleanup: remove dead keyboard-shortcut and theme-toggle markup
+
+Follow-up to v7.90.1. The keyboard-shortcut help overlay markup + CSS and the
+theme-toggle CSS rule were left behind when those features were removed; they were
+never shown and never referenced. Deleted them so the dashboard carries no dead
+shortcut/theme code. No user-visible change.
+
 ## [7.90.1] - 2026-06-20
 
 ### Dashboard polish: a calmer, more readable live view
@@ -145,12 +154,3 @@ the trust + first-run surfaces. All are fixed here:
   ran; simple projects get real test execution or an honestly recorded gap.
 - `loki web` (deprecated) now launches the real dashboard instead of the old
   Purple Lab dead end. `loki version` shows a one-line hint when a newer release
-  is available (cached, opt-out, silent in CI).
-
-### Telemetry: on by default for individuals, off for enterprise/CI/air-gapped
-
-Anonymous diagnostics now default ON for an ordinary individual install (to
-actually find and fix bugs), and AUTO-OFF in enterprise, CI, and air-gapped or
-non-interactive contexts, so those deployments stay silent out of the box with no
-action required. Only anonymous diagnostics are ever sent (os, arch, version,
-error type, sanitized stack signatures) -- never code, prompts, paths, keys, or
