@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.89.1] - 2026-06-20
+
+### Plainer language in the live dashboard
+
+A copy pass so a non-technical user watching a build sees plain language instead
+of internal jargon. Empty and loading states across the activity, cost, memory,
+provider-health, quality-gates, timeline, and escalations panels now describe what
+is happening in product terms (e.g. "Each step fills in as your build progresses"
+instead of "RARV phases will populate"). No behavior change.
+
 ## [7.89.0] - 2026-06-20
 
 ### Live dashboard + wiki: a polished experience while you watch a build
@@ -144,13 +154,3 @@ build); set LOKI_SECURE_GATE=block to make un-waived HIGH findings stop completi
 Honest scope: the gate proves specific known-bad patterns are ABSENT; it does not
 claim the app is "secure". Deeper checks (auth/route analysis) are roadmap. About
 24 new tests lock the bad/safe precision matrix and the receipt behavior.
-
-## [7.86.0] - 2026-06-20
-
-### The trust story, made visible (honestly)
-
-The Evidence Receipt shipped in v7.85.0; this release surfaces it so a reader can
-see the trust differentiator without digging, and re-verify any of it themselves.
-
-- Honest verified-counter: a new GET /api/proofs/summary aggregates the project's
-  Evidence Receipts into {total, verified, with_gaps, not_verified, unknown},
