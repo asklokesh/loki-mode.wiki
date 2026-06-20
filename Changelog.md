@@ -15,6 +15,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.83.0] - 2026-06-20
+
+### UX: less friction, more wow
+
+Six experience improvements that cut the number of commands and flags you need to
+learn, make output worth screenshotting, and tell you the next step everywhere.
+All additive and opt-out; default behavior is unchanged.
+
+- One-command forward motion: `loki next` reads the build's own state and runs the
+  right next step (resume / ship / why), confirm-then-run on a TTY, print-only
+  with --dry-run or off a TTY. `loki ship` finishes a build in one command:
+  optional preview, the same diff quality gates as review, and the exact
+  branch-aware PR command on a clean result (print-only; never pushes).
+- Zero-config `loki start`: when run with no spec it auto-discovers an on-disk
+  spec (prd.md, a single top-level *.md/*.yaml), shows a resume hint if a previous
+  build here was interrupted (naming the last checkpoint), and prints a one-line
+  pre-flight summary. All opt-out; nothing changes when a spec is given or none
+  is found.
+- Visible delight: an inline completion card after a build, a "Building:" headline
+  on start, app-live / last-run lines in status, and a polished COMPLETION.txt
+  receipt. Display-only and TTY-gated (byte-identical off-TTY and under --json).
+- Actionable guidance: the PRD-not-found messages are now unified and tell you
+  exactly what to do; the instance-running path explains recovery; tab completion
+  is spec-aware.
+- Discoverability + first-run wow: `loki doctor` ends with a copy-paste next step,
+  a one-command completions install, quickstart surfaced on the landing/welcome
+  screen, and a drift-proof completion-coverage check so the command list cannot
+  silently fall out of sync again.
+
+Full suite green (1422 pytest + bun + shell suites); completion-coverage drift
+check passing.
+
 ## [7.82.0] - 2026-06-20
 
 ### Hardening sweep: 36 verified bug fixes, real-cluster-proven deployment, UX polish
@@ -122,35 +154,3 @@ injection and a retry double-launch race.
   build from its own project directory against a recovered in-tree spec (control
   scope; honest 409 when no spec is recoverable or a build is already running). A
   check-and-claim under the registry lock prevents two concurrent retries from
-  double-launching.
-- Helm deployment and serverless modes are now usable, not just documented: the
-  image ships a reference redis/file queue-consumer (autonomy/queue-consumer.sh),
-  wired as the default queue.command, in loop mode for the Deployment and one-shot
-  mode for the serverless ScaledJob. Other queue backends remain bring-your-own.
-- loki bench degrades honestly on a packaged install (carried from 7.80.1).
-
-Security and hardening (from the bug-hunt)
-- Queue-item flag injection closed: a work item that is a single loki flag (e.g.
-  "--ship") was parsed by `loki start` as a flag and could change build mode. The
-  consumer now rejects a leading-dash spec as malformed, and `loki start` gained a
-  `--` end-of-options handler so an untrusted spec can never be read as a flag.
-- Retry double-launch race (TOCTOU) closed via the lock-held check-and-claim above.
-- Checkpoint-bundle ref-injection guard (_safe_cp_id) rejects git-special ref
-  forms from a crafted object-store key, applied symmetrically on sync and hydrate.
-
-Honesty
-- The hierarchical (PageIndex-pattern) tree retrieval was benchmarked against a
-  real LLM: guided descent measured WORSE than plain keyword on the current tree
-  shape (recall 2/6 vs 6/6) at higher cost. No improvement is claimed; the mode
-  stays opt-in and experimental. The benchmark records the result and the root
-  cause (intermediate tree nodes do not advertise descendant symbol names).
-- README enterprise-auth wording corrected from "OIDC/SSO" to "OIDC bearer-token
-  validation (the foundation for SSO; browser SAML login is roadmap)", matching
-  docs/ENTERPRISE-IDENTITY-ROADMAP.md. SSO/SAML/SCIM/SOC2 remain roadmap.
-
-local-ci green; full test suite (1408 pytest + bash suites) green; helm lint clean
-across all worker modes.
-
-## [7.80.1] - 2026-06-19
-
-### Post-release hardening (UX + test integrity)
