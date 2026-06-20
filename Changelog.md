@@ -15,6 +15,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.84.0] - 2026-06-20
+
+### Enterprise-grade dashboard overhaul
+
+A ground-up restructure + polish of the dashboard so it looks and feels like a
+tool teams already trust. The previous layout had two redundant project dropdowns,
+several blank views (Quality, Analytics, Trust, Wiki), an over-long unpruned
+project list, a leftover developer API-URL control, and a task board that lost its
+column headers on scroll. All fixed, plus a full information-architecture pass.
+
+- Navigation restructured: the 16 flat items are grouped into clear sections
+  (Build, Quality & Trust, Insights, Ops, Wiki) with a redesigned top bar. Every
+  deep link / section id is preserved.
+- One project switcher: the two stacked dropdowns are collapsed into a single
+  switcher; the project list is now pruned (dead paths removed) so it stays short
+  and relevant instead of accumulating every directory ever opened.
+- No more blank views: Quality, Analytics, Trust, and Wiki now render polished,
+  branded empty states with a clear next action (Run quality scan, Start a build,
+  generate the wiki) instead of an empty panel. Quality shows all eight gates.
+- Task board keeps its column headers pinned while cards scroll, and the sidebar
+  scrolls cleanly without cutting off.
+- The leftover developer API-URL input is no longer in the always-visible footer
+  (moved behind a settings affordance); theme + settings live in a tidy footer.
+- Consistent enterprise design pass (spacing, density, cards, light + dark) using
+  the shared design tokens.
+
+Verified with a Playwright screenshot pass across every view in light and dark.
+A standalone, offline-browseable build ships in artifacts/dashboard-preview/.
+
 ## [7.83.1] - 2026-06-20
 
 ### Fix: loki ship now reviews the work being shipped
@@ -125,32 +154,3 @@ Experience
 Removed
 - The experimental hierarchical (PageIndex-pattern) tree retrieval. A real-LLM
   benchmark measured it no better than keyword on the current corpus, so it is
-  removed rather than shipped as dead weight. Default retrieval is unchanged.
-
-About 14 new regression tests cover the above; full suite green (1422 pytest +
-67 shell suites), helm lint clean across all worker modes.
-
-## [7.81.1] - 2026-06-19
-
-### Fix: CI Shell-tests green (V2 python test runner-contract)
-
-- The v7.81.0 worktree-bundle python test was registered in tests/run-all-tests.sh
-  as `run_test "..." "python3 <file>"`, but that runner invokes the entry via
-  `bash "$file"` (it expects a single bash-executable file, not a command string),
-  so it ran `bash "python3 <file>"` -> "No such file or directory" and the CI
-  "Shell tests" job failed. local-ci passed because its run_check runs the entry
-  as a shell command string (different contract), masking the bug.
-- Fixed with a bash wrapper (tests/run-checkpoint-worktree-bundle-tests.sh) that
-  exec's the python test, registered uniformly in both gates -- matching the
-  existing python-test wrapper pattern. No product code changed; the test itself
-  always passed (10/10). Full run-all-tests.sh now green (61 suites).
-
-## [7.81.0] - 2026-06-19
-
-### Gap-closure: honest-gaps and known issues from the two-release arc, closed
-
-Every item is opt-in; local-first and default behavior are unchanged. Council 3/3
-after an adversarial bug-hunt that found (and this release fixes) a queue-item flag
-injection and a retry double-launch race.
-
-- Object-store checkpoint sync now also syncs the git refs/loki/cp/* worktree
