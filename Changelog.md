@@ -15,6 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.83.1] - 2026-06-20
+
+### Fix: loki ship now reviews the work being shipped
+
+A post-release adversarial hunt found that `loki ship` (new in v7.83.0) ran its
+quality gate on the uncommitted diff, but a Loki build auto-commits the session's
+work to the loki/session-* branch -- so by ship time the working tree is clean,
+the review saw an empty diff, and ship reported "clean" and advised a PR without
+gating the actual branch work. ship was always print-only (it never pushed), so
+nothing unsafe shipped, but the gate it advertises was a no-op exactly when it
+mattered. Fix: on a clean loki/* branch with no explicit scope, ship now reviews
+the branch-vs-base range (resolved from base-branch.txt), so the shippable work
+is gated. Explicit scope flags are still respected; ship stays print-only.
+
 ## [7.83.0] - 2026-06-20
 
 ### UX: less friction, more wow
@@ -140,17 +154,3 @@ after an adversarial bug-hunt that found (and this release fixes) a queue-item f
 injection and a retry double-launch race.
 
 - Object-store checkpoint sync now also syncs the git refs/loki/cp/* worktree
-  snapshots (opt-in, storage.backend != local). Previously only the .loki
-  checkpoint metadata transferred, so a fresh-node resume could not restore the
-  working tree. Each snapshot is exported as a git bundle and re-fetched + the ref
-  re-created on hydrate. Best-effort; gated on git; snapshots capture tracked
-  changes only (same limit as the local checkpoint).
-- ALLOWED_PATHS is now genuinely enforced for the sandboxed write path: with
-  LOKI_ALLOWED_PATHS set and sandbox mode on, the worker refuses (fail-closed) to
-  mount the workspace writable if it is outside the allowlist, instead of always
-  mounting it. The non-sandbox host path remains unmediated and is documented as
-  such (no overclaim).
-- Fleet view gains retry: POST /api/fleet/runs/{id}/retry re-launches a finished
-  build from its own project directory against a recovered in-tree spec (control
-  scope; honest 409 when no spec is recoverable or a build is already running). A
-  check-and-claim under the registry lock prevents two concurrent retries from
