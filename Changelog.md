@@ -15,6 +15,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.86.0] - 2026-06-20
+
+### The trust story, made visible (honestly)
+
+The Evidence Receipt shipped in v7.85.0; this release surfaces it so a reader can
+see the trust differentiator without digging, and re-verify any of it themselves.
+
+- Honest verified-counter: a new GET /api/proofs/summary aggregates the project's
+  Evidence Receipts into {total, verified, with_gaps, not_verified, unknown},
+  computed ONLY from the deterministic honesty headline. A v1.0 receipt with no
+  headline is counted as unknown, never as verified. Empty means zero, shown
+  honestly. The dashboard shows a small header badge from this (and nothing when
+  there are no receipts) -- it reflects real receipts, never an invented number.
+- Positioning: README and SKILL now describe the trust layer plainly -- Loki does
+  not call work done until it is verified, and every build produces an Evidence
+  Receipt you can re-check with loki proof verify. The claim is specific and
+  true (honesty-of-done, independently re-verifiable); it does not claim the
+  generated code is bug-free.
+
+No new product capability beyond v7.85.0 -- this makes the existing one legible.
+
 ## [7.85.0] - 2026-06-20
 
 ### Evidence Receipt: verify it yourself, Loki never lies about done
@@ -133,24 +154,3 @@ Kubernetes cluster. Council 3/3 after a round that caught (and this release
 corrects) an auth-hardening over-reach.
 
 Trust and security
-- Override council (Bun route): the stub judge now fails CLOSED. Self-authored
-  counter-evidence can no longer lift a Critical/High code-review BLOCK; only a
-  real adjudicator the agent does not control may. This matches the bash route
-  and closes a cross-route trust inconsistency.
-- Completion council: the devil's-advocate check no longer always vetoes a
-  unanimous COMPLETE (it read test logs from a path nothing writes). It now reads
-  the structured test-results record; a real failing build is still vetoed.
-- Dashboard auth: data-bearing GET endpoints (cost, council transcripts,
-  escalations, app-runner logs, findings, learnings, ...) now require the read
-  scope under enterprise auth, closing an unauthenticated-read bypass. Probes,
-  A2A discovery, the auth-bootstrap endpoint, and /metrics stay public (so k8s
-  health checks and Prometheus scraping keep working).
-- Audit log: the tamper-evident hash chain is now lock-protected against
-  concurrent writes (it silently corrupted under concurrency before).
-
-Deployment (found by running the real image on Kubernetes)
-- The Docker image was missing redis-cli, boto3, and the lokistore package, so
-  the reference queue-consumer's redis backend and the S3 object-store sync both
-  failed at runtime despite the features being shipped. All three are now in the
-  image (proven end-to-end against a real Redis and a real MinIO bucket).
-- S3 object-store backend gained custom-endpoint support (LOKI_STORAGE_ENDPOINT /
