@@ -15,6 +15,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.90.1] - 2026-06-20
+
+### Dashboard polish: a calmer, more readable live view
+
+Fixes from watching the live dashboard during a real build, all aimed at a
+cleaner experience for whoever is watching:
+
+- Markdown is now rendered as a formatted preview, not raw text. The Spec panel
+  (your generated spec), the wiki sections, the How-to-Run / USAGE view, task
+  descriptions, and handoff/escalation notes now show headings, lists, bold, and
+  code blocks instead of literal #, **, and ``` markers. The renderer escapes its
+  input first, so a spec or wiki body can never inject script.
+- The model picker no longer slams shut. A background refresh used to re-render
+  the dropdown out from under you mid-selection; it now stays open while you
+  choose.
+- Keyboard shortcuts are removed. Typing in any text box used to trigger
+  app actions (switching tabs, toggling the theme); the dashboard no longer binds
+  app-level hotkeys, so typing only types.
+- Dark mode is removed; the dashboard is light-only. The previous dark palette
+  looked worse and an OS dark preference no longer flips it.
+- The dashboard no longer lingers after you stop your last run. When you press
+  Stop and no other run is active, a dashboard that was auto-started with a run
+  shuts itself down; a dashboard you started yourself with `loki dashboard` stays
+  up and shows a clear "no active runs" note. It never tears down a dashboard that
+  other running projects still need.
+
 ## [7.90.0] - 2026-06-20
 
 ### Proven PR: every PR Loki opens carries its own re-verifiable proof
@@ -128,29 +154,3 @@ actually find and fix bugs), and AUTO-OFF in enterprise, CI, and air-gapped or
 non-interactive contexts, so those deployments stay silent out of the box with no
 action required. Only anonymous diagnostics are ever sent (os, arch, version,
 error type, sanitized stack signatures) -- never code, prompts, paths, keys, or
-repo names. Disclosure is shown once on the welcome screen (never covert) and
-documented in docs/PRIVACY.md. Opt out anytime with `loki telemetry off` /
-`DO_NOT_TRACK=1` (always wins); force on with `loki telemetry on`. The verbose
-per-run disclosure block was removed to keep logs clean.
-
-## [7.88.0] - 2026-06-20
-
-### Finish and own: a plain-English handoff for whoever owns the result
-
-Loki has always produced a developer-oriented handoff. This adds a plain-English
-ownership handoff for a non-technical owner -- a founder or PM who needs to
-understand what was built and how to run it without reading the code.
-
-- loki own (alias: loki handoff) prints, in plain language: what you have now
-  (restated from your brief), whether Loki verified it works, how to run it on
-  your computer, how to put it online, what a developer needs to know, and what
-  is left to do or decide. loki own --md writes HANDOFF.md to the project root;
-  --json emits the structured form.
-- A build also writes HANDOFF.md at the end (default-on, opt out with
-  LOKI_HANDOFF=0), so the ownership doc is there without running a command.
-- It is a pure render over data Loki already captured -- the Evidence Receipt,
-  the completion summary, and USAGE.md -- so it cannot fabricate. The "is it
-  working?" verdict is the receipt's honest headline verbatim: it never says the
-  work is ready unless the receipt is VERIFIED, and it lists what was not
-  verified, what was not deployed, and what you still need to decide.
-
