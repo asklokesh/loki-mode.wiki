@@ -15,6 +15,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.90.0] - 2026-06-20
+
+### Proven PR: every PR Loki opens carries its own re-verifiable proof
+
+When Loki opens a pull request, the PR body now includes an Evidence Receipt
+summary so a reviewer does not have to take the agent on faith. The block shows
+the honest verdict (VERIFIED / VERIFIED WITH GAPS / NOT VERIFIED), the key facts
+(diff hash, tests, secure-gate result, cost), and a "verify this yourself" line:
+`loki proof verify <id>` against the recorded base SHA. The receipt is rendered
+by a single shared helper so every PR path Loki uses carries it consistently.
+
+- Honest by construction: a green/VERIFIED claim appears only when the receipt's
+  own headline is VERIFIED. The renderer never recomputes a verdict and never
+  puts raw local state into a public PR body (it reads the redacted receipt).
+- On by default when Loki opens or advises a PR; opt out with LOKI_PROVEN_PR=0.
+  If a PR is already open, Loki leaves its body untouched and just logs a hint.
+- Optional advisory status check (`loki: verified-completion`) maps the headline
+  to a check-run conclusion. It is OPT-IN (LOKI_PROVEN_PR_CHECK) and can never
+  block a merge -- only the repo owner can require it as a branch-protection
+  check. To make verified-completion blocking, add it as a required status check
+  on your repo.
+- The "verify yourself" command works on the default route, not just the legacy
+  bash route (parity-tested), and resolves correctly in the installed package
+  layout.
+
+The dashboard proofs panel now links each proof to its PR and headline.
+
 ## [7.89.1] - 2026-06-20
 
 ### Plainer language in the live dashboard
@@ -127,30 +154,3 @@ understand what was built and how to run it without reading the code.
   work is ready unless the receipt is VERIFIED, and it lists what was not
   verified, what was not deployed, and what you still need to decide.
 
-About 13 tests lock the honesty guarantees (a not-verified build can never render
-a green "it works" claim; the doc introduces no feature beyond your brief).
-
-## [7.87.0] - 2026-06-20
-
-### Secure-by-default gate (advisory by default)
-
-A new gate scans the built code for a small set of high-precision, high-severity
-security mistakes -- the ones that sink AI-built apps -- and records the result in
-the Evidence Receipt. It is advisory by default (it never blocks an existing
-build); set LOKI_SECURE_GATE=block to make un-waived HIGH findings stop completion.
-
-- Five rules, chosen for near-zero false positives (each one fires on the real
-  bad pattern but not the safe equivalent): a committed private key, a real secret
-  in a browser-shipped file, a literally world-open datastore rule, debug mode
-  left on in a production config, and an any-origin CORS policy combined with
-  credentials. Each finding names the file and how to fix it.
-- In the Evidence Receipt: the scan is a deterministic FACT. An un-waived HIGH
-  finding makes the receipt read NOT VERIFIED -- a build that ships a known-bad
-  pattern can never read green. Waived findings are recorded (accepted with
-  intent), never hidden.
-- Waivers: loki secure list | waive <rule> <file> [reason] | unwaive. A waiver is
-  honored by the gate and shown in the receipt.
-
-Honest scope: the gate proves specific known-bad patterns are ABSENT; it does not
-claim the app is "secure". Deeper checks (auth/route analysis) are roadmap. About
-24 new tests lock the bad/safe precision matrix and the receipt behavior.
