@@ -15,6 +15,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.91.0] - 2026-06-26
+
+### Zero-friction adoption: per-build workspace + fail-fast auth + honest phase state
+
+- **Per-build workspace param + workspace-scoped endpoints**: optional path-guarded
+  `workspace` param on `/api/control/start` and workspace-scoped `/api/status`,
+  `/api/cost`, `/api/proofs`, `/api/proofs/:id` (validated against the workspace-root
+  allowlist, traversal-safe, deny-by-default), so a host can run and correlate a
+  per-build proof by exact run_id. Proven: `proof.run_id == trust-run-id`.
+- **Fail-fast auth preflight**: an expired Claude login used to pass the key-presence
+  check and then 401 on the first call, leaving the build stalled at BOOTSTRAP with
+  no clear cause. `validate_api_keys` now does a zero-network, zero-token local
+  expiry check and stops immediately with a `claude login` fix. Fail-open on any
+  unknown schema; opt out with `LOKI_SKIP_AUTH_PREFLIGHT=1`.
+- **`loki doctor` expired-login warning**: mirrors the preflight so a user catches an
+  expired login BEFORE starting a build.
+- **Honest phase state**: `currentPhase` now advances BOOTSTRAP -> BUILDING ->
+  COMPLETED (with a COMPLETED marker file), so the dashboard and reconciliation gate
+  see real progress instead of a stuck "Planning".
+
 ## [7.90.2] - 2026-06-20
 
 ### Cleanup: remove dead keyboard-shortcut and theme-toggle markup
@@ -134,23 +154,3 @@ the trust + first-run surfaces. All are fixed here:
 
 - `loki proof verify <id>` now works on the default route. The finish-and-own
   handoff (`loki own`) tells you to run exactly this command to re-check that a
-  receipt still matches your code, but on the default (Bun) route it returned
-  "Unknown subcommand" -- only the legacy bash route had it. It now shells to the
-  same verifier on both routes, byte-for-byte identical (clean = exit 0,
-  tamper/drift = 1). `loki receipt` is a working alias for `loki proof`.
-- `loki own` and the generated HANDOFF.md no longer render broken nested code
-  fences. The run/verify commands quoted from USAGE.md are wrapped exactly once.
-- `loki proof list` shows the honest verdict (VERIFIED / VERIFIED WITH GAPS /
-  NOT VERIFIED) in the VERDICT column instead of a blank, and proof.json records
-  the real Loki version instead of "unknown".
-- In-build app testing now runs with an isolated HOME/XDG/TMPDIR, so a generated
-  app can no longer write into your real home directory during the build.
-- Zero-config / one-line-brief runs can now complete cleanly: the assumption
-  ledger gate is advisory in brief mode (assumptions are still recorded and
-  surfaced in the receipt + `loki own`, never silently dropped).
-- Generated documentation scales to project size: a simple build gets a minimal
-  doc set instead of a full nine-file architecture suite.
-- The quality gate no longer passes a build as "tested" when no tests actually
-  ran; simple projects get real test execution or an honestly recorded gap.
-- `loki web` (deprecated) now launches the real dashboard instead of the old
-  Purple Lab dead end. `loki version` shows a one-line hint when a newer release
