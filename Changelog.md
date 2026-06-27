@@ -15,6 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.91.1] - 2026-06-27
+
+### Fix: green the CI shell suite (caveman moat-audit false positive)
+
+The v7.91.0 fail-fast auth preflight added an error-message line that prints
+`claude login` as a fix hint. The caveman moat-audit (`test-caveman-flags.sh`)
+does a tree-wide scan for unsuppressed `claude` subcalls and matched that literal
+string, failing the CI "Shell tests" job. Whitelisted `claude login` in the audit
+(it is a user-instruction string, not a spawned subcall - same class as the
+already-whitelisted `claude auth status` / `command -v claude`). No runtime
+behavior change; all other v7.91.0 features intact.
+
 ## [7.91.0] - 2026-06-26
 
 ### Zero-friction adoption: per-build workspace + fail-fast auth + honest phase state
@@ -142,15 +154,3 @@ and fix bugs), and AUTO-OFF in enterprise, CI, air-gapped, and non-interactive
 contexts, so those deployments stay silent out of the box with no action required.
 Only anonymous diagnostics are ever sent (os, arch, version, error type, sanitized
 stack signatures) -- never code, prompts, paths, keys, or repo names. Disclosure is
-shown once (welcome screen + a one-line notice before the first send) and
-documented in docs/PRIVACY.md, so it is never covert. Opt out anytime with
-`loki telemetry off` / `DO_NOT_TRACK=1` (always wins); force on with
-`loki telemetry on`. The verbose per-run disclosure block was removed.
-
-### Fixes found by a real end-to-end run
-
-A real `loki start` build (haiku, not fixtures) surfaced a batch of issues across
-the trust + first-run surfaces. All are fixed here:
-
-- `loki proof verify <id>` now works on the default route. The finish-and-own
-  handoff (`loki own`) tells you to run exactly this command to re-check that a
