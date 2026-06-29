@@ -15,6 +15,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.94.0] - 2026-06-29
+
+### Reuse done-recognition: a no-PRD reuse run no longer rebuilds finished work
+
+- **The bug**: a `loki start` with NO PRD over a project Loki already built and
+  completed reverse-engineered (reused) the prior generated PRD and then rebuilt
+  a full task queue and re-ran the RARV loop, re-doing finished work. The reuse
+  path never asked "is this reused PRD already satisfied by the current code?"
+  Observed live: a completed project (completion signal present, all tests green,
+  advisor said stop) still got an 11-task `prd-*` queue and fresh iterations.
+- **The fix**: a single localized gate (`reuse_done_recognition_gate`, in the new
+  `autonomy/lib/done-recognition.sh`) runs in `run_autonomous()` between
+  `load_state` and the queue/loop, only on a no-PRD reuse of an existing
+  generated PRD. It model-verifies whether the codebase already satisfies the
+  spec and routes to one of three outcomes:
+  - **done**: re-runs the tests now, re-checks each requirement, refreshes the
+    verified-completion record, finishes through the normal completion path, and
+    tells the user clearly ("This project already satisfies its spec ... To
+    rebuild from scratch run `loki start --fresh-prd`; to extend it, edit the
+    spec or pass a new/changed PRD."). No wasted iterations, no stray delegate
+    branch (the gate runs before the start-sha/delegate block).
+  - **incomplete**: writes a `prd_sha`-guarded satisfied-requirements manifest so
+    `populate_prd_queue` builds ONLY the unsatisfied requirements (no full
+    replan).
+  - **inconclusive**: falls through to the normal full build (safe default).
+- **Trust moat intact (no fake-green)**: the positive `done` verdict is always
+  the model's, grounded in re-run reality, never asserted from a stale artifact.
+  A model `done` is DOWNGRADED to build if the fresh `test-results.json` is red or
+  any requirement is unmet/uncertain. The `update` action (PRD stale by
+  definition) may never fast-stop as done; it only feeds the incremental queue.
+  The only deterministic shortcut is NEGATIVE (cheap signals that route to
+  BUILD, e.g. no completion footprint at all, or a provider that cannot verify).
+- **Rollout**: DEFAULT-ON. `LOKI_DONE_RECOGNITION=0` disables the gate (legacy
+  reuse-then-build behavior). Trust-safe because any uncertainty falls through to
+  build, so the worst case is today's behavior.
+- **Tests**: `tests/test-reuse-done-recognition.sh` (registered in
+  `tests/run-all-tests.sh` and `scripts/local-ci.sh`) exercises the gate with a
+  stubbed model seam across done+green, done+red-downgrade, inconclusive,
+  incremental-only-unsatisfied, opt-out, update-never-fast-stops, the negative
+  fast-paths, and a static no-emoji/no-em-dash scan.
+
 ## [7.93.0] - 2026-06-29
 
 ### Dashboard fixes: sidebar rebalance, honest App Runner status, stable version
@@ -113,44 +154,3 @@ shortcut/theme code. No user-visible change.
 
 ## [7.90.1] - 2026-06-20
 
-### Dashboard polish: a calmer, more readable live view
-
-Fixes from watching the live dashboard during a real build, all aimed at a
-cleaner experience for whoever is watching:
-
-- Markdown is now rendered as a formatted preview, not raw text. The Spec panel
-  (your generated spec), the wiki sections, the How-to-Run / USAGE view, task
-  descriptions, and handoff/escalation notes now show headings, lists, bold, and
-  code blocks instead of literal #, **, and ``` markers. The renderer escapes its
-  input first, so a spec or wiki body can never inject script.
-- The model picker no longer slams shut. A background refresh used to re-render
-  the dropdown out from under you mid-selection; it now stays open while you
-  choose.
-- Keyboard shortcuts are removed. Typing in any text box used to trigger
-  app actions (switching tabs, toggling the theme); the dashboard no longer binds
-  app-level hotkeys, so typing only types.
-- Dark mode is removed; the dashboard is light-only. The previous dark palette
-  looked worse and an OS dark preference no longer flips it.
-- The dashboard no longer lingers after you stop your last run. When you press
-  Stop and no other run is active, a dashboard that was auto-started with a run
-  shuts itself down; a dashboard you started yourself with `loki dashboard` stays
-  up and shows a clear "no active runs" note. It never tears down a dashboard that
-  other running projects still need.
-
-## [7.90.0] - 2026-06-20
-
-### Proven PR: every PR Loki opens carries its own re-verifiable proof
-
-When Loki opens a pull request, the PR body now includes an Evidence Receipt
-summary so a reviewer does not have to take the agent on faith. The block shows
-the honest verdict (VERIFIED / VERIFIED WITH GAPS / NOT VERIFIED), the key facts
-(diff hash, tests, secure-gate result, cost), and a "verify this yourself" line:
-`loki proof verify <id>` against the recorded base SHA. The receipt is rendered
-by a single shared helper so every PR path Loki uses carries it consistently.
-
-- Honest by construction: a green/VERIFIED claim appears only when the receipt's
-  own headline is VERIFIED. The renderer never recomputes a verdict and never
-  puts raw local state into a public PR body (it reads the redacted receipt).
-- On by default when Loki opens or advises a PR; opt out with LOKI_PROVEN_PR=0.
-  If a PR is already open, Loki leaves its body untouched and just logs a hint.
-- Optional advisory status check (`loki: verified-completion`) maps the headline
