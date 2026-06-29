@@ -15,6 +15,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.92.0] - 2026-06-27
+
+### Zero-friction adoption: fail-open preflight, honest failure diagnosis, CLI polish
+
+First-run and error-diagnosis improvements so a new user gets unblocked fast and a
+failed build explains itself, with every check fail-open and honest.
+
+Added (first-run preflight, advisory):
+- `validate_api_keys` now does a fast preflight before a build: git presence (a
+  genuine hard requirement - the build inits a repo - so a missing git blocks with
+  a copy-paste fix), plus ADVISORY node-version and provider-reachability checks
+  that WARN and continue (never block a working user; the real call is the test).
+  Opt out of the network probe with `LOKI_SKIP_NET_PREFLIGHT=1`.
+
+Added (failure diagnosis):
+- On any failed/empty iteration or a mid-run crash, the engine writes a classified
+  `.loki/state/LAST_ERROR.json` ({iteration, error_class, brief, timestamp}),
+  cleared at the start of every fresh run. `loki why` now surfaces it (text +
+  `--json`) only when the current run actually failed - never beside a success.
+- On any failed build exit, a one-line "run loki why" hint + a `.loki/NEXT_STEPS.txt`.
+- Rate-limit waits now log the human wait/reset time (not a silent backoff) and
+  write a best-effort `.loki/signals/RATE_LIMITED` record (forward-laid).
+
+Added / changed (CLI + doctor):
+- npm global-bin PATH guidance after a provider CLI install that isn't on PATH.
+- Consistent first-run onboarding between bare `loki` and `loki help`; deprecated
+  `run` demoted out of main help into `loki run --help`.
+- Bash route now has the update-available nudge (parity with the Bun route),
+  surfaced via `loki doctor`; friendlier unknown-command pointer + grouped
+  "more commands" footer.
+- `loki doctor` Python check reworded honestly: Python 3.12 is recommended for
+  memory vector search; core memory and the rest of Loki work without it (WARN,
+  not a hard fail).
+
 ## [7.91.1] - 2026-06-27
 
 ### Fix: green the CI shell suite (caveman moat-audit false positive)
@@ -120,37 +154,3 @@ is happening in product terms (e.g. "Each step fills in as your build progresses
 instead of "RARV phases will populate"). No behavior change.
 
 ## [7.89.0] - 2026-06-20
-
-### Live dashboard + wiki: a polished experience while you watch a build
-
-A pass over what a user actually sees while Loki works, found by watching real
-builds:
-
-- The dashboard no longer floods the network tab. Polling is now visibility- and
-  active-view-aware: a hidden tab and background views stop polling, and the heavy
-  logs endpoint only refetches when it changed, cutting steady-state requests
-  dramatically.
-- The Architecture and Data Flow wiki tabs now render a real Mermaid diagram (a
-  visual, not just prose), generated from the codebase and themed to match the
-  dashboard. Mermaid is vendored locally (offline / air-gapped safe), sandboxed
-  against injection, and degrades gracefully to the diagram source if rendering
-  fails.
-- The wiki regenerates automatically after each build iteration (no manual
-  `loki wiki generate`), so the overview / architecture / modules / data-flow and
-  the diagram stay current. It is incremental (only when the codebase changed),
-  default-on, opt out with LOKI_WIKI_AUTO=0.
-- Wiki tabs no longer hang on "Loading section..." on first click (a first-load
-  race); they now resolve to content, an honest empty state, or a real error.
-- The per-iteration task card describes the real work in plain language (e.g.
-  "Analyzing the codebase and generating a spec") instead of the generic
-  "Iteration 1 / RARV iteration" placeholder with phase-name boilerplate.
-- A new spec panel shows what Loki is building from (PRD / GitHub issue /
-  one-line brief / codebase analysis), plus a history of past specs for the repo.
-
-### Telemetry: on by default for individuals, off for enterprise/CI/air-gapped
-
-Anonymous diagnostics now default ON for an ordinary individual install (to find
-and fix bugs), and AUTO-OFF in enterprise, CI, air-gapped, and non-interactive
-contexts, so those deployments stay silent out of the box with no action required.
-Only anonymous diagnostics are ever sent (os, arch, version, error type, sanitized
-stack signatures) -- never code, prompts, paths, keys, or repo names. Disclosure is
