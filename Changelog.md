@@ -15,6 +15,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.93.0] - 2026-06-29
+
+### Dashboard fixes: sidebar rebalance, honest App Runner status, stable version
+
+- **Sidebar rebalance**: the left sidebar is now clean navigation that breathes;
+  the System Status panel + session controls move into a new COLLAPSIBLE right
+  sidebar (remembered state; a 48px rail with a live connection dot when
+  collapsed; a11y + responsive). This also fixes a real reachability bug where
+  the tall status panel starved the left nav to ~88px, leaving only 2 of 16 tabs
+  clickable - all 16 are now reachable.
+- **App Runner honest status**: a skill/CLI-built app (no app-runner.json) was
+  always reported "stopped" even while serving. The dashboard now probes the
+  recorded port (real TCP connect, off the event loop) and reports running with
+  the real URL ONLY when it genuinely answers - never fabricated; excludes the
+  dashboard's own port and compose-owned detections; honest "stopped" when the
+  port is not serving.
+- **Stable version display**: the System Status version flipped between a stale
+  per-project value (baked into a project's state file by whatever engine last
+  built it) and the live version. All status paths now read the single live
+  engine version, so it no longer flips.
+
 ## [7.92.0] - 2026-06-27
 
 ### Zero-friction adoption: fail-open preflight, honest failure diagnosis, CLI polish
@@ -133,24 +154,3 @@ by a single shared helper so every PR path Loki uses carries it consistently.
 - On by default when Loki opens or advises a PR; opt out with LOKI_PROVEN_PR=0.
   If a PR is already open, Loki leaves its body untouched and just logs a hint.
 - Optional advisory status check (`loki: verified-completion`) maps the headline
-  to a check-run conclusion. It is OPT-IN (LOKI_PROVEN_PR_CHECK) and can never
-  block a merge -- only the repo owner can require it as a branch-protection
-  check. To make verified-completion blocking, add it as a required status check
-  on your repo.
-- The "verify yourself" command works on the default route, not just the legacy
-  bash route (parity-tested), and resolves correctly in the installed package
-  layout.
-
-The dashboard proofs panel now links each proof to its PR and headline.
-
-## [7.89.1] - 2026-06-20
-
-### Plainer language in the live dashboard
-
-A copy pass so a non-technical user watching a build sees plain language instead
-of internal jargon. Empty and loading states across the activity, cost, memory,
-provider-health, quality-gates, timeline, and escalations panels now describe what
-is happening in product terms (e.g. "Each step fills in as your build progresses"
-instead of "RARV phases will populate"). No behavior change.
-
-## [7.89.0] - 2026-06-20
