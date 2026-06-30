@@ -15,6 +15,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.103.0] - 2026-06-30
+
+### Bun-runner gate parity + verify.sh hardening
+
+- **Bun runner honors all completion-blocking gates** (`loki-ts/src/runner/autonomous.ts`):
+  it already refused completion on a code_review BLOCK; it now also refuses on a
+  semantic_tests BLOCK and an invariants BLOCK, mirroring the live bash route
+  exactly (same `LOKI_GATE_SEMANTIC_TESTS_BLOCK` / `LOKI_GATE_INVARIANTS_BLOCK`
+  toggles, same conditions). This closes a trust-parity gap ahead of the runner
+  being wired on. It refuses ONLY when the gate genuinely blocked (the gate is in
+  the failed set and its toggle is on), so a clean run still completes - no new
+  user-visible knob, the existing toggles are reused.
+- **verify.sh defensive hardening** (`autonomy/verify.sh`): the base ref now
+  resolves an actually-existing ref (origin/main, then main) instead of
+  hardcoding it in both branches; VERIFY_VERDICT/VERIFY_EXIT are initialized
+  before the error path so an early error can never emit an empty or VERIFIED
+  verdict or exit 0 (fail-closed).
+
+
 ## [7.102.0] - 2026-06-30
 
 ### Trust: unknown quality-gate status can no longer read green
@@ -135,22 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [7.98.0] - 2026-06-30
 
 ### Council trust-config fixes + zero-friction adoption
-
-- **COUNCIL_THRESHOLD now honored (tighten-only, bash route)** (`autonomy/completion-council.sh`):
-  the operator's `LOKI_COUNCIL_THRESHOLD` was silently ignored by the vote (a
-  hardcoded 2/3 formula was used), so setting a stricter threshold was a no-op
-  while the logs claimed it was active. The effective threshold is now
-  max(2/3-majority floor, operator threshold), clamped to council size: an
-  operator can TIGHTEN the completion gate but never weaken it below the safety
-  floor. Shared `_council_effective_threshold` helper used at all three vote
-  sites (council_vote, council_aggregate_votes, council_evaluate). This covers
-  the live bash route; the dormant Bun runner council (not yet wired into the
-  completion-decision path) carries the same latent gap and is a tracked
-  follow-up.
-- **COUNCIL_SIZE guarded** (`autonomy/completion-council.sh`): a non-positive or
-  non-numeric `LOKI_COUNCIL_SIZE` made the 2/3 floor 0 and could let an empty
-  council "approve" by default; it now falls back to a sane size (3).
-- **Fallback completion signal always valid JSON** (`autonomy/run.sh`): the
-  COMPLETION_REQUESTED fallback synthesized its payload with a bare redirect that
-  truncated the file before python ran; a python crash mid-write could leave an
-  empty/partial file that downstream json.loads silently dropped. It now writes
