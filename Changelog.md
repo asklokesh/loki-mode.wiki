@@ -15,6 +15,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.99.0] - 2026-06-30
+
+### Memory integrity + checklist/cost trust fixes + dashboard reuse (wave-7 hunt)
+
+- **Anti-pattern memory** (`memory/retrieval.py`): anti-patterns were
+  double-counted when present in both patterns.json and the legacy
+  anti-patterns.json (now deduped); `search_all_namespaces` omitted the
+  `anti_patterns` collection entirely, so "do not repeat this mistake" memories
+  were silently missed in cross-namespace search (now included); vector-index
+  staleness was checked only for the `semantic` collection after consolidation
+  (now also the `anti_patterns` collection invalidates over its source files).
+- **Dashboard no longer killed by a build** (`autonomy/run.sh`): when a build
+  reclaimed the dashboard port (the defense-in-depth port-reclaim path), it killed
+  the listener on that port, which could drop a user's own live dashboard mid-use
+  (connection refused, websocket failure). It now probes `/api/status` and REUSES
+  a healthy dashboard already serving on the
+  port instead of killing it (opt out: `LOKI_DASHBOARD_FORCE_RECLAIM=1`).
+- **Checklist no-fake-green** (`autonomy/checklist-verify.py`): the tests_pass
+  check ran with `--passWithNoTests`, so a zero-match test pattern reported
+  SUCCESS - a checklist item that REQUIRES test verification passing with no
+  tests run. It now requires at least one test to be discovered.
+- **Cost aggregation glob** (`dashboard/server.py`): cost totals globbed
+  `*.json` (including non-iteration files); now uses `iteration-*.json`,
+  consistent with the budget-snapshot and cost-timeline readers.
+
+  Found by the wave-7 adversarial hunt.
+
 ## [7.98.0] - 2026-06-30
 
 ### Council trust-config fixes + zero-friction adoption
@@ -127,30 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     verified-completion record, finishes through the normal completion path, and
     tells the user clearly ("This project already satisfies its spec ... To
     rebuild from scratch run `loki start --fresh-prd`; to extend it, edit the
-    spec or pass a new/changed PRD."). No wasted iterations, no stray delegate
-    branch (the gate runs before the start-sha/delegate block).
-  - **incomplete**: writes a `prd_sha`-guarded satisfied-requirements manifest so
-    `populate_prd_queue` builds ONLY the unsatisfied requirements (no full
-    replan).
-  - **inconclusive**: falls through to the normal full build (safe default).
-- **Trust moat intact (no fake-green)**: the positive `done` verdict is always
-  the model's, grounded in re-run reality, never asserted from a stale artifact.
-  A model `done` is DOWNGRADED to build if the fresh `test-results.json` is red or
-  any requirement is unmet/uncertain. The `update` action (PRD stale by
-  definition) may never fast-stop as done; it only feeds the incremental queue.
-  The only deterministic shortcut is NEGATIVE (cheap signals that route to
-  BUILD, e.g. no completion footprint at all, or a provider that cannot verify).
-- **Rollout**: DEFAULT-ON. `LOKI_DONE_RECOGNITION=0` disables the gate (legacy
-  reuse-then-build behavior). Trust-safe because any uncertainty falls through to
-  build, so the worst case is today's behavior.
-- **Tests**: `tests/test-reuse-done-recognition.sh` (registered in
-  `tests/run-all-tests.sh` and `scripts/local-ci.sh`) exercises the gate with a
-  stubbed model seam across done+green, done+red-downgrade, inconclusive,
-  incremental-only-unsatisfied, opt-out, update-never-fast-stops, the negative
-  fast-paths, and a static no-emoji/no-em-dash scan.
-
-## [7.93.0] - 2026-06-29
-
-### Dashboard fixes: sidebar rebalance, honest App Runner status, stable version
-
-- **Sidebar rebalance**: the left sidebar is now clean navigation that breathes;
