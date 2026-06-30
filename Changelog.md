@@ -15,6 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.99.1] - 2026-06-30
+
+### Memory retrieval: dimension-mismatch degrades to keyword search
+
+- **Vector search no longer crashes on an embedding dimension change**
+  (`memory/retrieval.py`): when the embedding engine has fallen back to a
+  different model/dimension since a vector index was built, the query vector no
+  longer matches the index and `VectorSearchIndex.search` raises ValueError.
+  `retrieve_by_similarity` now catches that and degrades to keyword search (the
+  same honest fallback the staleness path uses) instead of crashing or returning
+  wrong-dimension neighbors. Regression test added. (Supersedes the reverted
+  embeddings-only signal from the wave-7 batch, which was inert.)
+
+
 ## [7.99.0] - 2026-06-30
 
 ### Memory integrity + checklist/cost trust fixes + dashboard reuse (wave-7 hunt)
@@ -140,17 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [7.94.0] - 2026-06-29
 
 ### Reuse done-recognition: a no-PRD reuse run no longer rebuilds finished work
-
-- **The bug**: a `loki start` with NO PRD over a project Loki already built and
-  completed reverse-engineered (reused) the prior generated PRD and then rebuilt
-  a full task queue and re-ran the RARV loop, re-doing finished work. The reuse
-  path never asked "is this reused PRD already satisfied by the current code?"
-  Observed live: a completed project (completion signal present, all tests green,
-  advisor said stop) still got an 11-task `prd-*` queue and fresh iterations.
-- **The fix**: a single localized gate (`reuse_done_recognition_gate`, in the new
-  `autonomy/lib/done-recognition.sh`) runs in `run_autonomous()` between
-  `load_state` and the queue/loop, only on a no-PRD reuse of an existing
-  generated PRD. It model-verifies whether the codebase already satisfies the
-  spec and routes to one of three outcomes:
-  - **done**: re-runs the tests now, re-checks each requirement, refreshes the
-    verified-completion record, finishes through the normal completion path, and
