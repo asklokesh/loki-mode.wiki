@@ -15,6 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.102.0] - 2026-06-30
+
+### Trust: unknown quality-gate status can no longer read green
+
+- **Unrecognized gate status normalized to inconclusive** (`autonomy/lib/proof-generator.py`):
+  `_norm_gate_status` returned an unrecognized gate status verbatim (e.g. a gate
+  emitting "blocked" or a custom token). The Evidence Receipt headline only
+  checks gate status against "passed" and "failed", so such a value matched
+  neither and silently vanished - a gate that did not pass would not count
+  against a VERIFIED headline (a fake-green vector). An unrecognized status now
+  maps to "inconclusive", which lands the gate in honesty.degraded and forces an
+  honest non-green headline. Known statuses are unchanged. Regression test added.
+
+
 ## [7.101.0] - 2026-06-30
 
 ### CRITICAL trust fix + adoption empty-state + cleanup
@@ -140,17 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   COMPLETION_REQUESTED fallback synthesized its payload with a bare redirect that
   truncated the file before python ran; a python crash mid-write could leave an
   empty/partial file that downstream json.loads silently dropped. It now writes
-  to a temp file and atomically renames, with a hand-built valid-JSON fallback
-  when python is unavailable.
-- **Zero-friction: catch "Claude installed but not logged in" in preflight**
-  (`autonomy/run.sh`): when claude is the provider, no `ANTHROPIC_API_KEY`, and
-  no credentials file exists (never logged in), the build used to enter, make a
-  failing call, and 401 - forcing the user to run `loki why`. It now fails fast
-  with the same one-step `claude login` fix (opt out: `LOKI_SKIP_AUTH_PREFLIGHT=1`).
-- **Docs: floating Docker tag** (`README.md`): the raw-docker quickstart pinned a
-  stale `:7.58.1`; now uses `:latest` so the copy-paste pulls the current image.
-
-  Found by wave-6 adversarial hunt + a zero-friction adoption analysis.
-
-## [7.97.0] - 2026-06-29
-
