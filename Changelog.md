@@ -15,6 +15,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.100.0] - 2026-06-30
+
+### Zero-friction adoption: offline taste path + shareable receipt badge
+
+- **`loki demo --offline` (and `loki tour`)**: a zero-key, zero-spend, no-network
+  taste path. It replays a bundled real Evidence Receipt and prints its honest
+  headline + facts in under a second, so a newcomer can see what Loki produces
+  WITHOUT installing a provider CLI, logging in, or spending anything. It is
+  clearly framed as a SAMPLE/replay (never presented as a verdict on the user's
+  own code) and never renders a green/verified signal unless the bundled
+  receipt's real headline is VERIFIED (it is VERIFIED WITH GAPS, shown as such).
+- **`loki proof share` receipt badge**: after sharing, prints a copy-paste
+  "Verified by Loki" markdown badge for READMEs/PRs/posts. The badge color and
+  text derive ONLY from the receipt's honest headline: green only for VERIFIED,
+  a distinct badge for VERIFIED WITH GAPS, red for NOT VERIFIED, and no badge at
+  all when there is no verifiable headline (no fake-green, no new network egress).
+- **README leads with `loki quickstart`**: the guided one-command first build is
+  now the headline path; `loki init` + `loki start` remain as the explicit path.
+
+
 ## [7.99.1] - 2026-06-30
 
 ### Memory retrieval: dimension-mismatch degrades to keyword search
@@ -134,23 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Council force-review path now fails CLOSED** (`autonomy/run.sh`): the
   interval force-review gate chain had the same fail-open hole fixed on the
   default route in v7.95.0 (a missing gate fn silently skipped), letting a
-  partial council-library load force-approve completion ungated. It now probes
-  the core gate functions first and refuses the force approval if any is missing.
-  Found by the wave-4 adversarial bug-hunt.
-## [7.95.0] - 2026-06-29
-
-### Trust moat: completion gates now fail CLOSED
-
-- **Fail-closed completion gates** (`autonomy/run.sh`): each completion gate was
-  armed as `type <gate_fn> && ! <gate_fn>`, so if the council library failed to
-  source, the `type` probe was false and the gate was silently skipped - a
-  completion claim could then reach the accept branch UNVERIFIED (a fake-green).
-  The gate chain now verifies the core gate functions are loadable before running;
-  if any is missing, the completion claim is refused and the loop keeps iterating
-  rather than passing ungated. Never fires in a healthy install (functions are
-  sourced); only triggers on a genuinely broken/partial load, exactly when
-  failing open is unsafe. Found by the cycle-3 adversarial bug-hunt.
-
-## [7.94.0] - 2026-06-29
-
-### Reuse done-recognition: a no-PRD reuse run no longer rebuilds finished work
