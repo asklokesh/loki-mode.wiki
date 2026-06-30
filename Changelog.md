@@ -15,6 +15,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.101.0] - 2026-06-30
+
+### CRITICAL trust fix + adoption empty-state + cleanup
+
+- **Evidence Receipt no longer reads green on a checks-free build**
+  (`autonomy/lib/proof-generator.py`): a build that produced a non-empty diff but
+  ran ZERO tests, ZERO build, and passed ZERO quality gates could emit a
+  "VERIFIED WITH GAPS" headline. A non-empty diff is a PREREQUISITE for VERIFIED,
+  not a positive fact of passage - code was written but nothing was shown to pass.
+  The diff is no longer counted as a verified fact; such a build is now honestly
+  NOT VERIFIED. A genuine pass is unchanged, and a verified-but-degraded build is
+  still VERIFIED WITH GAPS. One headline codepath, so this covers both the bash
+  and Bun routes. Regression test added.
+- **Dashboard first-run empty state** (`dashboard-ui`): a brand-new user with no
+  builds now sees a "Start your first build" hero (with `loki quickstart` and the
+  zero-key `loki tour`) instead of a blank, gated to a genuinely never-built
+  project and fail-safe hidden on any error (never falsely claims you have not
+  built).
+- **Actionable pre-build errors** (`autonomy/run.sh`): a non-writable workspace
+  (disk full / permissions / read-only) now fails fast with a copy-paste remedy;
+  a build that produced no file changes gets an honest next-step instead of a
+  silent no-op. `loki tour` added to help.
+- **Removed dead `bin/postinstall.js`** (no postinstall hook since v7.4.12).
+
+
 ## [7.100.1] - 2026-06-30
 
 ### Zero-friction: surface the no-key path at every first touch
@@ -129,28 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [7.97.0] - 2026-06-29
 
-### Wave-5 hardening: memory, events, healing, provider parity + FIX A rework
-
-- **Memory** (`memory/storage.py`, `memory/engine.py`): importance calc clamps a
-  non-numeric/negative access_count (was a TypeError on stored strings); shared
-  namespace charset validation so __init__ and with_namespace cannot drift, and
-  with_namespace rejects empty/whitespace/non-string (was silently resolving to
-  root); a corrupt ISO timestamp on one record no longer crashes the whole
-  retrieval batch (tolerant parse keeps the record retrievable).
-- **Memory namespace + RAG** (`memory/retrieval.py`, `memory/rag_injector.py`):
-  unstamped legacy entries are EXCLUDED from a namespaced query by default
-  (closes a silent cross-namespace read leak; opt-in escape hatch retained);
-  memory fields are sanitized before entering the prompt (prompt-injection
-  hardening: control-char strip, newline collapse, markdown-header/code-fence
-  defang, length cap).
-- **Events** (`events/bus.py`, `events/emit.sh`): widened the deterministic
-  dedup id from 32-bit to 64-bit (collisions could silently drop distinct
-  events); event-file write is now temp-file + atomic rename (was non-atomic,
-  could expose truncated JSON to readers); removed dead/malformed sed escape
-  entries (the awk pass already emits valid JSON for control chars).
-- **Healing** (`autonomy/hooks/migration-hooks.sh`): snapshot pairing contract
-  enforced (a revert with no matching snapshot fails loudly instead of silently).
-- **Provider parity** (`autonomy/run.sh`): Claude parallel-worktree invocations
-  now apply the same auto-flags (effort, max-budget, fallback model, mcp-config)
-  as the main invocation.
-- **FIX A rework** (`loki-ts/src/runner/autonomous.ts`): the Bun runner honors
