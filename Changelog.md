@@ -15,6 +15,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.105.0] - 2026-07-01
+
+### Faster convergence: the completion council evaluates the moment work is claimed done
+
+Measured from real build telemetry (docs/SPEED-DIAGNOSIS-2026-07-01.md): a build could be
+verifiably done at iteration 1 (code reviews non-blocking, tests green, checklist complete)
+yet keep running needless "next improvement" iterations, because the completion council was
+only allowed to evaluate every `COUNCIL_CHECK_INTERVAL` (default 5) iterations. One observed
+build ran 14 iterations for a job finished in ~1, growing from 19 to 26 tests it never needed.
+
+- **An explicit completion claim now triggers an immediate council evaluation** instead of
+  deferring to the 5-iteration interval. When the agent invokes `loki_complete_task` (or the
+  `COMPLETION_REQUESTED` fallback signal), `council_should_stop` evaluates on that iteration.
+  This is a SPEED win that INCREASES trust alignment: the loop stops as soon as work is
+  verified-done, rather than grinding past it.
+
+- **No verification was weakened.** The fix changes only WHEN the council evaluates, never
+  WHETHER it must approve. `COUNCIL_MIN_ITERATIONS` (a claim before the minimum still does not
+  stop), the hard checklist gate, the verified-completion evidence gate, the aggregate vote,
+  and the devil's-advocate re-review all run unchanged. A premature or unearned claim is still
+  rejected and the loop continues -- never a forced green. The normal N-iteration cadence is
+  unchanged when no claim is present.
+
+- The claim signal is the STRUCTURED one (`loki_complete_task` / `.loki/signals/
+  COMPLETION_REQUESTED`), not the fuzzy log-grep the circuit breaker uses, so it fires only on
+  a real, intentional completion claim.
+
+- Regression coverage: `tests/test-council-convergence-on-claim.sh` extracts the real
+  `council_should_stop` and drives the full truth table (claim off-interval evaluates now;
+  no-claim cadence preserved; claim before MIN_ITERATIONS does NOT stop; file-signalled claim
+  path). Proven RED on the pre-fix code, GREEN on the fix.
+
+Honest scope note: this fixes convergence CORRECTNESS (the loop stops at verified-done),
+proven by unit test. End-to-end wall-clock before/after on a fixed spec is tracked separately
+(benchmarks/speed-benchmark.sh) and depends on a surviving long-build run; the fat-iteration
+cost (a couple of disproportionately long iterations) is a distinct, still-open investigation.
+
 ## [7.104.5] - 2026-07-01
 
 ### Fix: memory panel is correct and self-consistent on JSON-backed projects
@@ -117,40 +154,3 @@ same class of bug in the sibling endpoints.
   "Claude Code-credentials") and writes NO `.credentials.json`. A subscription
   user who was fully logged in was told "Claude Code is installed but not logged
   in -- the build would stall" and blocked from every build: the exact opposite
-  of the zero-friction intent.
-
-- **The preflight now asks the CLI's own local auth-status first.** A new
-  `_loki_claude_login_state()` helper (autonomy/run.sh) prefers `claude auth
-  status` (zero-network, ~0.2s, JSON `"loggedIn"`), which is authoritative for
-  BOTH the file-based and the native/Keychain login, then falls back to the
-  credentials file, then to a macOS Keychain existence check (existence only,
-  never reading the secret, so it can never trigger a GUI keychain prompt that
-  would hang a headless build). Critically it applies "inconclusive never
-  false-fails" to auth: it hard-blocks ONLY on positive evidence of no login
-  ("loggedout") or an expired token ("expired"); when the state cannot be proven
-  ("unknown", e.g. an older CLI on a non-macOS box with no file) it fails OPEN
-  and proceeds, so a real login is never blocked on uncertainty. `claude login`
-  guidance and the `LOKI_SKIP_AUTH_PREFLIGHT=1` / `ANTHROPIC_API_KEY` opt-outs
-  are unchanged.
-
-- **A stale expired credentials file never overrides a live Keychain login.**
-  The native install can leave a now-expired `~/.claude/.credentials.json` next
-  to a valid Keychain login (it rotates the Keychain, not the file). The helper
-  therefore checks the Keychain (a positive signal) BEFORE concluding "expired"
-  from the file: a valid file -> logged in; else a Keychain entry -> logged in;
-  only with neither is an expired file treated as genuinely expired. Genuine
-  expiry (expired file, no Keychain) still returns "expired", so the 401-avoiding
-  fast-fail is preserved.
-
-- **`loki doctor` now affirmatively confirms the login, on BOTH the bash and Bun
-  routes.** Both read `claude auth status`, so each shows "Claude CLI is logged in
-  (subscription/OAuth login)" for a Keychain-backed login (previously the bash
-  route fell through to a neutral "ANTHROPIC_API_KEY not set" line and the Bun
-  route wrongly reported "login EXPIRED" for a Keychain login), warns on a genuine
-  logged-out or expired state, and keeps the file-based expiry fallback for older
-  CLIs. The bash<->Bun doctor output stays byte-identical (enforced by the
-  bun-parity matrix).
-
-- Regression coverage: `tests/test-claude-login-state.sh` extracts the real
-  `_loki_claude_login_state()` helper from run.sh and drives every login state
-  with fake `claude` AND `security` binaries on PATH (fully deterministic,
