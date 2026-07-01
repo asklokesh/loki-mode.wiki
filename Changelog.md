@@ -15,6 +15,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.104.4] - 2026-07-01
+
+### Fix: /api/tasks no longer 500s on a malformed dashboard-state.json
+
+- **The task board never blanks out on a bad state file.** `dashboard-state.json`
+  is user/agent-written and can be malformed or partially written. If its
+  `tasks` value was not a dict, or a task group was not a list, or a group item
+  was not a dict, `GET /api/tasks` raised an `AttributeError` (from
+  `task_groups.get` / `task.get`) that the surrounding `(JSONDecodeError,
+  KeyError)` handler did not catch, 500ing the request and blanking the whole
+  board. The state-group reader now coerces defensively: a non-dict `tasks` is
+  treated as empty, a non-list group is skipped, and a non-dict item is skipped,
+  so a bad shape degrades to "skip that part" instead of a crash. The valid
+  tasks still render. (The queue-file reader already had these guards; this
+  closes the one remaining gap, found during the v7.104.3 task-list review.)
+
+- Regression coverage: `tests/dashboard/test_tasks_malformed_state.py` (dict-not-
+  list group, non-dict `tasks`, non-dict item), each proven to 500 on the old
+  code and pass on the fix.
+
 ## [7.104.3] - 2026-07-01
 
 ### Task list accuracy: honest, stable done column (no empty cards, no duplicates)
@@ -134,23 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   council-verified. To restore Opus execution: set
   `LOKI_CLAUDE_MODEL_DEVELOPMENT=opus` (and `_PLANNING=opus`), or pick Opus from
   the dashboard. We do NOT claim identical accuracy (no controlled study); the
-  quality gates are unchanged, so if it passes it passes and if it does not Loki
-  tells you why.
-- **Opt-in strong advisor judge (`LOKI_ADVISOR_MODEL`).** The trust-gate code
-  reviewers still run on the account default by default (unchanged behavior). Set
-  `LOKI_ADVISOR_MODEL=opus` (or the dashboard "Advisor" toggle) to pin the
-  reviewers to a stronger, consistent Opus judge. `haiku|sonnet|opus` are honored;
-  `fable` is refused (its safety classifiers can end a review turn with a refusal
-  and break the council gate). Mirrored on both the bash and Bun routes.
-- **Dashboard model selection.** A start-time model selector (Haiku / Sonnet /
-  Opus, default Sonnet 5) and a mid-run switcher (applies at the next iteration)
-  are available in the dashboard. The mid-run hot-switch was already supported by
-  the engine (`.loki/state/model-override`, read each iteration); this exposes it
-  in the UI. An explicit Opus pick dispatches Opus on every iteration.
-- **opus session-pin fix.** With the Sonnet default, a `LOKI_SESSION_MODEL=opus`
-  pin previously routed through the (now-Sonnet) planning tier and silently
-  dispatched Sonnet. It now dispatches Opus on every iteration (still clamped by
-  `LOKI_MAX_TIER`, so an operator cost ceiling still binds). Fixed consistently in
-  the runner, the `loki plan` estimator, and the dashboard, and locked by the
-  session-pin parity matrix.
-- **Model catalog + pricing corrections.** `providers/model_catalog.json` refreshed
