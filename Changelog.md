@@ -15,6 +15,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.104.1] - 2026-07-01
+
+### Bun doctor checks Claude login (bash/Bun parity)
+
+- **`loki doctor` (Bun route) now performs the Claude OAuth login check** that the
+  bash route already had. Previously the Bun `doctor` only checked `ANTHROPIC_API_KEY`
+  and never inspected the Claude login state, so on a machine with an expired Claude
+  access token the two routes diverged (bash warned "login EXPIRED", Bun said nothing).
+  The check is a zero-network read of `${CLAUDE_CONFIG_DIR:-~/.claude}/.credentials.json`
+  comparing `claudeAiOauth.expiresAt` against now; it is byte-faithful with the bash
+  output in every login state (expired -> WARN, absent/fresh -> the neutral line), so
+  the two routes agree. Conservative by design (no refresh attempt, which needs a
+  network call), matching run.sh's fail-fast build preflight. Proven parity across
+  expired / absent / fresh credential fixtures.
+
 ## [7.104.0] - 2026-06-30
 
 ### Default execution model is now Claude Sonnet 5
@@ -139,18 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   receipt's real headline is VERIFIED (it is VERIFIED WITH GAPS, shown as such).
 - **`loki proof share` receipt badge**: after sharing, prints a copy-paste
   "Verified by Loki" markdown badge for READMEs/PRs/posts. The badge color and
-  text derive ONLY from the receipt's honest headline: green only for VERIFIED,
-  a distinct badge for VERIFIED WITH GAPS, red for NOT VERIFIED, and no badge at
-  all when there is no verifiable headline (no fake-green, no new network egress).
-- **README leads with `loki quickstart`**: the guided one-command first build is
-  now the headline path; `loki init` + `loki start` remain as the explicit path.
-
-
-## [7.99.1] - 2026-06-30
-
-### Memory retrieval: dimension-mismatch degrades to keyword search
-
-- **Vector search no longer crashes on an embedding dimension change**
-  (`memory/retrieval.py`): when the embedding engine has fallen back to a
-  different model/dimension since a vector index was built, the query vector no
-  longer matches the index and `VectorSearchIndex.search` raises ValueError.
