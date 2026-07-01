@@ -15,6 +15,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.104.0] - 2026-06-30
+
+### Default execution model is now Claude Sonnet 5
+
+- **Default execution model changed Opus -> Sonnet 5.** The planning and
+  development tiers now default to `sonnet` (`providers/claude.sh`), which the
+  Claude CLI resolves to the latest Sonnet (Claude Sonnet 5). Builds are cheaper
+  (~40% less per token than Opus) and faster, at near-frontier intelligence. This
+  affects every user's default `loki start`/`loki verify` run. Completion is still
+  council-verified. To restore Opus execution: set
+  `LOKI_CLAUDE_MODEL_DEVELOPMENT=opus` (and `_PLANNING=opus`), or pick Opus from
+  the dashboard. We do NOT claim identical accuracy (no controlled study); the
+  quality gates are unchanged, so if it passes it passes and if it does not Loki
+  tells you why.
+- **Opt-in strong advisor judge (`LOKI_ADVISOR_MODEL`).** The trust-gate code
+  reviewers still run on the account default by default (unchanged behavior). Set
+  `LOKI_ADVISOR_MODEL=opus` (or the dashboard "Advisor" toggle) to pin the
+  reviewers to a stronger, consistent Opus judge. `haiku|sonnet|opus` are honored;
+  `fable` is refused (its safety classifiers can end a review turn with a refusal
+  and break the council gate). Mirrored on both the bash and Bun routes.
+- **Dashboard model selection.** A start-time model selector (Haiku / Sonnet /
+  Opus, default Sonnet 5) and a mid-run switcher (applies at the next iteration)
+  are available in the dashboard. The mid-run hot-switch was already supported by
+  the engine (`.loki/state/model-override`, read each iteration); this exposes it
+  in the UI. An explicit Opus pick dispatches Opus on every iteration.
+- **opus session-pin fix.** With the Sonnet default, a `LOKI_SESSION_MODEL=opus`
+  pin previously routed through the (now-Sonnet) planning tier and silently
+  dispatched Sonnet. It now dispatches Opus on every iteration (still clamped by
+  `LOKI_MAX_TIER`, so an operator cost ceiling still binds). Fixed consistently in
+  the runner, the `loki plan` estimator, and the dashboard, and locked by the
+  session-pin parity matrix.
+- **Model catalog + pricing corrections.** `providers/model_catalog.json` refreshed
+  to current IDs (`claude-opus-4-8`, `claude-sonnet-5`). Corrected the
+  `gpt-5.3-codex` price to the real standard-tier $1.75/$14.00 per MTok (was
+  $1.50/$12.00) in the cost tables. Added a display-only note for the Sonnet 5
+  introductory price ($2/$10 per MTok through 2026-08-31); the estimator quotes the
+  standing $3/$15 list price (over-estimating the display is the safe direction).
+
 ## [7.103.0] - 2026-06-30
 
 ### Bun-runner gate parity + verify.sh hardening
@@ -116,41 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`memory/retrieval.py`): when the embedding engine has fallen back to a
   different model/dimension since a vector index was built, the query vector no
   longer matches the index and `VectorSearchIndex.search` raises ValueError.
-  `retrieve_by_similarity` now catches that and degrades to keyword search (the
-  same honest fallback the staleness path uses) instead of crashing or returning
-  wrong-dimension neighbors. Regression test added. (Supersedes the reverted
-  embeddings-only signal from the wave-7 batch, which was inert.)
-
-
-## [7.99.0] - 2026-06-30
-
-### Memory integrity + checklist/cost trust fixes + dashboard reuse (wave-7 hunt)
-
-- **Anti-pattern memory** (`memory/retrieval.py`): anti-patterns were
-  double-counted when present in both patterns.json and the legacy
-  anti-patterns.json (now deduped); `search_all_namespaces` omitted the
-  `anti_patterns` collection entirely, so "do not repeat this mistake" memories
-  were silently missed in cross-namespace search (now included); vector-index
-  staleness was checked only for the `semantic` collection after consolidation
-  (now also the `anti_patterns` collection invalidates over its source files).
-- **Dashboard no longer killed when a build starts** (`autonomy/run.sh`): on
-  `loki start`, `start_dashboard` acquired the dashboard port by killing any
-  python/uvicorn process already listening there - which dropped a user's own
-  live dashboard mid-use (connection refused, websocket failure). It now probes
-  `/api/status` first and REUSES a healthy dashboard already serving on the port
-  (skips launching a second server) instead of killing it; only a non-serving
-  stuck dashboard is reclaimed (opt out: `LOKI_DASHBOARD_FORCE_RECLAIM=1`). The
-  shutdown/teardown port-reclaim path got the same probe-before-kill guard.
-- **Checklist no-fake-green** (`autonomy/checklist-verify.py`): the tests_pass
-  check ran with `--passWithNoTests`, so a zero-match test pattern reported
-  SUCCESS - a checklist item that REQUIRES test verification passing with no
-  tests run. It now requires at least one test to be discovered.
-- **Cost aggregation glob** (`dashboard/server.py`): cost totals globbed
-  `*.json` (including non-iteration files); now uses `iteration-*.json`,
-  consistent with the budget-snapshot and cost-timeline readers.
-
-  Found by the wave-7 adversarial hunt.
-
-## [7.98.0] - 2026-06-30
-
-### Council trust-config fixes + zero-friction adoption
