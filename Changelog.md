@@ -15,6 +15,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.104.5] - 2026-07-01
+
+### Fix: memory panel is correct and self-consistent on JSON-backed projects
+
+Builds on the fix contributed in PR #178 by @iizotov (memory summary reporting 0
+on a JSON-backed project) and closes the two gaps its review surfaced, plus the
+same class of bug in the sibling endpoints.
+
+- **`/api/memory/summary` no longer reports 0 on a JSON-backed project.** The
+  SQLite fast path returned all-zero stats whenever the module imports even with
+  no `.db` file, short-circuiting the JSON fallback. It now only trusts SQLite
+  when it actually reports data, else falls through to the JSON counts (the core
+  PR #178 fix). Episodes and skills are counted by recursing the dated
+  subdirectories (`episodic/YYYY-MM-DD/*.json`, `skills/*/*.json`) instead of a
+  flat glob that found nothing.
+
+- **The summary count and the drill-in lists can no longer disagree.** PR #178
+  fixed only `/api/memory/summary`; `/api/memory/episodes`, `/api/memory/skills`,
+  the single-item lookups, and the JSON stats fallback still used a flat glob, so
+  the panel showed a count of N but the list returned 0. All of them now go
+  through two single-source-of-truth helpers, `_memory_episode_files()` and
+  `_memory_skill_files()`, so the count and the list are always computed the same
+  way. `.lock` files are ignored everywhere.
+
+- **`latestDate` is the newest episode by recorded timestamp, not by filename.**
+  The intra-day filename tiebreak is a hash, not a time, so a filename sort could
+  report the wrong episode (observed hours off). The summary and the episodes
+  list now select the newest by parsed `timestamp`, and an honest `null`/empty is
+  preferred over a confidently-wrong value when no timestamp is readable.
+
+- Verified against a real JSON-backed project (dated episodic subdirs, no `.db`):
+  the summary count equals the episodes-list length and the reported latestDate
+  matches the true maximum timestamp. Regression coverage:
+  `tests/dashboard/test_memory_json_parity.py` (summary/episodes parity,
+  summary/skills parity, timestamp-not-filename latestDate, `.lock` exclusion).
+
 ## [7.104.4] - 2026-07-01
 
 ### Fix: /api/tasks no longer 500s on a malformed dashboard-state.json
@@ -118,39 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Regression coverage: `tests/test-claude-login-state.sh` extracts the real
   `_loki_claude_login_state()` helper from run.sh and drives every login state
   with fake `claude` AND `security` binaries on PATH (fully deterministic,
-  independent of the machine's real login). The cases: auth-status logged in
-  (no file); auth-status logged out; valid JSON with no explicit `loggedIn`
-  boolean plus a valid file (must fall through to logged in, never a false hard
-  block); valid file; expired file with no keychain (-> expired); expired file
-  WITH a live keychain (-> logged in: the regression guard that a stale file
-  never overrides a real Keychain login); keychain-only with no file; and the
-  confident-logout path. Proves the exact user-reported scenario (logged in, no
-  `.credentials.json`) no longer blocks.
-
-## [7.104.1] - 2026-07-01
-
-### Bun doctor checks Claude login (bash/Bun parity)
-
-- **`loki doctor` (Bun route) now performs the Claude OAuth login check** that the
-  bash route already had. Previously the Bun `doctor` only checked `ANTHROPIC_API_KEY`
-  and never inspected the Claude login state, so on a machine with an expired Claude
-  access token the two routes diverged (bash warned "login EXPIRED", Bun said nothing).
-  The check is a zero-network read of `${CLAUDE_CONFIG_DIR:-~/.claude}/.credentials.json`
-  comparing `claudeAiOauth.expiresAt` against now; it is byte-faithful with the bash
-  output in every login state (expired -> WARN, absent/fresh -> the neutral line), so
-  the two routes agree. Conservative by design (no refresh attempt, which needs a
-  network call), matching run.sh's fail-fast build preflight. Proven parity across
-  expired / absent / fresh credential fixtures.
-
-## [7.104.0] - 2026-06-30
-
-### Default execution model is now Claude Sonnet 5
-
-- **Default execution model changed Opus -> Sonnet 5.** The planning and
-  development tiers now default to `sonnet` (`providers/claude.sh`), which the
-  Claude CLI resolves to the latest Sonnet (Claude Sonnet 5). Builds are cheaper
-  (~40% less per token than Opus) and faster, at near-frontier intelligence. This
-  affects every user's default `loki start`/`loki verify` run. Completion is still
-  council-verified. To restore Opus execution: set
-  `LOKI_CLAUDE_MODEL_DEVELOPMENT=opus` (and `_PLANNING=opus`), or pick Opus from
-  the dashboard. We do NOT claim identical accuracy (no controlled study); the
