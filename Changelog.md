@@ -15,6 +15,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.104.2] - 2026-07-01
+
+### Fix: native/Keychain Claude login no longer misread as "not logged in"
+
+- **`loki start` no longer falsely blocks a genuinely logged-in user.** The auth
+  preflight assumed the Claude Code OAuth login always lives in
+  `~/.claude/.credentials.json`. That is false for the native Claude Code install
+  (2.x on macOS), which stores the login in the macOS Keychain (service
+  "Claude Code-credentials") and writes NO `.credentials.json`. A subscription
+  user who was fully logged in was told "Claude Code is installed but not logged
+  in -- the build would stall" and blocked from every build: the exact opposite
+  of the zero-friction intent.
+
+- **The preflight now asks the CLI's own local auth-status first.** A new
+  `_loki_claude_login_state()` helper (autonomy/run.sh) prefers `claude auth
+  status` (zero-network, ~0.2s, JSON `"loggedIn"`), which is authoritative for
+  BOTH the file-based and the native/Keychain login, then falls back to the
+  credentials file, then to a macOS Keychain existence check (existence only,
+  never reading the secret, so it can never trigger a GUI keychain prompt that
+  would hang a headless build). Critically it applies "inconclusive never
+  false-fails" to auth: it hard-blocks ONLY on positive evidence of no login
+  ("loggedout") or an expired token ("expired"); when the state cannot be proven
+  ("unknown", e.g. an older CLI on a non-macOS box with no file) it fails OPEN
+  and proceeds, so a real login is never blocked on uncertainty. `claude login`
+  guidance and the `LOKI_SKIP_AUTH_PREFLIGHT=1` / `ANTHROPIC_API_KEY` opt-outs
+  are unchanged.
+
+- **A stale expired credentials file never overrides a live Keychain login.**
+  The native install can leave a now-expired `~/.claude/.credentials.json` next
+  to a valid Keychain login (it rotates the Keychain, not the file). The helper
+  therefore checks the Keychain (a positive signal) BEFORE concluding "expired"
+  from the file: a valid file -> logged in; else a Keychain entry -> logged in;
+  only with neither is an expired file treated as genuinely expired. Genuine
+  expiry (expired file, no Keychain) still returns "expired", so the 401-avoiding
+  fast-fail is preserved.
+
+- **`loki doctor` now affirmatively confirms the login, on BOTH the bash and Bun
+  routes.** Both read `claude auth status`, so each shows "Claude CLI is logged in
+  (subscription/OAuth login)" for a Keychain-backed login (previously the bash
+  route fell through to a neutral "ANTHROPIC_API_KEY not set" line and the Bun
+  route wrongly reported "login EXPIRED" for a Keychain login), warns on a genuine
+  logged-out or expired state, and keeps the file-based expiry fallback for older
+  CLIs. The bash<->Bun doctor output stays byte-identical (enforced by the
+  bun-parity matrix).
+
+- Regression coverage: `tests/test-claude-login-state.sh` extracts the real
+  `_loki_claude_login_state()` helper from run.sh and drives every login state
+  with fake `claude` AND `security` binaries on PATH (fully deterministic,
+  independent of the machine's real login). The cases: auth-status logged in
+  (no file); auth-status logged out; valid JSON with no explicit `loggedIn`
+  boolean plus a valid file (must fall through to logged in, never a false hard
+  block); valid file; expired file with no keychain (-> expired); expired file
+  WITH a live keychain (-> logged in: the regression guard that a stale file
+  never overrides a real Keychain login); keychain-only with no file; and the
+  confident-logout path. Proves the exact user-reported scenario (logged in, no
+  `.credentials.json`) no longer blocks.
+
 ## [7.104.1] - 2026-07-01
 
 ### Bun doctor checks Claude login (bash/Bun parity)
@@ -97,60 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks gate status against "passed" and "failed", so such a value matched
   neither and silently vanished - a gate that did not pass would not count
   against a VERIFIED headline (a fake-green vector). An unrecognized status now
-  maps to "inconclusive", which lands the gate in honesty.degraded and forces an
-  honest non-green headline. Known statuses are unchanged. Regression test added.
-
-
-## [7.101.0] - 2026-06-30
-
-### CRITICAL trust fix + adoption empty-state + cleanup
-
-- **Evidence Receipt no longer reads green on a checks-free build**
-  (`autonomy/lib/proof-generator.py`): a build that produced a non-empty diff but
-  ran ZERO tests, ZERO build, and passed ZERO quality gates could emit a
-  "VERIFIED WITH GAPS" headline. A non-empty diff is a PREREQUISITE for VERIFIED,
-  not a positive fact of passage - code was written but nothing was shown to pass.
-  The diff is no longer counted as a verified fact; such a build is now honestly
-  NOT VERIFIED. A genuine pass is unchanged, and a verified-but-degraded build is
-  still VERIFIED WITH GAPS. One headline codepath, so this covers both the bash
-  and Bun routes. Regression test added.
-- **Dashboard first-run empty state** (`dashboard-ui`): a brand-new user with no
-  builds now sees a "Start your first build" hero (with `loki quickstart` and the
-  zero-key `loki tour`) instead of a blank, gated to a genuinely never-built
-  project and fail-safe hidden on any error (never falsely claims you have not
-  built).
-- **Actionable pre-build errors** (`autonomy/run.sh`): a non-writable workspace
-  (disk full / permissions / read-only) now fails fast with a copy-paste remedy;
-  a build that produced no file changes gets an honest next-step instead of a
-  silent no-op. `loki tour` added to help.
-- **Removed dead `bin/postinstall.js`** (no postinstall hook since v7.4.12).
-
-
-## [7.100.1] - 2026-06-30
-
-### Zero-friction: surface the no-key path at every first touch
-
-- **npx zero-install entry documented** (`README.md`): `npx loki-mode tour` works
-  today with no global install, no provider CLI, no API key, no spend - the
-  lowest-friction taste of the verified-completion receipt. It is now the leading
-  "Get Started" line (it was previously undocumented).
-- **CLI first-touch screens lead with `loki tour`** (`autonomy/loki`): the no-args
-  landing and the first-run welcome both previously gated all value behind a
-  provider CLI + API key (doctor/quickstart/start); they now offer `loki tour`
-  first - a real sample result with no key and no spend - so a brand-new user
-  sees value before any setup.
-
-
-## [7.100.0] - 2026-06-30
-
-### Zero-friction adoption: offline taste path + shareable receipt badge
-
-- **`loki demo --offline` (and `loki tour`)**: a zero-key, zero-spend, no-network
-  taste path. It replays a bundled real Evidence Receipt and prints its honest
-  headline + facts in under a second, so a newcomer can see what Loki produces
-  WITHOUT installing a provider CLI, logging in, or spending anything. It is
-  clearly framed as a SAMPLE/replay (never presented as a verdict on the user's
-  own code) and never renders a green/verified signal unless the bundled
-  receipt's real headline is VERIFIED (it is VERIFIED WITH GAPS, shown as such).
-- **`loki proof share` receipt badge**: after sharing, prints a copy-paste
-  "Verified by Loki" markdown badge for READMEs/PRs/posts. The badge color and
