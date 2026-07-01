@@ -15,6 +15,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.104.3] - 2026-07-01
+
+### Task list accuracy: honest, stable done column (no empty cards, no duplicates)
+
+- **The dashboard "done" column now shows honest, populated iteration cards.**
+  Previously, when an iteration finished, `track_iteration_complete()` (autonomy/run.sh)
+  wrote a THIN completed marker (`{id, type, title: "Iteration N", status, exitCode,
+  provider}`) with no description and no logs, and then deleted the RICH in-progress
+  record - so completed iterations rendered as empty cards with only "Iteration N"
+  and nothing inside. The completer now LIFTS the honest body (logs, `startedAt`) from
+  the in-progress record before removing it, and writes an honest, iteration-scoped
+  title ("Iteration N complete - <phase>" / "Iteration N failed (exit <code>)") plus a
+  one-line description with the phase and duration. It deliberately does NOT reuse the
+  borrowed PRD-story title from the in-progress record (that title is always the first
+  pending story, so carrying it onto N done cards would have falsely implied that story
+  was built N times - a fake-green the trust model forbids).
+
+- **No more duplicate iteration cards.** The completer replaced a blind
+  `data.append(...)` (which accumulated the same id across sub-runs - real data showed
+  `iteration-1` five times) with an upsert-by-id, and now makes the completed/failed
+  terminal state mutually exclusive per id (an id is removed from the other terminal
+  file and from in-progress on completion).
+
+- **`GET /api/tasks` deduplicates by id with a terminal-wins rule** (dashboard/server.py).
+  The dashboard reads `dashboard-state.json` task groups first; against pre-fix or
+  partially-written state the same id could appear in more than one column (observed:
+  `iteration-13` in in-progress AND completed AND failed at once). The endpoint now
+  keeps exactly one entry per id, preferring the terminal (done) record so a completed
+  iteration no longer lingers in the in-progress/todo columns. Pending PRD-story ids and
+  iteration ids never collide, so no task that is legitimately pending is dropped.
+
+- Regression coverage: `tests/test-iteration-complete-accuracy.sh` (extracts and drives
+  the real run.sh completer block - honest title, lifted logs, upsert, mutual exclusion)
+  and `tests/dashboard/test_tasks_dedup.py` (terminal-wins dedup across columns).
+
 ## [7.104.2] - 2026-07-01
 
 ### Fix: native/Keychain Claude login no longer misread as "not logged in"
@@ -119,38 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the runner, the `loki plan` estimator, and the dashboard, and locked by the
   session-pin parity matrix.
 - **Model catalog + pricing corrections.** `providers/model_catalog.json` refreshed
-  to current IDs (`claude-opus-4-8`, `claude-sonnet-5`). Corrected the
-  `gpt-5.3-codex` price to the real standard-tier $1.75/$14.00 per MTok (was
-  $1.50/$12.00) in the cost tables. Added a display-only note for the Sonnet 5
-  introductory price ($2/$10 per MTok through 2026-08-31); the estimator quotes the
-  standing $3/$15 list price (over-estimating the display is the safe direction).
-
-## [7.103.0] - 2026-06-30
-
-### Bun-runner gate parity + verify.sh hardening
-
-- **Bun runner honors all completion-blocking gates** (`loki-ts/src/runner/autonomous.ts`):
-  it already refused completion on a code_review BLOCK; it now also refuses on a
-  semantic_tests BLOCK and an invariants BLOCK, mirroring the live bash route
-  exactly (same `LOKI_GATE_SEMANTIC_TESTS_BLOCK` / `LOKI_GATE_INVARIANTS_BLOCK`
-  toggles, same conditions). This closes a trust-parity gap ahead of the runner
-  being wired on. It refuses ONLY when the gate genuinely blocked (the gate is in
-  the failed set and its toggle is on), so a clean run still completes - no new
-  user-visible knob, the existing toggles are reused.
-- **verify.sh defensive hardening** (`autonomy/verify.sh`): the base ref now
-  resolves an actually-existing ref (origin/main, then main) instead of
-  hardcoding it in both branches; VERIFY_VERDICT/VERIFY_EXIT are initialized
-  before the error path so an early error can never emit an empty or VERIFIED
-  verdict or exit 0 (fail-closed).
-
-
-## [7.102.0] - 2026-06-30
-
-### Trust: unknown quality-gate status can no longer read green
-
-- **Unrecognized gate status normalized to inconclusive** (`autonomy/lib/proof-generator.py`):
-  `_norm_gate_status` returned an unrecognized gate status verbatim (e.g. a gate
-  emitting "blocked" or a custom token). The Evidence Receipt headline only
-  checks gate status against "passed" and "failed", so such a value matched
-  neither and silently vanished - a gate that did not pass would not count
-  against a VERIFIED headline (a fake-green vector). An unrecognized status now
