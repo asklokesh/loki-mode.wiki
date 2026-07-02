@@ -15,6 +15,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.117.0] - 2026-07-02
+
+### Trust + adoption batch (zero-test hardening + rank 13; RED/GREEN, council-gated)
+
+- **Anti-fake-green: a runner that executed ZERO tests now records INCONCLUSIVE,
+  not pass.** Completing the v7.116 node --test arc: a `*.test.js` with no `test()`
+  calls (node --test exits 0, "# tests 0") and `jest --passWithNoTests` with no
+  suites previously recorded pass:true / passed_count:0 -- a mini fake-green.
+  Fixed across ALL runners in BOTH the recording paths (autonomy/run.sh in-loop
+  test gate + autonomy/verify.sh) AND the READING path (autonomy/completion-council.sh
+  evidence gate): a real runner that ran zero tests records
+  {pass:"inconclusive", status:"no_tests_run"}, and the completion gate routes
+  that to INCONCLUSIVE (pass-through, NOT affirmative green, NOT a block) rather
+  than counting the string as pass. A real test file with >=1 passing test still
+  records pass (unchanged); a failing suite still blocks (unchanged). This is a
+  shipping-contract change (a repo with jest --passWithNoTests and no tests goes
+  from VERIFIED to inconclusive -- intended, honest, source_without_runnable_tests).
+  Tests: tests/test-zero-test-inconclusive.sh (13/13) + Case 8 in
+  test-evidence-gate-no-tests.sh (29/29; a targeted revert of only the gate proves
+  the gate fix is load-bearing).
+- **rank 13 -- `loki heal --assess` read-only modernization readiness triage.** A
+  new read-only subcommand that scans a codebase and emits a readiness report:
+  LOC / language mix, technical-debt signals, maintenance-risk indicators, a
+  modernization maturity-level placement, and ranked candidate targets with
+  rationale -- all from real deterministic scans (never fabricated numbers).
+  Proven READ-ONLY: `git status` stays clean and no .loki dir is created in the
+  target after --assess. Test: tests/test-heal-assess-readiness.sh (9/9, incl. the
+  read-only assertion).
+
+Both tests wired into run-all-tests.sh + local-ci.sh. The zero-test verdict-path
+change was confirmed by a live calibration of the shipped artifact: a real repo
+with a `*.test.js` containing zero `test()` calls recorded runner:node-test,
+status:inconclusive ("runner ran but executed zero tests"), verdict CONCERNS -- no
+fake-green. Reviewed by a 3-reviewer council; a third item (grill-report wiring)
+was deferred because it widened the surface of a separate, pre-existing no-HITL
+hang on spec-internal contradictions.
+
 ## [7.116.0] - 2026-07-02
 
 ### Trust-core fixes surfaced by a live calibration build (RED/GREEN, council-gated)
@@ -117,40 +154,3 @@ devil's-advocate remain authoritative.
 
 - **rank 15 -- council convergence floor (speed).** For the convergence-detection
   path ONLY (a run with NO explicit completion claim), the council may now evaluate
-  as early as `LOKI_COUNCIL_MIN_ITERATIONS` when affirmative evidence is already green
-  (tests present + passing; checklist has items and none failing), instead of waiting
-  for the next `LOKI_COUNCIL_CHECK_INTERVAL` boundary. MEASURABLE: on the fixture a
-  genuinely-complete no-promise run stops at iteration 2 instead of grinding to
-  iteration 5. This changes only WHEN the council evaluates, never WHETHER it approves:
-  an early evaluation flows into the SAME council_evaluate (hard checklist gate +
-  evidence gate + aggregate vote + devil's-advocate-on-unanimous); there is no
-  green-evidence shortcut that returns DONE bypassing the vote. Stagnation and evidence
-  gates still block premature/unverified stops; the explicit-claim and circuit-breaker
-  paths are byte-unchanged. New knob `LOKI_COUNCIL_CONVERGENCE_EARLY` (default ON --
-  this IS a live default behavior change to the no-claim stop path); set 0 to restore
-  interval-only checking. Bash-only (the loki-ts council shouldStop is a stub). Test:
-  tests/test-council-convergence-floor.sh (14/14; the early branch reverted makes 3
-  positive cases fail = non-vacuous).
-- **rank 8 -- mode-aware RARV instruction (speed).** The build_prompt "RALPH WIGGUM"
-  instruction emitted "There is NEVER a 'finished' state - always find the next
-  improvement" in EVERY mode, including finite PRD/checkpoint runs that carry a
-  completion promise -- a self-contradiction that drove unrequested extra iterations.
-  Now gated: perpetual / no-completion-promise runs keep the never-finished directive;
-  finite runs instead get "when the PRD requirements are implemented and completion
-  gates pass, claim done and STOP; the completion gates are the authority on done." The
-  unverifiable "2-3x quality improvement" clause is removed from ALL modes.
-  Parity-locked with rarvInstruction() in loki-ts.
-- **rank 16 -- parallel independent tool calls (speed).** build_prompt now instructs
-  the inner agent to issue independent read-only lookups (reads, greps, file lookups,
-  LSP checks) in a single message so they run in parallel. No new env knob.
-  Parity-locked in loki-ts. (Applies to every prompt-carrying mode; the deliberately
-  minimal legacy-degraded escape-hatch prompt is unchanged.) Ranks 8+16 test:
-  tests/test-rarv-parallel-build-prompt.sh (18/18); loki-ts build_prompt parity 60/60.
-- **rank 9 -- maintainer-mergeability reviewer + weighted quality score (accuracy).**
-  run_code_review gains an always-on "would a maintainer merge this" reviewer (rubric:
-  scope creep, dead/duplicated code, convention-conformance) alongside
-  architecture-strategist. NOTE: this makes the review council spawn 4 reviewers
-  instead of 3 (roughly +33% review LLM cost; the unanimous-approve + devil's-advocate
-  path now keys on 4/4). The aggregator emits a numeric `quality_score` in aggregate.json:
-  0 if any blocker, else 100 - 5*medium - 2*low (floored at 0). MEASURABLE: a tight fix
-  with no non-blockers scores 100; one Medium non-blocker scores 95; any blocker scores
