@@ -15,6 +15,81 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.114.0] - 2026-07-02
+
+### Accuracy + speed moat batch (4 research-grounded items, RED/GREEN measured)
+
+Driven from docs/research-2026-07/gap-analysis-backlog.json (ranks 2, 8, 9, 15).
+Each built in an isolated worktree, proven with a fixture RED/GREEN test, parity-locked
+with the loki-ts runner where a mirror exists, and gated by a full 3-reviewer council.
+No trust-core gate weakened; the deterministic evidence gate and anti-sycophancy
+devil's-advocate remain authoritative.
+
+- **rank 15 -- council convergence floor (speed).** For the convergence-detection
+  path ONLY (a run with NO explicit completion claim), the council may now evaluate
+  as early as `LOKI_COUNCIL_MIN_ITERATIONS` when affirmative evidence is already green
+  (tests present + passing; checklist has items and none failing), instead of waiting
+  for the next `LOKI_COUNCIL_CHECK_INTERVAL` boundary. MEASURABLE: on the fixture a
+  genuinely-complete no-promise run stops at iteration 2 instead of grinding to
+  iteration 5. This changes only WHEN the council evaluates, never WHETHER it approves:
+  an early evaluation flows into the SAME council_evaluate (hard checklist gate +
+  evidence gate + aggregate vote + devil's-advocate-on-unanimous); there is no
+  green-evidence shortcut that returns DONE bypassing the vote. Stagnation and evidence
+  gates still block premature/unverified stops; the explicit-claim and circuit-breaker
+  paths are byte-unchanged. New knob `LOKI_COUNCIL_CONVERGENCE_EARLY` (default ON --
+  this IS a live default behavior change to the no-claim stop path); set 0 to restore
+  interval-only checking. Bash-only (the loki-ts council shouldStop is a stub). Test:
+  tests/test-council-convergence-floor.sh (14/14; the early branch reverted makes 3
+  positive cases fail = non-vacuous).
+- **rank 8 -- mode-aware RARV instruction (speed).** The build_prompt "RALPH WIGGUM"
+  instruction emitted "There is NEVER a 'finished' state - always find the next
+  improvement" in EVERY mode, including finite PRD/checkpoint runs that carry a
+  completion promise -- a self-contradiction that drove unrequested extra iterations.
+  Now gated: perpetual / no-completion-promise runs keep the never-finished directive;
+  finite runs instead get "when the PRD requirements are implemented and completion
+  gates pass, claim done and STOP; the completion gates are the authority on done." The
+  unverifiable "2-3x quality improvement" clause is removed from ALL modes.
+  Parity-locked with rarvInstruction() in loki-ts.
+- **rank 16 -- parallel independent tool calls (speed).** build_prompt now instructs
+  the inner agent to issue independent read-only lookups (reads, greps, file lookups,
+  LSP checks) in a single message so they run in parallel. No new env knob.
+  Parity-locked in loki-ts. (Applies to every prompt-carrying mode; the deliberately
+  minimal legacy-degraded escape-hatch prompt is unchanged.) Ranks 8+16 test:
+  tests/test-rarv-parallel-build-prompt.sh (18/18); loki-ts build_prompt parity 60/60.
+- **rank 9 -- maintainer-mergeability reviewer + weighted quality score (accuracy).**
+  run_code_review gains an always-on "would a maintainer merge this" reviewer (rubric:
+  scope creep, dead/duplicated code, convention-conformance) alongside
+  architecture-strategist. NOTE: this makes the review council spawn 4 reviewers
+  instead of 3 (roughly +33% review LLM cost; the unanimous-approve + devil's-advocate
+  path now keys on 4/4). The aggregator emits a numeric `quality_score` in aggregate.json:
+  0 if any blocker, else 100 - 5*medium - 2*low (floored at 0). MEASURABLE: a tight fix
+  with no non-blockers scores 100; one Medium non-blocker scores 95; any blocker scores
+  0. Existing Critical/High = block, Medium/Low = non-blocking is UNCHANGED -- the score
+  is reported, and only ADVISORY unless the opt-in `LOKI_REVIEW_MERGEABILITY_MIN` floor
+  is set (default OFF, so no new blocking behavior). Parity-locked in loki-ts
+  quality_gates.ts. Tests: tests/test-mergeability-review.sh (10/10) + loki-ts
+  quality_gates (105/105).
+- **rank 2 -- source-grounded acceptance checklist (accuracy, critical).**
+  checklist_oracle_triangulate now triangulates the acceptance checklist against actual
+  codebase source, not spec prose alone: (1) each spec'd HTTP endpoint must map to a
+  real route/handler in source across express/fastify/flask/fastapi/django/spring/
+  jax-rs/go/rails, path-params normalized (unmatched -> High `oracle-route-missing`,
+  mirroring the existing oracle-datastore-conflict shape); (2) spec'd public API symbols
+  are verified to EXIST via the LSP proxy (new additive `mcp/lsp_proxy.py --check-symbols`
+  one-shot probe that mirrors the existing --write-diagnostics contract), NOT via LLM
+  grep -- and fail-open to inconclusive (never a fabricated exists) when no language
+  server is reachable; (3) a plaintext-password domain-invariant check (positive-evidence
+  only; suppressed when a hash primitive is present). MEASURABLE: on 3 clean fixtures the
+  false-positive count is 0; a spec naming an absent /orders endpoint yields a High
+  finding; a plaintext password store yields an invariant finding. Bash-only (no loki-ts
+  oracle mirror exists). Test: tests/test-oracle-source-grounded.sh (16/16, FP rate 0).
+  HONEST LIMITATION: the LSP symbol-miss High path needs a live fast language server; in
+  environments without one (or a cold server past the timeout) the LSP leg fail-opens to
+  inconclusive, which the test covers explicitly.
+
+All four tests are wired into tests/run-all-tests.sh AND scripts/local-ci.sh. No
+behavior change to any shipping `loki` command surface.
+
 ## [7.113.0] - 2026-07-02
 
 ### Wave-4 bug-hunt fixes (4 real, reproduced, RED/GREEN-tested)
@@ -79,78 +154,3 @@ All four independently reproduced and RED/GREEN-verified; council 3-of-3 APPROVE
   when bun is installed. The `LOKI_LEGACY_BASH=1` bash route ALSO prints a
   "Verified by Loki" share badge (autonomy/loki), so both routes carry the badge
   on `loki proof share`. Both render a VERIFIED headline GREEN; the routes differ
-  only on the VERIFIED-WITH-GAPS color (bash orange, Bun yellow) and on message
-  style (bash: lowercase message + shields static-v1 URL; Bun: "Verified by Loki"
-  + shields badge-path, trimmed). What is Bun-only is the standalone
-  `loki proof badge <id>` subcommand and the image-only rendering. The badge uses
-  a shields.io static-badge image URL (external image host; no infra, no new
-  dependency). RED/GREEN test: `loki-ts/tests/commands/proof_badge.test.ts`.
-
-## [7.111.0] - 2026-07-02
-
-### Trust-core fixes (bug-hunt wave 3) + honesty relabel of the proof non-forgeability claim
-
-Wave-3 adversarial bug-hunt found two HIGH trust-core bugs and a CRITICAL honesty defect.
-Each fix ships with a RED/GREEN regression test.
-
-- FIX (HIGH, anti-sycophancy backstop was a silent no-op): in completion-council.sh the
-  Devil's-Advocate veto on a unanimous COMPLETE was captured as multi-line stdout (log lines
-  are echoed to stdout), so the exact-string compare `[ "$da_result" = "OVERRIDE_CONTINUE" ]`
-  NEVER matched. A DA that found a real blocking issue was ignored and the council approved
-  anyway. Now compares the LAST line (tail -n1), so the veto forces CONTINUE. Proven: OLD
-  stops despite a real veto, NEW continues (tests/test-da-veto.sh 9/0).
-- FIX (HIGH, Bun-route completion parity): the Bun runner's checkCompletionPromise ignored
-  the .loki/signals/COMPLETION_REQUESTED fallback that the prompt tells the model to use. For
-  degraded providers (Codex/Aider) that lack the MCP completion tool, that fallback is the ONLY
-  completion signal, so completion-by-claim was fully broken on the Bun route for them; all
-  providers wasted iterations. Now honored + consumed (both signals), matching bash.
-- HONESTY (CRITICAL relabel, NOT a forgery fix): the proof rail claimed in shipped code that
-  a green Evidence Receipt is "impossible to forge" / "a forger cannot turn green" /
-  "non-forgeable". That is FALSE on the unsigned local path: a forger who rewrites the facts,
-  flips the headline, and recomputes the hash passes proof-verify.py. All such claims are
-  removed (dashboard/server.py, proof-verify.py, proof-generator.py, autonomy/loki, proof.ts,
-  proof-pr.sh) and replaced with an accurate statement: the integrity hash proves
-  bytes-unedited-since-hashing and the git diff is re-derived, but on the UNSIGNED path the
-  generator is trusted; neutral non-forgeability requires the signed record (founder-gated).
-  DEFENSE-IN-DEPTH added (honestly labeled): proof-verify.py now re-derives the headline from
-  the recorded facts and reports headline_consistent + generator_trusted; an INCONSISTENT
-  forgery (headline says VERIFIED but facts say not_run) is caught and ok=false. A CONSISTENT
-  forger is NOT blocked (documented; needs the signed record). tests/test-proof-forgery-defense.sh 7/0.
-- FIX (MED security): GitHub fine-grained PATs (github_pat_...) leaked into proof.json diffs;
-  the redactor now masks them (tests/test-proof-pat-redaction.py).
-- FIX (LOW): stale claude-opus-4-7 runtime fallbacks -> claude-opus-4-8 (providers/cline.sh,
-  aider.sh); app-runner compose port-range parse now returns the first (published) port, not
-  the last; docker-compose.yml healthcheck start-period -> start_period (was rejected by Compose).
-
-## [7.110.0] - 2026-07-01
-
-### Bug-hunt wave 2: dashboard 500-hardening, MCP lsp-proxy HTTP fix, provider flag fixes
-
-An adversarial bug-hunt across dashboard, MCP, memory, CLI, and providers found reproduced
-bugs; each fix ships with a regression test that fails on old code and passes on the fix.
-The memory subsystem was audited and found sound (no reproducible bug).
-
-- FIX (HIGH, dashboard resilience): GET /api/status, /api/tasks, and /api/budget returned
-  HTTP 500 (uncaught AttributeError) when their backing JSON files (.loki/dashboard-state.json,
-  .loki/metrics/budget.json) held a non-dict top level (a list/string/number from a partial or
-  external write). One malformed/partial write blanked the whole dashboard. The most-polled
-  endpoint (/api/status) crashed at a .get() on a non-dict. All affected readers now coerce a
-  non-dict/non-list to an empty shape and degrade to a valid 200 payload. NOTE: this completes
-  a class the v7.104.4 /api/tasks fix only partially closed (it guarded the "tasks" value but
-  not a non-dict top-level state); that earlier "never 500s" claim was only partially accurate.
-- FIX (MCP lsp-proxy HTTP transport crash): loki's lsp-proxy `--transport http` called
-  FastMCP.run(transport='http', port=...) which raises TypeError/ValueError (no port kwarg, no
-  'http' literal) - the same latent crash fixed for the main MCP server in v7.107.0, present in
-  the sibling file. Now runs via the supported streamable-http path bound to 127.0.0.1.
-- FIX (MED, provider web search): the codex `--search` flag was placed as an exec-subcommand
-  flag, but codex 0.141.0 exposes it as a top-level flag, so LOKI_CODEX_WEB_SEARCH did not
-  actually enable web search. Corrected the placement (verified against codex --help).
-- FIX (LOW, stale model id): removed a hardcoded `claude-opus-4-7` fallback that does not exist
-  in the model catalog; uses the current opus id.
-
-Tests: tests/test-dashboard-json-guards.sh, tests/test-lsp-proxy-http.sh, tests/test-provider-flags.sh
-(all new, RED/GREEN); existing test-verify (17) and test-provider-loader green.
-
-Deferred (honest): a hardening of the v7.109.0 runtime-gate boot-log port scrape was designed
-this cycle but a council review found the "probe-first" variant introduced a false-green on a
-contended default port (a foreign listener on the guessed port could green a broken app). That
