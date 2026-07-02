@@ -15,6 +15,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.116.0] - 2026-07-02
+
+### Trust-core fixes surfaced by a live calibration build (RED/GREEN, council-gated)
+
+A real bounded engine build (the shipped v7.115 artifact against a 3-item PRD)
+produced a genuinely-working, fully-tested deliverable, and surfaced two real
+defects that no fixture caught. Both are fixed here with RED/GREEN tests.
+
+- **TRUST DEFECT: passing tests were recorded as `tests: not_run`, so
+  genuinely-correct, fully-tested work got a NOT VERIFIED headline (false
+  negative).** The test-runner detection did not recognize Node's built-in
+  `node --test` runner (stable since Node 18, runs `*.test.{js,mjs,cjs}` with
+  zero config and NO package.json). A deliverable of slug.js + slug.test.js
+  (9/9 passing) fell through to `runner:none / status:not_run /
+  verification_gap:source_without_tests`, so the proof honestly derived NOT
+  VERIFIED -- a false negative that is as corrosive to a trust-as-product engine
+  as fake-green. The detection lives in BOTH paths (the in-loop test gate in
+  autonomy/run.sh AND the `loki verify` gate in autonomy/verify.sh); both are
+  now fixed. A `node --test` branch was added as a FALLBACK below every explicit
+  path (a package.json declaring vitest/jest/mocha still selects that runner):
+  it fires only when `node` is on PATH and matching test files exist, records
+  the REAL result (runner="node-test", pass from exit code, parsed counts), and
+  a FAILING suite records pass:false (never swallowed). Source without test
+  files still records source_without_tests (no over-fire); no node still falls
+  through to the honest inconclusive path (never fabricates a pass). Test:
+  tests/test-node-test-detection.sh (9/9 incl. both-paths + failing-honesty +
+  jest-no-regression cases).
+- **BUG: double-`.loki` path when writing the COMPLETED / orchestrator state
+  markers.** `autonomy/loki` sets `LOKI_DIR="${LOKI_DIR:-.loki}"`, and two sites
+  in autonomy/run.sh defined `loki_dir` with the `/.loki` OUTSIDE the `:-`
+  default (`"${LOKI_DIR:-${TARGET_DIR:-.}}/.loki"`), so a set LOKI_DIR of `.loki`
+  became `.loki/.loki` -- the build failed with
+  `.loki/.loki/COMPLETED: No such file or directory`. Both sites
+  (`_advance_current_phase` + `main`) are corrected to the sibling form
+  `"${LOKI_DIR:-${TARGET_DIR:-.}/.loki}"` (the `/.loki` inside the default), so a
+  set LOKI_DIR is used as-is. Behavior when LOKI_DIR is unset is unchanged. An
+  exhaustive repo-wide audit confirms these were the only two buggy sites. Test:
+  tests/test-loki-dir-double-path.sh (11/11).
+
+Both tests are wired into run-all-tests.sh + local-ci.sh. No behavior change to
+any shipping command surface beyond correctly recording a Node test run and
+writing the marker to the right path.
+
 ## [7.115.0] - 2026-07-02
 
 ### Adoption-friction + accuracy batch (ranks 6, 7, 10; RED/GREEN measured)
@@ -111,46 +154,3 @@ devil's-advocate remain authoritative.
   path now keys on 4/4). The aggregator emits a numeric `quality_score` in aggregate.json:
   0 if any blocker, else 100 - 5*medium - 2*low (floored at 0). MEASURABLE: a tight fix
   with no non-blockers scores 100; one Medium non-blocker scores 95; any blocker scores
-  0. Existing Critical/High = block, Medium/Low = non-blocking is UNCHANGED -- the score
-  is reported, and only ADVISORY unless the opt-in `LOKI_REVIEW_MERGEABILITY_MIN` floor
-  is set (default OFF, so no new blocking behavior). Parity-locked in loki-ts
-  quality_gates.ts. Tests: tests/test-mergeability-review.sh (10/10) + loki-ts
-  quality_gates (105/105).
-- **rank 2 -- source-grounded acceptance checklist (accuracy, critical).**
-  checklist_oracle_triangulate now triangulates the acceptance checklist against actual
-  codebase source, not spec prose alone: (1) each spec'd HTTP endpoint must map to a
-  real route/handler in source across express/fastify/flask/fastapi/django/spring/
-  jax-rs/go/rails, path-params normalized (unmatched -> High `oracle-route-missing`,
-  mirroring the existing oracle-datastore-conflict shape); (2) spec'd public API symbols
-  are verified to EXIST via the LSP proxy (new additive `mcp/lsp_proxy.py --check-symbols`
-  one-shot probe that mirrors the existing --write-diagnostics contract), NOT via LLM
-  grep -- and fail-open to inconclusive (never a fabricated exists) when no language
-  server is reachable; (3) a plaintext-password domain-invariant check (positive-evidence
-  only; suppressed when a hash primitive is present). MEASURABLE: on 3 clean fixtures the
-  false-positive count is 0; a spec naming an absent /orders endpoint yields a High
-  finding; a plaintext password store yields an invariant finding. Bash-only (no loki-ts
-  oracle mirror exists). Test: tests/test-oracle-source-grounded.sh (16/16, FP rate 0).
-  HONEST LIMITATION: the LSP symbol-miss High path needs a live fast language server; in
-  environments without one (or a cold server past the timeout) the LSP leg fail-opens to
-  inconclusive, which the test covers explicitly.
-
-All four tests are wired into tests/run-all-tests.sh AND scripts/local-ci.sh. No
-behavior change to any shipping `loki` command surface.
-
-## [7.113.0] - 2026-07-02
-
-### Wave-4 bug-hunt fixes (4 real, reproduced, RED/GREEN-tested)
-
-- **Healing friction gate: two HIGH fail-open bugs closed** (trust-adjacent).
-  The friction safety gate in `hook_pre_healing_modify` (`autonomy/hooks/migration-hooks.sh`)
-  decides whether an autonomous healing edit may remove catalogued friction.
-  Two independent fail-open holes let a removal through that should have been
-  blocked: (A) type-coercion -- `safe_to_remove` was read with Python truthiness,
-  so the JSON string `"false"` (truthy) wrongly cleared the block; (B)
-  blacklist-only -- the gate blocked only the two labels `business_rule`/`unknown`,
-  so any LLM-invented classification with `safe_to_remove:false` slipped past.
-  Fix: strict-boolean whitelist -- `safe = (friction.get('safe_to_remove') is True)`
-  then block unless explicitly cleared, regardless of classification label. Only
-  a real JSON boolean `true` clears; strings, ints, null, and missing keys all
-  block. Not over-blocking: the healing protocol's prescribed clearance path
-  (`safe_to_remove:true`) is preserved, and heal-mode-off / non-matching frictions
