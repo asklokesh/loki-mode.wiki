@@ -15,6 +15,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.115.0] - 2026-07-02
+
+### Adoption-friction + accuracy batch (ranks 6, 7, 10; RED/GREEN measured)
+
+Driven from docs/research-2026-07/gap-analysis-backlog.json. Built in isolated
+worktrees, each proven with a fixture RED/GREEN test, wired into run-all-tests.sh
+AND local-ci.sh. All three are bash/python-only (no loki-ts mirror exists for
+`loki verify` or the proof generator), so no Bun-parity surface is touched.
+
+- **rank 10 -- code-scope / locality record (accuracy, ADVISORY-first).**
+  `loki verify` now emits a structured scope record in evidence.json:
+  {files_changed, net_lines, verdict, advisory:true, thresholds}. Verdict is
+  "ok" under soft thresholds, "warn" over them, and "block" ONLY when an operator
+  explicitly sets a hard cap (`LOKI_SCOPE_MAX_FILES` / `LOKI_SCOPE_MAX_NET_LINES`)
+  and it is exceeded. Critically, the record NEVER feeds verify_compute_verdict and
+  never emits a gate, so by default it CANNOT change the exit code or block a build
+  (zero friction regression, verified). Greenfield builds are byte-identical by
+  construction (the helper is reachable only via `loki verify`, never `loki start`).
+  Test: tests/test-verify-scope-record.sh (4/4).
+- **rank 7 -- deterministic setup-recipe writer (adoption-friction).** After a
+  verified runtime boot, `loki verify` now writes .loki/setup-recipe.json
+  {install, seed, env_keys, start, port, health_path} so later verify/e2e runs
+  replay the exact steps instead of re-detecting heuristically (Devin's saved-setup
+  pattern; the CONSUMER already existed). SECURITY: env_keys are variable NAMES
+  ONLY -- the writer never reads the value side of any env line, proven by a test
+  that plants a secret value and asserts it is absent from the recipe. A failed
+  boot writes no recipe. Test: tests/test-verify-setup-recipe.sh (3/3, incl. the
+  secret-leak assertion).
+- **rank 6 -- work-based engineering-hours estimate in proof.json
+  (adoption-friction).** proof.json gains a top-level `effort_estimate`
+  {hours, low, high, method, model, inputs_hash, calibrated, label,
+  estimator_version}. It is a work-based estimate (diff insertions/deletions +
+  files + tests + brief size), so two builds of different scope get materially
+  different hours (a 1-line tweak vs a full-stack feature differ by >3x -- the old
+  flat "iterations x 15min" gave both the same 30min). HONESTY: it FAILS OPEN to
+  the deterministic heuristic when no model is available (method="heuristic",
+  model=""), and method="llm" ONLY when an opt-in `LOKI_EFFORT_LLM=1` model call
+  actually returned a parseable number -- it never fabricates an LLM figure. Every
+  estimate is labeled `calibrated:false` ("uncalibrated") until a real
+  ground-truth calibration dataset exists (tracked follow-up). effort_estimate is
+  a TOP-LEVEL key, kept out of the facts block, so the LLM opinion can never leak
+  into the deterministic proof headline. inputs_hash is a sha256 over the canonical
+  inputs (recomputable from the written receipt) for auditability. The existing
+  `loki metrics` iterations-based report is unchanged. Test:
+  tests/test_effort_estimate.py (7/7); no proof-verify change needed (re-hashes the
+  whole dict; 50 proof pytests still pass).
+
 ## [7.114.0] - 2026-07-02
 
 ### Accuracy + speed moat batch (4 research-grounded items, RED/GREEN measured)
@@ -107,50 +154,3 @@ behavior change to any shipping `loki` command surface.
   a real JSON boolean `true` clears; strings, ints, null, and missing keys all
   block. Not over-blocking: the healing protocol's prescribed clearance path
   (`safe_to_remove:true`) is preserved, and heal-mode-off / non-matching frictions
-  stay byte-identical no-ops. RED/GREEN test: `tests/test-healing-friction-gate.sh`
-  (8/8; old gate allowed cases A and B, proven by reconstruction).
-- **Dashboard task-detail modal no longer crashes on a non-array field.** In
-  `loki-task-board.js` `_renderTaskDetailModal`, `acceptance_criteria` and
-  `context_files` used `|| []` with no type guard, so a string value (truthy)
-  reached `.map()` and threw "not a function", blanking the modal. Fix:
-  `Array.isArray(...)` guards, matching the existing `notes`/`logs` pattern.
-  Test: `dashboard-ui/tests/loki-task-board-modal-guard.node.test.mjs` (6/6;
-  3/6 fail against pre-fix).
-- **Memory retrieval no longer returns the same record twice.**
-  `memory/retrieval.py` `_progressive_retrieve` emitted the same memory id in both
-  the Layer-2 summary and Layer-3 detail passes. Fix: dedup by id, preferring the
-  fuller record; records without an id are preserved. Test:
-  `tests/test-memory-retrieval-wave6-bugs.py` (8/8).
-- **Dashboard WebSocket leak on project switch fixed** (+ disconnect no longer
-  defeated by async onclose). `loki-overview.js` / `loki-api-client.js`: adopting
-  a new client on project switch left the old socket open; `disconnect()` fired
-  `onclose` asynchronously which then re-opened via `_scheduleReconnect`. Fix:
-  close the old client before adopting the new one; add an `_intentionalClose`
-  flag so a deliberate disconnect is not reconnected. Test:
-  `dashboard-ui/tests/loki-ws-leak-reconnect.node.test.mjs` (3/3).
-
-All four independently reproduced and RED/GREEN-verified; council 3-of-3 APPROVE
-(2 Opus + 1 Sonnet, reviewers ran the tests). No behavior change to any shipping
-`loki` command; no trust core / evidence gate touched.
-
-## [7.112.0] - 2026-07-02
-
-### HLW-5: shareable "Verified by Loki" Evidence Receipt badge (now honest)
-
-- **`loki proof share <id>` now actually prints the badge** it was documented
-  to print in v7.100.0 (the CHANGELOG described it, but only the gist URL ever
-  printed -- the badge was never implemented). After publishing, the share path
-  now also prints a copy-paste markdown badge linked to the shared gist/hosted
-  URL. New `loki proof badge <id>` subcommand prints the same badge without
-  publishing (for pasting into a README/PR/post).
-- **DISPLAY-ONLY, anti-fake-green.** The badge's color and text derive ONLY from
-  the receipt's `honesty.headline`, read from the SAME redacted `proof.json` the
-  share path uses: `VERIFIED` -> green "Verified by Loki", `VERIFIED WITH GAPS`
-  -> amber "Verified with gaps", `NOT VERIFIED` -> red "Not verified". An absent,
-  empty, or unrecognized headline prints an honest "no badge" note -- never a
-  fabricated green. Green is reachable ONLY from the exact string `VERIFIED`.
-  This is additive and does not touch the trust core or any evidence gate.
-- Implemented on the Bun route (`loki-ts/src/commands/proof.ts`), the live route
-  when bun is installed. The `LOKI_LEGACY_BASH=1` bash route ALSO prints a
-  "Verified by Loki" share badge (autonomy/loki), so both routes carry the badge
-  on `loki proof share`. Both render a VERIFIED headline GREEN; the routes differ
