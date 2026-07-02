@@ -15,6 +15,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.111.0] - 2026-07-02
+
+### Trust-core fixes (bug-hunt wave 3) + honesty relabel of the proof non-forgeability claim
+
+Wave-3 adversarial bug-hunt found two HIGH trust-core bugs and a CRITICAL honesty defect.
+Each fix ships with a RED/GREEN regression test.
+
+- FIX (HIGH, anti-sycophancy backstop was a silent no-op): in completion-council.sh the
+  Devil's-Advocate veto on a unanimous COMPLETE was captured as multi-line stdout (log lines
+  are echoed to stdout), so the exact-string compare `[ "$da_result" = "OVERRIDE_CONTINUE" ]`
+  NEVER matched. A DA that found a real blocking issue was ignored and the council approved
+  anyway. Now compares the LAST line (tail -n1), so the veto forces CONTINUE. Proven: OLD
+  stops despite a real veto, NEW continues (tests/test-da-veto.sh 9/0).
+- FIX (HIGH, Bun-route completion parity): the Bun runner's checkCompletionPromise ignored
+  the .loki/signals/COMPLETION_REQUESTED fallback that the prompt tells the model to use. For
+  degraded providers (Codex/Aider) that lack the MCP completion tool, that fallback is the ONLY
+  completion signal, so completion-by-claim was fully broken on the Bun route for them; all
+  providers wasted iterations. Now honored + consumed (both signals), matching bash.
+- HONESTY (CRITICAL relabel, NOT a forgery fix): the proof rail claimed in shipped code that
+  a green Evidence Receipt is "impossible to forge" / "a forger cannot turn green" /
+  "non-forgeable". That is FALSE on the unsigned local path: a forger who rewrites the facts,
+  flips the headline, and recomputes the hash passes proof-verify.py. All such claims are
+  removed (dashboard/server.py, proof-verify.py, proof-generator.py, autonomy/loki, proof.ts,
+  proof-pr.sh) and replaced with an accurate statement: the integrity hash proves
+  bytes-unedited-since-hashing and the git diff is re-derived, but on the UNSIGNED path the
+  generator is trusted; neutral non-forgeability requires the signed record (founder-gated).
+  DEFENSE-IN-DEPTH added (honestly labeled): proof-verify.py now re-derives the headline from
+  the recorded facts and reports headline_consistent + generator_trusted; an INCONSISTENT
+  forgery (headline says VERIFIED but facts say not_run) is caught and ok=false. A CONSISTENT
+  forger is NOT blocked (documented; needs the signed record). tests/test-proof-forgery-defense.sh 7/0.
+- FIX (MED security): GitHub fine-grained PATs (github_pat_...) leaked into proof.json diffs;
+  the redactor now masks them (tests/test-proof-pat-redaction.py).
+- FIX (LOW): stale claude-opus-4-7 runtime fallbacks -> claude-opus-4-8 (providers/cline.sh,
+  aider.sh); app-runner compose port-range parse now returns the first (published) port, not
+  the last; docker-compose.yml healthcheck start-period -> start_period (was rejected by Compose).
+
 ## [7.110.0] - 2026-07-01
 
 ### Bug-hunt wave 2: dashboard 500-hardening, MCP lsp-proxy HTTP fix, provider flag fixes
@@ -118,39 +154,3 @@ Annotate-before-act expectation ledger (loki verify):
 - A tamper-evident ledger of EXPECTED observable outcomes can be sealed before
   verification (.loki/expectations/<iter>.json), canonicalized + sha256-hashed the
   SAME way proof-generator.py hashes proof.json. At verify time each expectation is
-  compared to reality: a contradicted expectation -> High finding (BLOCKED); a
-  dropped/unexecuted one -> Medium finding (CONCERNS); an unevaluable one ->
-  inconclusive -> CONCERNS (never a false VERIFIED). The ledger hash is embedded in
-  evidence.json so an edited-after-the-fact expectation is detectable.
-- SCOPE (honest, PARTIAL): this ships the WRITE library/CLI + the verify-time
-  READ/COMPARE + tamper-hash embedding, with a full test suite. The run-loop wiring
-  that auto-writes predictions before each act, and deriving "observed" from real
-  execution (the strong reality-anchor that would make tamper-evidence adversary-proof
-  rather than casual-edit-proof), are tracked follow-ups. Opt-out:
-  LOKI_EXPECTATION_LEDGER=0. Absent ledger -> byte-identical to before.
-- Coverage: tests/test-expectation-ledger.sh (15 cases): met/contradicted/dropped/
-  unevaluable, tamper detection, canonical parity with proof-generator, absent-ledger
-  byte-identity, and opt-out.
-
-## [7.107.0] - 2026-07-01
-
-### Hardening + latent crash fix: loki mcp --transport http (loopback bind + optional bearer auth)
-
-The HTTP transport path for `loki mcp --transport http` was fixed and hardened.
-
-- FIX (latent crash): the previous `mcp.run(transport='http', port=...)` call could never
-  work: FastMCP's run() has no 'http' transport literal (only stdio/sse/streamable-http) and
-  takes no port keyword, so the http branch raised TypeError/ValueError. The command now runs
-  via a supported path (streamable_http_app served by uvicorn), so `loki mcp --transport http`
-  actually starts.
-- HARDENING (explicit loopback bind): the server binds 127.0.0.1 explicitly (never an implicit
-  default, never 0.0.0.0), so a future SDK default change cannot silently widen the bind.
-- HARDENING (optional bearer auth): when LOKI_MCP_AUTH_TOKEN is set, every HTTP request must
-  carry a matching `Authorization: Bearer <token>` or it is rejected 401 (constant-time compare
-  via hmac.compare_digest, with WWW-Authenticate: Bearer). When the env var is unset or empty,
-  NO auth middleware is installed, so the request path is the plain unauthenticated behavior.
-- The default stdio transport path is untouched.
-- Coverage: tests/mcp/test_http_auth.py (6 tests) + tests/test-mcp-http-auth.sh (boots a real
-  server, verifies the 127.0.0.1 bind via lsof and the full no-bearer/wrong-bearer/correct-bearer/
-  token-unset 401/200 matrix, including a real MCP initialize handshake that proves the middleware
-  does not break the Streamable-HTTP lifespan/session manager).
