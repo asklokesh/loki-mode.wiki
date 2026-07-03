@@ -11,6 +11,68 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.121.0
+
+### Trust / accuracy (#142 -- the real #124 non-convergence driver)
+- **fix(engine): checklist `grep_codebase` now speaks ERE (`grep -E`), so
+  LLM-emitted patterns stop erroring and blocking correct builds.** The checklist
+  verifier ran grep in its BRE default. LLM-emitted patterns are ERE/PCRE-flavored
+  (`app\.get\('/api/tasks'`, `router.get\('/tasks'|router.get\("/tasks"`,
+  `base62|BASE62`), where an escaped `\(` is a BRE group-open and `|` is a literal:
+  grep ERRORED (rc>=2, e.g. macOS ugrep/BSD grep "parentheses not balanced") and the
+  code collapsed BOTH not-found (rc=1) AND error (rc>=2) to `passed=False`. Result:
+  genuinely-present, tested, curl-verified endpoints read checklist `failing` -> the
+  completion-council hard gate `critical_checklist_failures` blocked a CORRECT build
+  for iterations until it TIMED OUT. Observed live on the `web-app-e2e` build
+  (cdbbb5af): 3 endpoints present at src/app.js:38/42/59, gate blocked at iteration 9.
+  A FAKE-RED (validated work reads failing) -- the founder's "no progress" class.
+- **Fix:** primary grep runs `-E` (ERE) so `\(` is a literal paren and `.` `*` `+`
+  `|` keep regex meaning; rc==0 -> True, rc==1 -> honest False (a genuinely-absent
+  endpoint still blocks -- moat intact). If a pattern still errors even under `-E`, a
+  fixed-string (`grep -F`) retry recovers a real match to True; anything else
+  (literal-absent or double-error) is INCONCLUSIVE (`None` -> checklist `pending`,
+  never a hard False), because once `-E` fails to parse, an escape-stripped literal
+  cannot distinguish "present via a quantifier" from "absent". No fake-green: `None`
+  is `pending`, never counted `verified`.
+- **Measured before/after (function-extraction on the real cdbbb5af workspace):**
+  the 3 critical checklist items go grep `Found in 0 file(s)`/failing ->
+  `Found in 1 file(s)`; replaying the exact council gate logic flips BLOCK (3 critical
+  failing) -> PASS (0 failing). The build that timed out clears the gate. Full suite
+  1642 passed; council APPROVE (chain-to-green verified, no fake-green/fake-RED, ERE
+  dialect audit clean).
+- **fix(engine): `tests_pass` is runner-agnostic -- runs the project's OWN declared
+  test command instead of hardcoding `npx jest`.** The verifier ran `npx jest` for any
+  package.json project. cdbbb5af declares `"test":"vitest run"` (vitest installed, jest
+  NOT): `npx jest` either errored on jest's drifted `--testPathPattern` flag or tried to
+  FETCH jest and timed out -> a genuinely-passing 26/26 vitest suite read False/None
+  ("tests not run") -> the item never reached `verified`. Fix: read `package.json`
+  `scripts.test` and run it via `npm test` (the runner the build actually chose --
+  vitest/jest/mocha/node:test/ava), same list-form + shell=False + cwd posture (the
+  engine already ran this exact command to build the workspace). Model-/complexity-
+  agnostic by construction. Anti-fake-green gate preserved and widened: a required
+  `tests_pass` still FAILS on a no-test run (jest "No tests found", vitest "No test files
+  found", pytest exit 5) so a suite that runs zero tests never reads green; couldn't-run
+  (timeout/not-found/no-scripts.test) -> inconclusive None, ran-and-failed -> False,
+  ran-and-passed-with-tests -> True (same None-vs-False moat as grep).
+- **fix(engine): `file_exists`/`file_contains` accept the LLM-emitted path under `path`,
+  `target`, OR `file`.** The checklist is LLM-authored (generated_from a PRD), so the
+  field name is not pinnable. A valid `file_exists` carrying `target:"package.json"` (no
+  `path`) raised "Invalid path characters: ''" -> None -> the item stuck `pending`. Alias
+  the variants so a real check on a present file verifies. (This is the REAL instance of
+  the target-vs-path class; the earlier #141 self-report of it was a hallucination against
+  a checklist that used `path` -- verified here against the actual on-disk `target` schema.)
+- **Measured (function-extraction on real cdbbb5af, all 3 fixes):** the build goes from
+  TIMED OUT (grep-error hard-block, 9 iterations) to CONVERGING -- checklist gate BLOCK
+  (3 critical failing) -> PASS (0 failing), verified items 1/11 -> 4/11. Full suite 1645
+  passed. HONEST scope: this makes the build converge to "Working, with gaps"; it does NOT
+  yet yield a green "Verified" card -- the deterministic headline (proof-generator.py
+  `_compute_headline`) requires the Evidence Receipt axes (tests+build+security captured,
+  no degraded), which remain the separate Evidence Receipt phases 2/3/4 work. The 7
+  still-pending items are prose-only `tests_pass` (no runner signal) and a `manual_curl`
+  check the verifier does not implement -- both correctly stay inconclusive (None), never
+  faked green; implementing behavioral `manual_curl` (run the app, hit the endpoint) is
+  the next rock.
+
 ## v7.120.0
 
 ### Trust / accuracy (#139)
@@ -92,65 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## v7.117.2
 
-### Build speed + trust (measured; RED/GREEN gated)
-- **fix(engine): skip the architecture-doc suite for simple-tier builds (F52 generator+gate).**
-  A trivial CLI was generating a 9-file architecture suite (~270s of agentic `loki docs
-  generate` burn). `auto_generate_docs_if_needed` and the doc-coverage gate now honor
-  DETECTED_COMPLEXITY: simple -> README + USAGE only; standard/complex keep the full suite.
-  MEASURED on a real build: docs 9 -> 3, ~450s -> 250s (~45% faster), verdict UNCHANGED
-  (VERIFIED WITH GAPS both, zero accuracy cost). test-doc-scope-generator.sh 6/6; parity
-  test still 12/12 (DOC_SCOPE prompt strings unchanged).
-- **chore(hooks): pre-push identity guard.** Aborts a github.com push unless the repo identity
-  is asklokesh <lokeshmure@live.com> (github.disney.com/murel002 exempt). Prevents the Disney
-  identity leaking onto github.com. Skippable with PRE_PUSH_SKIP=1.
-
-## [Unreleased]
-
-(none)
-
-## [7.117.1] - 2026-07-02
-
-### Fixed
-
-- **CI: fix ShellCheck RED on completion-council.sh and test-heal-assess-readiness.sh.**
-  `autonomy/completion-council.sh` lines 1768-1774: a `python3 -c "..."` invocation
-  had Python comment lines containing literal double-quotes (`pass:"inconclusive"`,
-  `status:"no_tests_run"`, `runner=="none"`). Those unescaped `"` prematurely closed
-  the shell double-quoted string, causing SC2140 + SC1078 warnings that failed the
-  CI ShellCheck gate. Fixed by converting the invocation to a quoted heredoc
-  (`python3 <<'PYEOF' ... PYEOF`) which makes ALL inner quotes safe. Behavior is
-  identical: zero-test INCONCLUSIVE routing (anti-fake-green, #82) is preserved.
-  `tests/test-heal-assess-readiness.sh` lines 100 and 240: `cd "$FIX"` inside
-  subshells lacked `|| exit 1`, triggering SC2164. Fixed inline.
-  Non-regression verified: 5 test cases (pass:true/PASS, pass:false/FAIL,
-  pass:"inconclusive"+status:"no_tests_run"/INCONCLUSIVE, runner=="none"/PASS,
-  malformed-JSON/INCONCLUSIVE) all produce outputs identical to pre-fix baseline.
-
-## [7.117.0] - 2026-07-02
-
-### Trust + adoption batch (zero-test hardening + rank 13; RED/GREEN, council-gated)
-
-- **Anti-fake-green: a runner that executed ZERO tests now records INCONCLUSIVE,
-  not pass.** Completing the v7.116 node --test arc: a `*.test.js` with no `test()`
-  calls (node --test exits 0, "# tests 0") and `jest --passWithNoTests` with no
-  suites previously recorded pass:true / passed_count:0 -- a mini fake-green.
-  Fixed across ALL runners in BOTH the recording paths (autonomy/run.sh in-loop
-  test gate + autonomy/verify.sh) AND the READING path (autonomy/completion-council.sh
-  evidence gate): a real runner that ran zero tests records
-  {pass:"inconclusive", status:"no_tests_run"}, and the completion gate routes
-  that to INCONCLUSIVE (pass-through, NOT affirmative green, NOT a block) rather
-  than counting the string as pass. A real test file with >=1 passing test still
-  records pass (unchanged); a failing suite still blocks (unchanged). This is a
-  shipping-contract change (a repo with jest --passWithNoTests and no tests goes
-  from VERIFIED to inconclusive -- intended, honest, source_without_runnable_tests).
-  Tests: tests/test-zero-test-inconclusive.sh (13/13) + Case 8 in
-  test-evidence-gate-no-tests.sh (29/29; a targeted revert of only the gate proves
-  the gate fix is load-bearing).
-- **rank 13 -- `loki heal --assess` read-only modernization readiness triage.** A
-  new read-only subcommand that scans a codebase and emits a readiness report:
-  LOC / language mix, technical-debt signals, maintenance-risk indicators, a
-  modernization maturity-level placement, and ranked candidate targets with
-  rationale -- all from real deterministic scans (never fabricated numbers).
-  Proven READ-ONLY: `git status` stays clean and no .loki dir is created in the
-  target after --assess. Test: tests/test-heal-assess-readiness.sh (9/9, incl. the
-  read-only assertion).
