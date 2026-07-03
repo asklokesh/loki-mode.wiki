@@ -15,6 +15,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 (none)
 
+## [7.117.1] - 2026-07-02
+
+### Fixed
+
+- **CI: fix ShellCheck RED on completion-council.sh and test-heal-assess-readiness.sh.**
+  `autonomy/completion-council.sh` lines 1768-1774: a `python3 -c "..."` invocation
+  had Python comment lines containing literal double-quotes (`pass:"inconclusive"`,
+  `status:"no_tests_run"`, `runner=="none"`). Those unescaped `"` prematurely closed
+  the shell double-quoted string, causing SC2140 + SC1078 warnings that failed the
+  CI ShellCheck gate. Fixed by converting the invocation to a quoted heredoc
+  (`python3 <<'PYEOF' ... PYEOF`) which makes ALL inner quotes safe. Behavior is
+  identical: zero-test INCONCLUSIVE routing (anti-fake-green, #82) is preserved.
+  `tests/test-heal-assess-readiness.sh` lines 100 and 240: `cd "$FIX"` inside
+  subshells lacked `|| exit 1`, triggering SC2164. Fixed inline.
+  Non-regression verified: 5 test cases (pass:true/PASS, pass:false/FAIL,
+  pass:"inconclusive"+status:"no_tests_run"/INCONCLUSIVE, runner=="none"/PASS,
+  malformed-JSON/INCONCLUSIVE) all produce outputs identical to pre-fix baseline.
+
 ## [7.117.0] - 2026-07-02
 
 ### Trust + adoption batch (zero-test hardening + rank 13; RED/GREEN, council-gated)
@@ -136,21 +154,3 @@ AND local-ci.sh. All three are bash/python-only (no loki-ts mirror exists for
   estimate is labeled `calibrated:false` ("uncalibrated") until a real
   ground-truth calibration dataset exists (tracked follow-up). effort_estimate is
   a TOP-LEVEL key, kept out of the facts block, so the LLM opinion can never leak
-  into the deterministic proof headline. inputs_hash is a sha256 over the canonical
-  inputs (recomputable from the written receipt) for auditability. The existing
-  `loki metrics` iterations-based report is unchanged. Test:
-  tests/test_effort_estimate.py (7/7); no proof-verify change needed (re-hashes the
-  whole dict; 50 proof pytests still pass).
-
-## [7.114.0] - 2026-07-02
-
-### Accuracy + speed moat batch (4 research-grounded items, RED/GREEN measured)
-
-Driven from docs/research-2026-07/gap-analysis-backlog.json (ranks 2, 8, 9, 15).
-Each built in an isolated worktree, proven with a fixture RED/GREEN test, parity-locked
-with the loki-ts runner where a mirror exists, and gated by a full 3-reviewer council.
-No trust-core gate weakened; the deterministic evidence gate and anti-sycophancy
-devil's-advocate remain authoritative.
-
-- **rank 15 -- council convergence floor (speed).** For the convergence-detection
-  path ONLY (a run with NO explicit completion claim), the council may now evaluate
