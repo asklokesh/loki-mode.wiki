@@ -11,6 +11,38 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.119.0
+
+### Trust / Evidence Receipt honesty (#47)
+- **feat(engine): honest build applicability -- N/A is not a gap.** The Evidence Receipt
+  showed "Build: not run" on EVERY build, dragging the headline to "Working, with gaps" even
+  when tests and security genuinely passed. A sophisticated user read that and concluded
+  nothing was validated. Root cause (systemic, every build, every customer): `build-results.json`
+  had NO writer, so `facts.build` was permanently `not_run` and counted as a gap by
+  `_compute_degraded`.
+  - New `run.sh enforce_build_check()` -- the missing writer, a sibling to
+    enforce_static_analysis/run_secure_scan. Detects the stack's build command (npm/go/cargo);
+    if one exists it RUNS the build (verified/failed -- a real gap stays a gap); if the stack
+    genuinely has no build step it records `applicable:false` (status `not_applicable`), an
+    honest N/A that is NOT a gap.
+  - ANTI-FAKE-GREEN (INVERTED, after 3 council rounds each caught a fake-green hole in a
+    leaky allowlist): `not_run` (honest gap) is the SAFE CATCH-ALL; `not_applicable` (N/A)
+    fires ONLY on a POSITIVE proof-of-no-build -- a package.json present with NO build-ish
+    script and no build-tool devDep (the founder's CLI). ANY project without that positive
+    signal -- a foreign build manifest (Make/Maven/Gradle/.NET/autotools/meson/bazel), a
+    build-ish npm script, OR no package.json at all (Zig, bare C, anything unenumerated) --
+    stays `not_run`. This fixes the whole CLASS: a forgotten stack fails in the HONEST
+    direction (under-claim), never fake-green. Pinned by test-build-check-applicability.sh
+    (23/23, incl. the exact stacks 3 council rounds found). A build that FAILED stays
+    NOT VERIFIED (the mirror-image guard). Known bounded edge (documented, non-blocking): a
+    polyglot repo with a no-build package.json co-present with an unlisted foreign manifest.
+  - COST-SAFE: detection is always cheap; build EXECUTION runs AT MOST ONCE per build run
+    (freshness marker), never every iteration. `LOKI_BUILD_CHECK=0` opts out.
+  - Companion (autonomi-saas SPA): renders `not_applicable` as "N/A - no build step" (neutral
+    tier), not the alarming "not run".
+  - Tests: 4 new proof-generator cases, non-vacuous (the N/A case fails on old code); existing
+    40 stay green (44/44). Writer proven by function-extraction on 3 real scratch repos.
+
 ## v7.118.0
 
 ### Build speed (measured before/after on a real SaaS build)
@@ -122,35 +154,3 @@ defects that no fixture caught. Both are fixed here with RED/GREEN tests.
 - **TRUST DEFECT: passing tests were recorded as `tests: not_run`, so
   genuinely-correct, fully-tested work got a NOT VERIFIED headline (false
   negative).** The test-runner detection did not recognize Node's built-in
-  `node --test` runner (stable since Node 18, runs `*.test.{js,mjs,cjs}` with
-  zero config and NO package.json). A deliverable of slug.js + slug.test.js
-  (9/9 passing) fell through to `runner:none / status:not_run /
-  verification_gap:source_without_tests`, so the proof honestly derived NOT
-  VERIFIED -- a false negative that is as corrosive to a trust-as-product engine
-  as fake-green. The detection lives in BOTH paths (the in-loop test gate in
-  autonomy/run.sh AND the `loki verify` gate in autonomy/verify.sh); both are
-  now fixed. A `node --test` branch was added as a FALLBACK below every explicit
-  path (a package.json declaring vitest/jest/mocha still selects that runner):
-  it fires only when `node` is on PATH and matching test files exist, records
-  the REAL result (runner="node-test", pass from exit code, parsed counts), and
-  a FAILING suite records pass:false (never swallowed). Source without test
-  files still records source_without_tests (no over-fire); no node still falls
-  through to the honest inconclusive path (never fabricates a pass). Test:
-  tests/test-node-test-detection.sh (9/9 incl. both-paths + failing-honesty +
-  jest-no-regression cases).
-- **BUG: double-`.loki` path when writing the COMPLETED / orchestrator state
-  markers.** `autonomy/loki` sets `LOKI_DIR="${LOKI_DIR:-.loki}"`, and two sites
-  in autonomy/run.sh defined `loki_dir` with the `/.loki` OUTSIDE the `:-`
-  default (`"${LOKI_DIR:-${TARGET_DIR:-.}}/.loki"`), so a set LOKI_DIR of `.loki`
-  became `.loki/.loki` -- the build failed with
-  `.loki/.loki/COMPLETED: No such file or directory`. Both sites
-  (`_advance_current_phase` + `main`) are corrected to the sibling form
-  `"${LOKI_DIR:-${TARGET_DIR:-.}/.loki}"` (the `/.loki` inside the default), so a
-  set LOKI_DIR is used as-is. Behavior when LOKI_DIR is unset is unchanged. An
-  exhaustive repo-wide audit confirms these were the only two buggy sites. Test:
-  tests/test-loki-dir-double-path.sh (11/11).
-
-Both tests are wired into run-all-tests.sh + local-ci.sh. No behavior change to
-any shipping command surface beyond correctly recording a Node test run and
-writing the marker to the right path.
-
