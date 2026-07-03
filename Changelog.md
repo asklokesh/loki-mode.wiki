@@ -11,6 +11,11 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.121.2
+
+### Docs (non-functional)
+- **docs: refresh all user-facing markdown to v7.121.x and collapse advanced sections.** README now states the current release, describes the honest checklist verifier (ERE grep, runner-agnostic tests_pass, inconclusive-never-false, "rc==0 alone is not a pass"), and folds deep material (runtime + internal architecture, receipt-verification) behind <details> collapsibles so everyday developers see a crisp top and advanced readers can expand. Install/upgrade guides (INSTALLATION, SETUP, DOCKER_README, alternative-installations) updated to v7.121.x with Node 22 LTS noted; wiki (Quality-Gates, Completion-Council, Changelog, Contributing) refreshed. 8 stale "current version" strings fixed; all <details> balanced; no code changed; no fabricated claims (every trust-layer statement is grep-confirmable in autonomy/checklist-verify.py). Verified by a docs review pass.
+
 ## v7.121.1
 
 ### Trust / accuracy (patch on v7.121.0 -- close a tests_pass fake-green)
@@ -149,8 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **fix(council): tier-aware MIN_ITERATIONS floor -- simple builds converge at iteration 1,
   not a forced 3 (#122).** A small invoice app was FORCED through ~2 idle iterations (~15min)
   before the council could approve, a top cause of 28-minute timeouts. `_council_effective_min_iter()`
-  resolves the floor from DETECTED_COMPLEXITY (explicit env override wins; simple->1; else 3).
-  Accuracy-preserving: the floor only stops FORCING more iterations after done-is-claimed -- every
-  gate (evidence, council, provenance, boot smoke, devil's advocate) still runs. MEASURED on a real
-  build through the deployed stack: 28m52s+timed_out -> 8m25s+passed (3.4x), gates+council still ran,
-  app 15/15 tests pass. test-council-convergence-floor.sh 24/24.
