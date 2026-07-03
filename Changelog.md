@@ -11,6 +11,20 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.117.2
+
+### Build speed + trust (measured; RED/GREEN gated)
+- **fix(engine): skip the architecture-doc suite for simple-tier builds (F52 generator+gate).**
+  A trivial CLI was generating a 9-file architecture suite (~270s of agentic `loki docs
+  generate` burn). `auto_generate_docs_if_needed` and the doc-coverage gate now honor
+  DETECTED_COMPLEXITY: simple -> README + USAGE only; standard/complex keep the full suite.
+  MEASURED on a real build: docs 9 -> 3, ~450s -> 250s (~45% faster), verdict UNCHANGED
+  (VERIFIED WITH GAPS both, zero accuracy cost). test-doc-scope-generator.sh 6/6; parity
+  test still 12/12 (DOC_SCOPE prompt strings unchanged).
+- **chore(hooks): pre-push identity guard.** Aborts a github.com push unless the repo identity
+  is asklokesh <lokeshmure@live.com> (github.disney.com/murel002 exempt). Prevents the Disney
+  identity leaking onto github.com. Skippable with PRE_PUSH_SKIP=1.
+
 ## [Unreleased]
 
 (none)
@@ -140,17 +154,3 @@ AND local-ci.sh. All three are bash/python-only (no loki-ts mirror exists for
   ONLY -- the writer never reads the value side of any env line, proven by a test
   that plants a secret value and asserts it is absent from the recipe. A failed
   boot writes no recipe. Test: tests/test-verify-setup-recipe.sh (3/3, incl. the
-  secret-leak assertion).
-- **rank 6 -- work-based engineering-hours estimate in proof.json
-  (adoption-friction).** proof.json gains a top-level `effort_estimate`
-  {hours, low, high, method, model, inputs_hash, calibrated, label,
-  estimator_version}. It is a work-based estimate (diff insertions/deletions +
-  files + tests + brief size), so two builds of different scope get materially
-  different hours (a 1-line tweak vs a full-stack feature differ by >3x -- the old
-  flat "iterations x 15min" gave both the same 30min). HONESTY: it FAILS OPEN to
-  the deterministic heuristic when no model is available (method="heuristic",
-  model=""), and method="llm" ONLY when an opt-in `LOKI_EFFORT_LLM=1` model call
-  actually returned a parseable number -- it never fabricates an LLM figure. Every
-  estimate is labeled `calibrated:false` ("uncalibrated") until a real
-  ground-truth calibration dataset exists (tracked follow-up). effort_estimate is
-  a TOP-LEVEL key, kept out of the facts block, so the LLM opinion can never leak
