@@ -11,6 +11,26 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.120.0
+
+### Trust / accuracy (#139)
+- **fix(engine): detect + run root-level Python `test_*.py` so validated work reads
+  verified.** A Python CLI with a ROOT-LEVEL `test_invoice_cli.py` (no `tests/` dir, no
+  config) had its genuinely-passing 16-test suite read as "tests not run" ->
+  "VERIFIED WITH GAPS" -- the founder's exact false-negative class (validated work reads
+  unvalidated), hitting every Python build of that shape. Fixed in BOTH mirrors (run.sh
+  `enforce_test_coverage` + verify.sh `verify_gate_tests`):
+  - Detection now sees a shallow root-level `test_*.py`/`*_test.py` (was config-or-tests/
+    -dir only).
+  - When pytest is absent, falls back to `python3 -m unittest discover` (stdlib, zero
+    deps) so a real unittest suite is VERIFIED, mirroring pytest's exact recording path.
+  - ANTI-FAKE-GREEN: a zero-discovery unittest run ("Ran 0 tests"/"NO TESTS RAN") is
+    inconclusive, never a pass (new `unittest` case in both zero-test guards). A failing
+    suite -> failed.
+  - Pinned by `test-python-test-detection.sh` (7/7, non-vacuous), 44/44 proof-generator
+    unchanged, receipt-flip proven end-to-end. Known bounded edge (documented): the
+    fallback's `-p test_*.py` does not match a `*_test.py` naming with pytest absent.
+
 ## v7.119.0
 
 ### Trust / Evidence Receipt honesty (#47)
@@ -134,23 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Proven READ-ONLY: `git status` stays clean and no .loki dir is created in the
   target after --assess. Test: tests/test-heal-assess-readiness.sh (9/9, incl. the
   read-only assertion).
-
-Both tests wired into run-all-tests.sh + local-ci.sh. The zero-test verdict-path
-change was confirmed by a live calibration of the shipped artifact: a real repo
-with a `*.test.js` containing zero `test()` calls recorded runner:node-test,
-status:inconclusive ("runner ran but executed zero tests"), verdict CONCERNS -- no
-fake-green. Reviewed by a 3-reviewer council; a third item (grill-report wiring)
-was deferred because it widened the surface of a separate, pre-existing no-HITL
-hang on spec-internal contradictions.
-
-## [7.116.0] - 2026-07-02
-
-### Trust-core fixes surfaced by a live calibration build (RED/GREEN, council-gated)
-
-A real bounded engine build (the shipped v7.115 artifact against a 3-item PRD)
-produced a genuinely-working, fully-tested deliverable, and surfaced two real
-defects that no fixture caught. Both are fixed here with RED/GREEN tests.
-
-- **TRUST DEFECT: passing tests were recorded as `tests: not_run`, so
-  genuinely-correct, fully-tested work got a NOT VERIFIED headline (false
-  negative).** The test-runner detection did not recognize Node's built-in
