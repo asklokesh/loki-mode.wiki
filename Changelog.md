@@ -11,6 +11,38 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.121.4
+
+### Fixed: static_analysis falsely gapped on React/JSX apps (two bugs)
+
+The static_analysis axis read as a gap on real React builds for two independent
+reasons, both fixed with corpus-first extraction proof (no engine build from the
+worktree). This closes the static_analysis half of a "Working, with gaps" card;
+it does NOT green a card whose Tests axis is still not_run (an app with no test
+command remains an honest gap -- unchanged, founder-gated).
+
+- **JSX false-positives (the visible driver).** `enforce_static_analysis`
+  (`autonomy/run.sh`) routed `.jsx` files into a per-file `node --check`, which
+  cannot parse JSX (`ERR_UNKNOWN_FILE_EXTENSION`) and flagged EVERY React
+  component as a "Syntax error" (observed: 11 false findings on one landing
+  build). `.jsx` now routes to the JSX-capable tsc/bun path like `.tsx`, and is
+  included in tsconfig project-mode detection.
+- **The gate now ADDITIVELY runs the app's OWN linter.** When `package.json`
+  declares a `lint` script (oxlint / biome / eslint -- increasingly the default
+  scaffold, which the eslint-config probe did not recognize), the gate runs
+  `npm run lint`. This is additive: the type/syntax check still runs, so a TS
+  app's type errors are never silenced by a passing lint. A missing linter
+  (rc 127) is an honest skip, never a false finding.
+- **Collector misread the marker.** `proof-generator.py:_collect_quality_gates`
+  read `"passed"`/`"status"`, but the marker writes `"pass"` (bool), so a real
+  failing result collapsed to `not_run` (understating a failure as "did not
+  run"). The collector now reads `"pass"` too; an absent outcome key still
+  stays `not_run` (never fabricated passed).
+
+Tests: `tests/test-static-analysis-languages.sh` (+ JSX / oxlint / additive /
+missing-linter cases), `tests/test_proof_generator.py` (+ marker->gate-status
+chain). Both suites green.
+
 ## v7.121.3
 
 ### Fix (app-runner: static sites get a live preview + health check)
@@ -122,35 +154,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     fallback's `-p test_*.py` does not match a `*_test.py` naming with pytest absent.
 
 ## v7.119.0
-
-### Trust / Evidence Receipt honesty (#47)
-- **feat(engine): honest build applicability -- N/A is not a gap.** The Evidence Receipt
-  showed "Build: not run" on EVERY build, dragging the headline to "Working, with gaps" even
-  when tests and security genuinely passed. A sophisticated user read that and concluded
-  nothing was validated. Root cause (systemic, every build, every customer): `build-results.json`
-  had NO writer, so `facts.build` was permanently `not_run` and counted as a gap by
-  `_compute_degraded`.
-  - New `run.sh enforce_build_check()` -- the missing writer, a sibling to
-    enforce_static_analysis/run_secure_scan. Detects the stack's build command (npm/go/cargo);
-    if one exists it RUNS the build (verified/failed -- a real gap stays a gap); if the stack
-    genuinely has no build step it records `applicable:false` (status `not_applicable`), an
-    honest N/A that is NOT a gap.
-  - ANTI-FAKE-GREEN (INVERTED, after 3 council rounds each caught a fake-green hole in a
-    leaky allowlist): `not_run` (honest gap) is the SAFE CATCH-ALL; `not_applicable` (N/A)
-    fires ONLY on a POSITIVE proof-of-no-build -- a package.json present with NO build-ish
-    script and no build-tool devDep (the founder's CLI). ANY project without that positive
-    signal -- a foreign build manifest (Make/Maven/Gradle/.NET/autotools/meson/bazel), a
-    build-ish npm script, OR no package.json at all (Zig, bare C, anything unenumerated) --
-    stays `not_run`. This fixes the whole CLASS: a forgotten stack fails in the HONEST
-    direction (under-claim), never fake-green. Pinned by test-build-check-applicability.sh
-    (23/23, incl. the exact stacks 3 council rounds found). A build that FAILED stays
-    NOT VERIFIED (the mirror-image guard). Known bounded edge (documented, non-blocking): a
-    polyglot repo with a no-build package.json co-present with an unlisted foreign manifest.
-  - COST-SAFE: detection is always cheap; build EXECUTION runs AT MOST ONCE per build run
-    (freshness marker), never every iteration. `LOKI_BUILD_CHECK=0` opts out.
-  - Companion (autonomi-saas SPA): renders `not_applicable` as "N/A - no build step" (neutral
-    tier), not the alarming "not run".
-  - Tests: 4 new proof-generator cases, non-vacuous (the N/A case fails on old code); existing
-    40 stay green (44/44). Writer proven by function-extraction on 3 real scratch repos.
-
-## v7.118.0
