@@ -11,6 +11,17 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.121.5
+
+### Chore: keep non-public scratch out of the CLI repo
+
+Added `.gitignore` rules so internal/local-only material never ships to users or
+npm: the Codex provider scratch (`.codex/`, `AGENTS.md`), harness scratch
+(`.loki-verify/`, `.claude/launch.json`, `tmp/`), generated per-build output docs
+(`HANDOFF.md`), internal strategy / roadmap / MOAT specs, and build/test/e2e
+output plus screenshots under `artifacts/`. Curated artifacts can still be
+force-added when genuinely meant to ship. No runtime, CLI, or API change.
+
 ## v7.121.4
 
 ### Fixed: static_analysis falsely gapped on React/JSX apps (two bugs)
@@ -143,14 +154,3 @@ chain). Both suites green.
   unvalidated), hitting every Python build of that shape. Fixed in BOTH mirrors (run.sh
   `enforce_test_coverage` + verify.sh `verify_gate_tests`):
   - Detection now sees a shallow root-level `test_*.py`/`*_test.py` (was config-or-tests/
-    -dir only).
-  - When pytest is absent, falls back to `python3 -m unittest discover` (stdlib, zero
-    deps) so a real unittest suite is VERIFIED, mirroring pytest's exact recording path.
-  - ANTI-FAKE-GREEN: a zero-discovery unittest run ("Ran 0 tests"/"NO TESTS RAN") is
-    inconclusive, never a pass (new `unittest` case in both zero-test guards). A failing
-    suite -> failed.
-  - Pinned by `test-python-test-detection.sh` (7/7, non-vacuous), 44/44 proof-generator
-    unchanged, receipt-flip proven end-to-end. Known bounded edge (documented): the
-    fallback's `-p test_*.py` does not match a `*_test.py` naming with pytest absent.
-
-## v7.119.0
