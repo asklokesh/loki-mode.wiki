@@ -11,6 +11,22 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.121.7
+
+### Fixed: Docker image build (Node 24 LTS + native Claude Code installer)
+
+The v7.121.6 Docker publish failed on two independent ecosystem shifts, not a
+Loki change: (1) `npm install -g npm@latest` now pulls npm@12, which requires
+Node >=22.22.2/24.15.0/26 -- but the base image was on Node 20 (EOL 2026-03),
+giving EBADENGINE. Bumped the NodeSource repo to Node 24.x (current Active LTS) in
+both Dockerfile and Dockerfile.sandbox so latest npm works. (2) `@anthropic-ai/
+claude-code` now ships its runtime via a per-platform OPTIONAL npm dependency +
+postinstall link, which fails in the hardened build ("claude native binary not
+installed"). Switched to the documented recommended native installer
+(`curl https://claude.ai/install.sh | bash -s stable`), which places the same
+binary directly. Verified with a full local multi-stage build (Node 24.18.0,
+Claude Code 2.1.197 installed, image built clean). No runtime/CLI behavior change.
+
 ## v7.121.6
 
 ### Fixed: REST API provider set now matches actual support (claude/codex/cline/aider)
@@ -138,19 +154,3 @@ chain). Both suites green.
   found", pytest exit 5) so a suite that runs zero tests never reads green; couldn't-run
   (timeout/not-found/no-scripts.test) -> inconclusive None, ran-and-failed -> False,
   ran-and-passed-with-tests -> True (same None-vs-False moat as grep).
-- **fix(engine): `file_exists`/`file_contains` accept the LLM-emitted path under `path`,
-  `target`, OR `file`.** The checklist is LLM-authored (generated_from a PRD), so the
-  field name is not pinnable. A valid `file_exists` carrying `target:"package.json"` (no
-  `path`) raised "Invalid path characters: ''" -> None -> the item stuck `pending`. Alias
-  the variants so a real check on a present file verifies. (This is the REAL instance of
-  the target-vs-path class; the earlier #141 self-report of it was a hallucination against
-  a checklist that used `path` -- verified here against the actual on-disk `target` schema.)
-- **Measured (function-extraction on real cdbbb5af, all 3 fixes):** the build goes from
-  TIMED OUT (grep-error hard-block, 9 iterations) to CONVERGING -- checklist gate BLOCK
-  (3 critical failing) -> PASS (0 failing), verified items 1/11 -> 4/11. Full suite 1645
-  passed. HONEST scope: this makes the build converge to "Working, with gaps"; it does NOT
-  yet yield a green "Verified" card -- the deterministic headline (proof-generator.py
-  `_compute_headline`) requires the Evidence Receipt axes (tests+build+security captured,
-  no degraded), which remain the separate Evidence Receipt phases 2/3/4 work. The 7
-  still-pending items are prose-only `tests_pass` (no runner signal) and a `manual_curl`
-  check the verifier does not implement -- both correctly stay inconclusive (None), never
