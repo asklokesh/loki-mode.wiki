@@ -11,6 +11,19 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.121.6
+
+### Fixed: REST API provider set now matches actual support (claude/codex/cline/aider)
+
+The HTTP/SSE REST API was the last surface still exposing the removed `gemini`
+provider (runtime deprecated v7.5.18) and omitting the real `cline` (Tier 2) and
+`aider` (Tier 3) providers. The server-side validator actively rejected valid
+`cline`/`aider` build requests and accepted a dead `gemini` one. Fixed across all
+six surfaces (server validator, session validation + preference signal, TS types
++ health object, health probe, client bridge, OpenAPI enums + health schema) so
+the provider set is `claude`, `codex`, `cline`, `aider` everywhere, matching
+`providers/*.sh` and the existing tests. No trust-core / `build_prompt` change.
+
 ## v7.121.5
 
 ### Chore: keep non-public scratch out of the CLI repo
@@ -141,16 +154,3 @@ chain). Both suites green.
   no degraded), which remain the separate Evidence Receipt phases 2/3/4 work. The 7
   still-pending items are prose-only `tests_pass` (no runner signal) and a `manual_curl`
   check the verifier does not implement -- both correctly stay inconclusive (None), never
-  faked green; implementing behavioral `manual_curl` (run the app, hit the endpoint) is
-  the next rock.
-
-## v7.120.0
-
-### Trust / accuracy (#139)
-- **fix(engine): detect + run root-level Python `test_*.py` so validated work reads
-  verified.** A Python CLI with a ROOT-LEVEL `test_invoice_cli.py` (no `tests/` dir, no
-  config) had its genuinely-passing 16-test suite read as "tests not run" ->
-  "VERIFIED WITH GAPS" -- the founder's exact false-negative class (validated work reads
-  unvalidated), hitting every Python build of that shape. Fixed in BOTH mirrors (run.sh
-  `enforce_test_coverage` + verify.sh `verify_gate_tests`):
-  - Detection now sees a shallow root-level `test_*.py`/`*_test.py` (was config-or-tests/
