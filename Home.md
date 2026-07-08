@@ -103,7 +103,7 @@ Loki Mode is an enterprise-grade autonomous AI development orchestrator that:
 
 ## Version History
 
-Current Version: 7.121.7
+Current Version: 7.122.0
 
 See [[Changelog]] for detailed release notes.
 

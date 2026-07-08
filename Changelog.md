@@ -11,6 +11,25 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.122.0
+
+### Added: `loki verify --explain` (trust legibility)
+
+New `--explain` flag on `loki verify` renders a "Why you can trust this" panel
+after the run: the exact diff graded (merge-base..head, file/line counts, base
+ref), evidence freshness (this run's start/end, gates re-executed now), and a
+per-gate table (GATE / STATUS / RUNNER / REPRO / EVIDENCE) showing which real
+runner or scanner produced each row. The panel makes explicit that the verdict
+is computed ONLY from those independent gate rows -- a pass is a real runner exit,
+never a self-assessment. This is the top recommendation from the ralph-tui /
+zeroshot competitive analysis: competitors surface a verdict; Loki now shows the
+receipts behind it.
+
+CLI-invariant and additive: `--explain` never changes the verdict or exit code.
+Proven by a byte-identity test (verdict + exit identical to a plain run) plus a
+render assertion in `tests/test-verify.sh`. Default `loki verify` output is
+unchanged.
+
 ## v7.121.7
 
 ### Fixed: Docker image build (Node 24 LTS + native Claude Code installer)
@@ -135,22 +154,3 @@ chain). Both suites green.
   cannot distinguish "present via a quantifier" from "absent". No fake-green: `None`
   is `pending`, never counted `verified`.
 - **Measured before/after (function-extraction on the real cdbbb5af workspace):**
-  the 3 critical checklist items go grep `Found in 0 file(s)`/failing ->
-  `Found in 1 file(s)`; replaying the exact council gate logic flips BLOCK (3 critical
-  failing) -> PASS (0 failing). The build that timed out clears the gate. Full suite
-  1642 passed; council APPROVE (chain-to-green verified, no fake-green/fake-RED, ERE
-  dialect audit clean).
-- **fix(engine): `tests_pass` is runner-agnostic -- runs the project's OWN declared
-  test command instead of hardcoding `npx jest`.** The verifier ran `npx jest` for any
-  package.json project. cdbbb5af declares `"test":"vitest run"` (vitest installed, jest
-  NOT): `npx jest` either errored on jest's drifted `--testPathPattern` flag or tried to
-  FETCH jest and timed out -> a genuinely-passing 26/26 vitest suite read False/None
-  ("tests not run") -> the item never reached `verified`. Fix: read `package.json`
-  `scripts.test` and run it via `npm test` (the runner the build actually chose --
-  vitest/jest/mocha/node:test/ava), same list-form + shell=False + cwd posture (the
-  engine already ran this exact command to build the workspace). Model-/complexity-
-  agnostic by construction. Anti-fake-green gate preserved and widened: a required
-  `tests_pass` still FAILS on a no-test run (jest "No tests found", vitest "No test files
-  found", pytest exit 5) so a suite that runs zero tests never reads green; couldn't-run
-  (timeout/not-found/no-scripts.test) -> inconclusive None, ran-and-failed -> False,
-  ran-and-passed-with-tests -> True (same None-vs-False moat as grep).
