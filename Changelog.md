@@ -11,6 +11,38 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.127.0
+
+### Enhanced: the Loki Cockpit (5 enhancement loops)
+
+Five enhancements to the v7.126.0 cockpit, all dependency-free and honest:
+
+- E1 - flicker-free, event-driven `loki cockpit --follow`: enters the alternate
+  screen buffer with cursor save/restore and INT/TERM/EXIT cleanup traps, and
+  redraws only when the focused run's state files change (mtime-driven) instead
+  of blind interval polling.
+- E2 - richer rendered cockpit: the SVG now shows the RARV loop with the current
+  step highlighted from phase, per-reviewer council votes (name + model tier +
+  APPROVE/CONCERN/REJECT/pending), and the verify --explain gate rows
+  (gate / status / runner / evidence). Canvas height auto-fits content so no
+  section clips.
+- E3 - keyboard interactivity in `--follow`: Tab / arrows cycle repo focus across
+  the multi-repo fleet, e prints verify --explain for the focused run, s shows a
+  steering hint, q / Ctrl-C quits and restores the terminal. Skipped on non-TTY.
+- E4 - start-open plan preview + first-run delight: the handoff card shows a
+  3-line "what Loki will do" preview derived from the detected tier + spec (honest
+  "exploring the codebase" when there is no spec), with a warmer first-run touch
+  that teaches `loki cockpit`.
+- E5 - robustness + `loki doctor` cockpit report: graceful degradation for
+  no-bun / no-resvg / tiny terminal / huge fleet (fleet capped with a "+N more"
+  line), and a new doctor section reporting the detected inline-image protocol,
+  truecolor, bun, @resvg, and exactly which render path `loki cockpit` will use.
+
+Tests: test-cockpit-follow.sh (E1), cockpit.test.ts grew to 21 (E2 RARV +
+height now fail-when-broken, mutation-verified), test-cockpit-keys.sh (E3),
+test-start-handoff.sh grew to 33 (E4), test-cockpit-cmd.sh 16 (E5). Full bun
+suite 1185/0. `loki watch` and non-interactive `loki start` unchanged.
+
 ## v7.126.0
 
 ### Added: the Loki Cockpit (rec #6) - stare-worthy start, `loki cockpit`, dashboard identity
@@ -122,35 +154,3 @@ text reviewers read. New extraction-harness test `tests/test-council-scope-hones
 
 ### Added: `loki verify --check-fresh` (evidence staleness, fail-closed)
 
-Evidence is only trustworthy while it still describes the current code. New
-`--check-fresh` is a consumer-side freshness gate: it does NOT re-run gates, it
-reads a prior `<out>/evidence.json` and decides whether that verdict still
-applies to the live repo. FRESH (exit 0) when the graded `head_sha` matches HEAD
-and the worktree is clean (ignoring `.loki/`, verify's own output); STALE (exit 2)
-when HEAD drifted or the tree changed since grading; ERROR (exit 3) when evidence
-is missing, unparseable, or records no graded head. It is fail-closed by
-construction: a stored VERIFIED that no longer matches its code never reports
-FRESH -- trusting a cached green after the code moved on is exactly the fake-green
-the moat forbids. This is for CI and proof consumers that gate on a stored
-verdict.
-
-evidence.json now records `subject.worktree_clean_at_grade` (additive), and
-`--explain` shows the graded HEAD + tree state and points at `--check-fresh` for
-a later re-check. Together with v7.122.0's `--explain`, this completes the
-competitive-research "prove trust to a skeptic in 60 seconds" pair: `--explain`
-shows what the evidence is; `--check-fresh` proves it is current.
-
-Default `loki verify` behavior and output are unchanged. Six new fail-closed
-tests in `tests/test-verify.sh` (fresh / dirty / drift / missing / corrupt /
-metadata present).
-
-## v7.122.1
-
-### Fixed: doc-vs-code default for the auto-learnings loop (it is default-ON)
-
-Three in-code comments and the `loki internal` help text wrongly described the
-failure-learning loop as "default off, only fires when LOKI_AUTO_LEARNINGS=1".
-The runtime is the opposite: both call sites gate on `LOKI_AUTO_LEARNINGS !== "0"`
-(`quality_gates.ts`, `internal_phase1.ts`), so `.loki/state/relevant-learnings.json`
-is written by default and fed into the next iteration's prompt -- the loop that
-makes Loki avoid repeating past mistakes is ON out of the box. Only the misleading
