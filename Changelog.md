@@ -11,6 +11,29 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.123.1
+
+### Added: scope-honesty in completion-council evidence (rec #5)
+
+When the completion council gathers evidence and no PRD checklist exists, the
+"PRD Checklist Verification Results" section was passive ("No PRD checklist has
+been created yet") -- a reviewer could read that silence as a pass. Now it is
+scope-honest and distinguishes two cases:
+
+- A spec/PRD IS present but yielded no derived acceptance criteria -> an explicit
+  SCOPE-HONESTY note that "done" is UNVERIFIED-BY-CHECKLIST on this run, telling
+  the council member to weight the OTHER evidence (tests, diff, build) and never
+  read checklist-absence as a pass.
+- No spec/PRD was provided (e.g. a one-line brief) -> "not applicable"; checklist
+  absence is expected, not a gap.
+
+Never fabricates coverage that does not exist. This completes the trust-legibility
+arc with v7.122.0 `--explain` (what was verified) and v7.123.0 `--check-fresh`
+(is it current): now the council is honest about what it could NOT assess. The
+hard-gate block/no-block decision is unchanged; this only enriches the evidence
+text reviewers read. New extraction-harness test `tests/test-council-scope-honesty.sh`
+(3 cases: spec-present, spec-via-.loki, no-spec).
+
 ## v7.123.0
 
 ### Added: `loki verify --check-fresh` (evidence staleness, fail-closed)
@@ -131,26 +154,3 @@ command remains an honest gap -- unchanged, founder-gated).
   build). `.jsx` now routes to the JSX-capable tsc/bun path like `.tsx`, and is
   included in tsconfig project-mode detection.
 - **The gate now ADDITIVELY runs the app's OWN linter.** When `package.json`
-  declares a `lint` script (oxlint / biome / eslint -- increasingly the default
-  scaffold, which the eslint-config probe did not recognize), the gate runs
-  `npm run lint`. This is additive: the type/syntax check still runs, so a TS
-  app's type errors are never silenced by a passing lint. A missing linter
-  (rc 127) is an honest skip, never a false finding.
-- **Collector misread the marker.** `proof-generator.py:_collect_quality_gates`
-  read `"passed"`/`"status"`, but the marker writes `"pass"` (bool), so a real
-  failing result collapsed to `not_run` (understating a failure as "did not
-  run"). The collector now reads `"pass"` too; an absent outcome key still
-  stays `not_run` (never fabricated passed).
-
-Tests: `tests/test-static-analysis-languages.sh` (+ JSX / oxlint / additive /
-missing-linter cases), `tests/test_proof_generator.py` (+ marker->gate-status
-chain). Both suites green.
-
-## v7.121.3
-
-### Fix (app-runner: static sites get a live preview + health check)
-- **fix(app-runner): serve static sites (index.html) instead of falling to "no live server".** A static site (a web root with index.html and no server-app signal -- no dev/start script, no Flask/Django/etc) fell through the detection cascade to "none" -> no app-runner -> no live preview, no health check, no screenshot. Founder testing: a "hero, three-feature, pricing, waitlist" landing page showed "This app has no live server" and "Live health check: Could not reach the app" even though it built fine. Fix: after the package.json/framework handlers and before the "none" fallback, detect a static web root (index.html at root, or public/dist/build) and serve it with python3 -m http.server (always present, zero deps) on port 8000. Guarded on a REAL index.html so genuine CLIs/libraries (no index.html) still honestly read "none" -- never green-washes a non-web artifact, and a real server (npm start) still wins over static (detection order preserved). New test tests/test-app-runner-static-site.sh: 5 cases pass; all existing app-runner suites remain green. NOTE: future-builds-only -- an already-finished build classified "none" needs a re-run to preview.
-
-## v7.121.2
-
-### Docs (non-functional)
