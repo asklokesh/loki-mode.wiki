@@ -11,6 +11,24 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.122.1
+
+### Fixed: doc-vs-code default for the auto-learnings loop (it is default-ON)
+
+Three in-code comments and the `loki internal` help text wrongly described the
+failure-learning loop as "default off, only fires when LOKI_AUTO_LEARNINGS=1".
+The runtime is the opposite: both call sites gate on `LOKI_AUTO_LEARNINGS !== "0"`
+(`quality_gates.ts`, `internal_phase1.ts`), so `.loki/state/relevant-learnings.json`
+is written by default and fed into the next iteration's prompt -- the loop that
+makes Loki avoid repeating past mistakes is ON out of the box. Only the misleading
+docs were wrong; no behavior change. Corrected `learnings_writer.ts`,
+`episode_bridge.ts`, and the CLI help so operators see the true default (set
+`LOKI_AUTO_LEARNINGS=0` to disable). Clarified that the episodic-memory mirror is
+a separate, intentionally opt-in enrichment (`LOKI_AUTO_LEARNINGS_EPISODE=1`) so a
+missing python3/chromadb dep never disrupts a run. Verified default-on with the
+exact runtime predicate; learnings + phase1 tests green (11 pass). dist bundle
+rebuilt.
+
 ## v7.122.0
 
 ### Added: `loki verify --explain` (trust legibility)
@@ -136,21 +154,3 @@ chain). Both suites green.
 - **fix(engine): checklist `grep_codebase` now speaks ERE (`grep -E`), so
   LLM-emitted patterns stop erroring and blocking correct builds.** The checklist
   verifier ran grep in its BRE default. LLM-emitted patterns are ERE/PCRE-flavored
-  (`app\.get\('/api/tasks'`, `router.get\('/tasks'|router.get\("/tasks"`,
-  `base62|BASE62`), where an escaped `\(` is a BRE group-open and `|` is a literal:
-  grep ERRORED (rc>=2, e.g. macOS ugrep/BSD grep "parentheses not balanced") and the
-  code collapsed BOTH not-found (rc=1) AND error (rc>=2) to `passed=False`. Result:
-  genuinely-present, tested, curl-verified endpoints read checklist `failing` -> the
-  completion-council hard gate `critical_checklist_failures` blocked a CORRECT build
-  for iterations until it TIMED OUT. Observed live on the `web-app-e2e` build
-  (cdbbb5af): 3 endpoints present at src/app.js:38/42/59, gate blocked at iteration 9.
-  A FAKE-RED (validated work reads failing) -- the founder's "no progress" class.
-- **Fix:** primary grep runs `-E` (ERE) so `\(` is a literal paren and `.` `*` `+`
-  `|` keep regex meaning; rc==0 -> True, rc==1 -> honest False (a genuinely-absent
-  endpoint still blocks -- moat intact). If a pattern still errors even under `-E`, a
-  fixed-string (`grep -F`) retry recovers a real match to True; anything else
-  (literal-absent or double-error) is INCONCLUSIVE (`None` -> checklist `pending`,
-  never a hard False), because once `-E` fails to parse, an escape-stripped literal
-  cannot distinguish "present via a quantifier" from "absent". No fake-green: `None`
-  is `pending`, never counted `verified`.
-- **Measured before/after (function-extraction on the real cdbbb5af workspace):**
