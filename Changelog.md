@@ -11,6 +11,32 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.123.0
+
+### Added: `loki verify --check-fresh` (evidence staleness, fail-closed)
+
+Evidence is only trustworthy while it still describes the current code. New
+`--check-fresh` is a consumer-side freshness gate: it does NOT re-run gates, it
+reads a prior `<out>/evidence.json` and decides whether that verdict still
+applies to the live repo. FRESH (exit 0) when the graded `head_sha` matches HEAD
+and the worktree is clean (ignoring `.loki/`, verify's own output); STALE (exit 2)
+when HEAD drifted or the tree changed since grading; ERROR (exit 3) when evidence
+is missing, unparseable, or records no graded head. It is fail-closed by
+construction: a stored VERIFIED that no longer matches its code never reports
+FRESH -- trusting a cached green after the code moved on is exactly the fake-green
+the moat forbids. This is for CI and proof consumers that gate on a stored
+verdict.
+
+evidence.json now records `subject.worktree_clean_at_grade` (additive), and
+`--explain` shows the graded HEAD + tree state and points at `--check-fresh` for
+a later re-check. Together with v7.122.0's `--explain`, this completes the
+competitive-research "prove trust to a skeptic in 60 seconds" pair: `--explain`
+shows what the evidence is; `--check-fresh` proves it is current.
+
+Default `loki verify` behavior and output are unchanged. Six new fail-closed
+tests in `tests/test-verify.sh` (fresh / dirty / drift / missing / corrupt /
+metadata present).
+
 ## v7.122.1
 
 ### Fixed: doc-vs-code default for the auto-learnings loop (it is default-ON)
@@ -128,29 +154,3 @@ chain). Both suites green.
 ## v7.121.2
 
 ### Docs (non-functional)
-- **docs: refresh all user-facing markdown to v7.121.x and collapse advanced sections.** README now states the current release, describes the honest checklist verifier (ERE grep, runner-agnostic tests_pass, inconclusive-never-false, "rc==0 alone is not a pass"), and folds deep material (runtime + internal architecture, receipt-verification) behind <details> collapsibles so everyday developers see a crisp top and advanced readers can expand. Install/upgrade guides (INSTALLATION, SETUP, DOCKER_README, alternative-installations) updated to v7.121.x with Node 22 LTS noted; wiki (Quality-Gates, Completion-Council, Changelog, Contributing) refreshed. 8 stale "current version" strings fixed; all <details> balanced; no code changed; no fabricated claims (every trust-layer statement is grep-confirmable in autonomy/checklist-verify.py). Verified by a docs review pass.
-
-## v7.121.1
-
-### Trust / accuracy (patch on v7.121.0 -- close a tests_pass fake-green)
-- **fix(engine): `tests_pass` requires POSITIVE "N passed" proof to read green;
-  rc==0 alone is no longer a pass.** The v7.121.0 runner-agnostic change passed a
-  check on `rc==0`, but a no-op `scripts.test` (`echo done`, `exit 0`, `true`, `:`)
-  exits 0 having run ZERO tests -> a required verification went green with nothing
-  tested (a FAKE-GREEN, and the v7.121.0 change had introduced it: the old hardcoded
-  `npx jest` printed "No tests found" -> blocked). Fix: True requires a runner's
-  "N passed" signal (jest/vitest `N passed`, pytest `N passed`, mocha `N passing`,
-  node:test `# pass N`, tap `pass N`) with the count `[1-9]\d*` (>=1, so a zero-count
-  line like mocha's "0 passing" over an empty suite does NOT count); rc==0 without
-  that proof -> INCONCLUSIVE (None -> pending), never green and never a fake-RED
-  False; rc!=0 real failure -> honest False; no-test signals -> False. Found by the
-  release council (two rounds: no-op scripts, then the zero-count regex hole), closed
-  empirically against real jest/vitest/pytest/mocha runs; council APPROVE, 1648 tests
-  passed. npm 7.121.0 was immutable once published, so this ships as 7.121.1.
-
-## v7.121.0
-
-### Trust / accuracy (#142 -- the real #124 non-convergence driver)
-- **fix(engine): checklist `grep_codebase` now speaks ERE (`grep -E`), so
-  LLM-emitted patterns stop erroring and blocking correct builds.** The checklist
-  verifier ran grep in its BRE default. LLM-emitted patterns are ERE/PCRE-flavored
