@@ -11,6 +11,33 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.124.0
+
+### Added: complexity-proportional verification (rec #3)
+
+The code-review battery now scales its specialist count to the detected task tier
+(`detect_complexity()` -> simple | standard | complex), with a HARD FLOOR so
+nothing shippable ever gets less scrutiny:
+
+- Battery = 2 always-on mandatory reviewers (architecture-strategist +
+  maintainer-mergeability) + N keyword specialists.
+- simple / standard -> N=2 (total 4 reviewers) -- byte-identical to every prior
+  release. A missing or forced-unknown tier also floors here.
+- complex -> N=4 (total 6 reviewers) -- a deeper battery for hard tasks, ADDITIVE
+  only, never dropping below the floor.
+
+This is the zeroshot-style "scale verification to difficulty" lever done the
+Loki way: only ADD validators for hard work, never subtract below the floor for
+anything shippable -- a cost/speed win on simple tasks with no trust regression.
+The no-keyword-match path also honors the tier count (padding the historical two
+defaults with the next-ranked specialists, de-duplicated).
+
+Wired on BOTH routes with parity: bash SPECIALIST_SELECT (autonomy/run.sh) and
+the Bun `selectReviewers()` (loki-ts/src/runner/quality_gates.ts), each reading
+DETECTED_COMPLEXITY. New tests: tests/test-complexity-proportional-review.sh
+(8 cases, extracts the real selector) and 2 Bun cases in quality_gates.test.ts.
+No change to the block/no-block verdict logic or to any other gate.
+
 ## v7.123.1
 
 ### Added: scope-honesty in completion-council evidence (rec #5)
@@ -127,30 +154,3 @@ the provider set is `claude`, `codex`, `cline`, `aider` everywhere, matching
 `providers/*.sh` and the existing tests. No trust-core / `build_prompt` change.
 
 ## v7.121.5
-
-### Chore: keep non-public scratch out of the CLI repo
-
-Added `.gitignore` rules so internal/local-only material never ships to users or
-npm: the Codex provider scratch (`.codex/`, `AGENTS.md`), harness scratch
-(`.loki-verify/`, `.claude/launch.json`, `tmp/`), generated per-build output docs
-(`HANDOFF.md`), internal strategy / roadmap / MOAT specs, and build/test/e2e
-output plus screenshots under `artifacts/`. Curated artifacts can still be
-force-added when genuinely meant to ship. No runtime, CLI, or API change.
-
-## v7.121.4
-
-### Fixed: static_analysis falsely gapped on React/JSX apps (two bugs)
-
-The static_analysis axis read as a gap on real React builds for two independent
-reasons, both fixed with corpus-first extraction proof (no engine build from the
-worktree). This closes the static_analysis half of a "Working, with gaps" card;
-it does NOT green a card whose Tests axis is still not_run (an app with no test
-command remains an honest gap -- unchanged, founder-gated).
-
-- **JSX false-positives (the visible driver).** `enforce_static_analysis`
-  (`autonomy/run.sh`) routed `.jsx` files into a per-file `node --check`, which
-  cannot parse JSX (`ERR_UNKNOWN_FILE_EXTENSION`) and flagged EVERY React
-  component as a "Syntax error" (observed: 11 false findings on one landing
-  build). `.jsx` now routes to the JSX-capable tsc/bun path like `.tsx`, and is
-  included in tsconfig project-mode detection.
-- **The gate now ADDITIVELY runs the app's OWN linter.** When `package.json`
