@@ -11,6 +11,43 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.126.0
+
+### Added: the Loki Cockpit (rec #6) - stare-worthy start, `loki cockpit`, dashboard identity
+
+A complete observability layer, built with zero new user-facing tooling (no chafa,
+no headless Chrome, nothing to install):
+
+- `loki start` now DETACHES to the background by default on an interactive TTY,
+  after a stare-worthy handoff: a crafted truecolor Autonomi banner (the real
+  purple squircle + white "A" + teal dot logo, "LOKI" wordmark) and a rich card
+  (spec, path, tier, provider, budget + breaker, log, dashboard URL) with a
+  choice - Both (default) / Dashboard / Watch (cockpit) / Detach / Stop - and an
+  8s auto-Both. The choice is remembered per project. CI / --bg / --yes /
+  non-interactive shells bypass it entirely and keep the exact prior foreground
+  behavior. Both opens the dashboard AND points at the cockpit.
+- `loki cockpit` (new command; `loki watch` is unchanged - it remains the PRD
+  auto-rerun watcher) renders live multi-repo status as an inline terminal image
+  on graphics-capable terminals (Kitty / iTerm2 / WezTerm / Ghostty), via a
+  dependency-free pipeline: state -> self-contained SVG -> PNG (optional
+  @resvg/resvg-js) -> pure-base64 Kitty/iTerm2 protocol, with capability
+  detection. On any other terminal it falls back HONESTLY to a text summary plus
+  the browser dashboard - it never claims an image rendered when it did not. The
+  multi-repo fleet is read from the existing registry (~/.loki/dashboard/
+  projects.json); per-run state from .loki/autonomy-state.json, .loki/verify/
+  evidence.json, and .loki/council/*.json.
+- The web dashboard is redesigned to the Autonomi identity (real logo, accent
+  #553de9, teal #1FC5A8, Fraunces / Inter / JetBrains Mono, light-grey ground
+  default with a dark toggle, multi-repo run switcher) so Both / Dashboard look
+  identical to the cockpit.
+
+The cockpit CLI ships as loki-ts/dist/cockpit.js (bundled) so it works on every
+npm/Docker/brew install, not just from source. Tests: tests/test-start-handoff.sh
+(27, incl. the truecolor banner + degradation), tests/test-cockpit-cmd.sh (8),
+tests/test-dashboard-identity.sh (9), loki-ts/tests/cockpit.test.ts (14, encoder
+byte-shape + capability matrix + honest fallback, all mutation-verified). No
+existing command changed behavior.
+
 ## v7.125.0
 
 ### Added: unified per-run isolation dial `--isolation none|worktree|docker` (rec #4)
@@ -117,40 +154,3 @@ The runtime is the opposite: both call sites gate on `LOKI_AUTO_LEARNINGS !== "0
 (`quality_gates.ts`, `internal_phase1.ts`), so `.loki/state/relevant-learnings.json`
 is written by default and fed into the next iteration's prompt -- the loop that
 makes Loki avoid repeating past mistakes is ON out of the box. Only the misleading
-docs were wrong; no behavior change. Corrected `learnings_writer.ts`,
-`episode_bridge.ts`, and the CLI help so operators see the true default (set
-`LOKI_AUTO_LEARNINGS=0` to disable). Clarified that the episodic-memory mirror is
-a separate, intentionally opt-in enrichment (`LOKI_AUTO_LEARNINGS_EPISODE=1`) so a
-missing python3/chromadb dep never disrupts a run. Verified default-on with the
-exact runtime predicate; learnings + phase1 tests green (11 pass). dist bundle
-rebuilt.
-
-## v7.122.0
-
-### Added: `loki verify --explain` (trust legibility)
-
-New `--explain` flag on `loki verify` renders a "Why you can trust this" panel
-after the run: the exact diff graded (merge-base..head, file/line counts, base
-ref), evidence freshness (this run's start/end, gates re-executed now), and a
-per-gate table (GATE / STATUS / RUNNER / REPRO / EVIDENCE) showing which real
-runner or scanner produced each row. The panel makes explicit that the verdict
-is computed ONLY from those independent gate rows -- a pass is a real runner exit,
-never a self-assessment. This is the top recommendation from the ralph-tui /
-zeroshot competitive analysis: competitors surface a verdict; Loki now shows the
-receipts behind it.
-
-CLI-invariant and additive: `--explain` never changes the verdict or exit code.
-Proven by a byte-identity test (verdict + exit identical to a plain run) plus a
-render assertion in `tests/test-verify.sh`. Default `loki verify` output is
-unchanged.
-
-## v7.121.7
-
-### Fixed: Docker image build (Node 24 LTS + native Claude Code installer)
-
-The v7.121.6 Docker publish failed on two independent ecosystem shifts, not a
-Loki change: (1) `npm install -g npm@latest` now pulls npm@12, which requires
-Node >=22.22.2/24.15.0/26 -- but the base image was on Node 20 (EOL 2026-03),
-giving EBADENGINE. Bumped the NodeSource repo to Node 24.x (current Active LTS) in
-both Dockerfile and Dockerfile.sandbox so latest npm works. (2) `@anthropic-ai/
-claude-code` now ships its runtime via a per-platform OPTIONAL npm dependency +
