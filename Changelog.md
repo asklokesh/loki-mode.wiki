@@ -11,6 +11,31 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.128.2
+
+### Fixed: cockpit fills the terminal + honest fleet (no stale-run zombies)
+
+Three fixes that make `loki cockpit` genuinely useful instead of a tiny,
+noisy-looking frame:
+
+- Image scales to the terminal width. The inline image previously rendered at its
+  native pixel size, so it appeared small in a corner of a large window. The
+  encoder now sets the iTerm2 `width=<cols>` / Kitty `c=<cols>` from the terminal
+  width so the cockpit fills the pane.
+- Stale-run reconciliation. A reaped or crashed `loki start` left its registry
+  entry frozen at status "running"/"building" with a dead pid, so the fleet
+  accumulated 100+ zombie "BUILDING" entries. `get_fleet_runs` now reports a
+  dead-pid in-flight entry as "stale", and the new `registry.reconcile_stale_runs()`
+  (run opportunistically by the cockpit) marks them "stopped". The fleet header
+  now reads "FLEET (N active / M total)" (or "M total, none active") so a long
+  tail of finished runs is not alarming, and the list is ordered live-first.
+- A not-running fleet entry no longer displays a frozen in-flight phase; it shows
+  its reconciled status.
+
+Tests: registry reconcile (3 new, tests/dashboard/test_registry_prune.py),
+encoder width scaling + fleet header (cockpit.test.ts, now 26). Full bun suite
+1190/0.
+
 ## v7.128.1
 
 ### Fixed: duplicate banner on `loki start` (new handoff + legacy ASCII banner)
@@ -129,28 +154,3 @@ a single clear dial (zeroshot's none/worktree/docker model, the Loki way):
 
 - `--isolation none` (default) -- in-place, exactly today's behavior.
 - `--isolation worktree` -- git-worktree isolation (same mechanism as `--parallel`).
-- `--isolation docker` -- Docker sandbox (same mechanism as `--sandbox`).
-
-Every existing flag keeps working as an alias (`--parallel` = worktree,
-`--sandbox` = docker), so nothing breaks and there is no forced migration --
-this is CLI consolidation, not replacement. Fail-closed on an unknown level
-(errors with the valid set, exit 2) so a typo never silently downgrades to
-weaker isolation than the operator asked for. Documented in both `loki --help`
-and `loki start --help`. New test `tests/test-isolation-dial.sh` (7 cases incl.
-a real-CLI fail-closed check). Bash-route only (`loki start`); no behavior change
-to any other command.
-
-## v7.124.0
-
-### Added: complexity-proportional verification (rec #3)
-
-The code-review battery now scales its specialist count to the detected task tier
-(`detect_complexity()` -> simple | standard | complex), with a HARD FLOOR so
-nothing shippable ever gets less scrutiny:
-
-- Battery = 2 always-on mandatory reviewers (architecture-strategist +
-  maintainer-mergeability) + N keyword specialists.
-- simple / standard -> N=2 (total 4 reviewers) -- byte-identical to every prior
-  release. A missing or forced-unknown tier also floors here.
-- complex -> N=4 (total 6 reviewers) -- a deeper battery for hard tasks, ADDITIVE
-  only, never dropping below the floor.
