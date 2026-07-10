@@ -11,6 +11,17 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.128.1
+
+### Fixed: duplicate banner on `loki start` (new handoff + legacy ASCII banner)
+
+The v7.126.0 `loki start` handoff renders the Autonomi brand banner, but run.sh
+still printed its legacy ASCII "LOKI MODE" banner right after it, so an
+interactive `loki start` showed TWO banners back to back. cmd_start now exports
+`LOKI_BRAND_SHOWN=1` when the handoff runs, and run.sh skips the legacy banner in
+that case. The legacy banner is unchanged on the non-handoff path (CI / --bg /
+--yes / non-interactive / direct run.sh). New test tests/test-start-banner-dedup.sh.
+
 ## v7.128.0
 
 ### Added: `loki cockpit` renders the inline image out of the box (bundled wasm)
@@ -143,14 +154,3 @@ nothing shippable ever gets less scrutiny:
   release. A missing or forced-unknown tier also floors here.
 - complex -> N=4 (total 6 reviewers) -- a deeper battery for hard tasks, ADDITIVE
   only, never dropping below the floor.
-
-This is the zeroshot-style "scale verification to difficulty" lever done the
-Loki way: only ADD validators for hard work, never subtract below the floor for
-anything shippable -- a cost/speed win on simple tasks with no trust regression.
-The no-keyword-match path also honors the tier count (padding the historical two
-defaults with the next-ranked specialists, de-duplicated).
-
-Wired on BOTH routes with parity: bash SPECIALIST_SELECT (autonomy/run.sh) and
-the Bun `selectReviewers()` (loki-ts/src/runner/quality_gates.ts), each reading
-DETECTED_COMPLEXITY. New tests: tests/test-complexity-proportional-review.sh
-(8 cases, extracts the real selector) and 2 Bun cases in quality_gates.test.ts.
