@@ -11,6 +11,32 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.129.1
+
+### Fixed: reliable parallel work across multiple GitHub issues
+
+Addresses a client report of running several issues concurrently from one checkout.
+
+- **Merge-queue log spam:** `check_merge_queue` re-logged unconsumed
+  `MERGE_REQUESTED` signals on every orchestrator pass when auto-merge was off
+  (`--pr` without `--ship`), producing a long "Merge requested: testing/docs"
+  loop that looked stuck while real work completed. It now logs once per feature
+  and preserves the signal (the PR is left for a human to merge).
+- **Nested-agent fan-out:** the fixed `testing`/`docs` worktree sub-streams each
+  spawn a further nested `claude` session; when Loki runs inside another agent
+  session (Claude Code sets `CLAUDECODE`, or the Loki Mode skill) those collide
+  on the shared checkout. They now default OFF when nested (opt back in with
+  `LOKI_PARALLEL_TESTING`/`LOKI_PARALLEL_DOCS=true`). Non-nested behavior unchanged.
+- **Shared-checkout concurrency guard:** running several `loki start` in one
+  checkout with a shared `.loki/` collided on non-namespaced worktrees/branches
+  (issue-mode namespaces pids per session, so the old lock never tripped for
+  different issues). `loki start` now fails fast with the safe per-issue command
+  when a live sibling shares the default `.loki/`; runs that isolate their own
+  `LOKI_DIR` are exempt. Escape hatch: `LOKI_ALLOW_SHARED_CHECKOUT=1`.
+
+Docs: `skills/github-integration.md` documents the reliable N-issues-at-once
+pattern (isolated git worktree + `LOKI_DIR` per issue) and in-session skill usage.
+
 ## v7.129.0
 
 ### Added: structured `--json-schema` output across the review + completion trust paths
@@ -128,29 +154,3 @@ used automatically if a user happens to have it (fastest path); otherwise the
 bundled wasm renders the frame. Only if both are somehow unavailable does the
 cockpit fall back honestly to the text summary + browser dashboard.
 
-Font fix: the wasm rasterizer runs in a fontless sandbox, so it now loads a real
-system font buffer (cross-platform search of common font locations) with a
-sensible default family; without this every text label rendered blank. The SVG's
-Fraunces / Inter / JetBrains Mono families gracefully fall back to it.
-
-Robustness: `buildSvg` normalizes a malformed or partial state (missing verdict,
-budget, or arrays) to safe defaults so a truncated state file degrades gracefully
-and always renders a frame instead of crashing the render.
-
-`loki doctor`'s cockpit section now reports "SVG rasterizer: ready (bundled
-wasm)" and "Render path: inline image" accordingly. Tests: cockpit.test.ts grew
-to 23 (real wasm image render, font-bearing raster >30KB, and malformed-state
-graceful degrade, all fail-when-broken). Full bun suite 1187/0. The honest
-fallback (protocol none / --no-image / rasterizer unavailable) is unchanged, and
-never claims an image it did not produce.
-
-## v7.127.0
-
-### Enhanced: the Loki Cockpit (5 enhancement loops)
-
-Five enhancements to the v7.126.0 cockpit, all dependency-free and honest:
-
-- E1 - flicker-free, event-driven `loki cockpit --follow`: enters the alternate
-  screen buffer with cursor save/restore and INT/TERM/EXIT cleanup traps, and
-  redraws only when the focused run's state files change (mtime-driven) instead
-  of blind interval polling.
