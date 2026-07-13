@@ -11,6 +11,74 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.129.0
+
+### Added: structured `--json-schema` output across the review + completion trust paths
+
+Adopted Claude Code's native `--json-schema` structured output (verified against CLI
+v2.1.207) for the verdict paths that previously parsed the model's free text or
+prose-wrapped JSON. Each reviewer now emits schema-forced JSON that an adapter
+re-materializes into the exact legacy text the downstream consumers already parse, so
+every gate decision, mergeability score, and existing test stays byte-identical. This
+removes a class of fragility where a markdown-wrapped or malformed verdict could be
+mis-read.
+
+- **Code-review verdict** (`autonomy/run.sh` `_dispatch_reviewer`, TS
+  `loki-ts/src/runner/quality_gates.ts` `claudeReviewer`): both routes emit
+  `--json-schema` and re-materialize `VERDICT: X\nFINDINGS: ...`. New
+  `loki-ts/data/code-review-schema.json`, `autonomy/lib/cr-rematerialize.py`.
+- **Council-v2 reviewer** (`autonomy/council-v2.sh`): structured verdict with the
+  sed-carve retained as the fail-closed fallback. New
+  `loki-ts/data/council-v2-schema.json`.
+- **Done-recognition gate** (`autonomy/lib/done-recognition.sh`): structured verdict so
+  the requirements array is always valid JSON. New
+  `loki-ts/data/done-recognition-schema.json`.
+
+All adoptions are claude-provider-only (codex/cline/aider keep their text calls),
+flag-gated on `loki_claude_flag_supported "--json-schema"` (old CLIs fall through to the
+prior text path), and opt-out with `LOKI_REVIEW_JSON_SCHEMA=off`. Every failure mode
+(rc!=0, empty, malformed JSON, missing/invalid verdict, wrong stop_reason) falls closed
+to the pre-existing safe direction (blocking / REJECT / inconclusive), never a default
+PASS. A cross-field guard forces a FAIL verdict whenever any finding is Critical/High,
+so a self-contradictory PASS+Critical can never be waved through non-blocking.
+
+Note: `--json-schema` takes the schema as INLINE content, not a file path (a path is
+rejected by the CLI).
+
+### Fixed: council structured dispatch was silently non-functional
+
+The council voter dispatch passed a file PATH to `claude --json-schema` on both routes,
+which the CLI rejects (`Unrecognized token '/'`), so every structured council dispatch
+failed and fell back to the heuristic text path. Now passes the schema content inline on
+both routes, with a regression guard that asserts content-not-path.
+
+### Fixed: `node --test` detection on Node 20+/26
+
+Node 20+ made the human "spec" reporter the default for `node --test` (Node 26 emits it
+even under output capture), whose `i pass N` / check-mark lines the tests-gate count
+parser and zero-tests detector do not match (they expect TAP `# pass N` / `ok N -`).
+Both copies of the config-less fallback (`autonomy/run.sh`, `autonomy/verify.sh`) now
+force `--test-reporter=tap` for a deterministic, version-independent format. TAP has been
+a stable built-in reporter since Node 18; no behavior change on older Node.
+
+### Fixed: verify tests-gate false BLOCKED when `timeout` is absent, and unittest zero-discovery
+
+The `loki verify` tests gate wrapped every test-runner invocation in a bare `timeout`,
+which exits 127 ("command not found") on a system without GNU `timeout`/`gtimeout` (bare
+macOS), and that was misread as a test failure -> spurious BLOCKED verdict. It now
+resolves a `timeout`/`gtimeout` prefix once and degrades to running without a wall-clock
+cap when neither is present. Separately, `python3 -m unittest` on a pytest-style suite of
+bare `def test_*` functions discovers zero `TestCase` tests and exits 5; that is now
+routed through the zero-tests guard as inconclusive (applicable-but-ran-no-tests) rather
+than fail.
+
+### Fixed: PRD-reuse mis-flagged by Loki's own session artifacts
+
+`compute_codebase_signature` counted `HANDOFF.md` / `USAGE.md` (written and committed to
+the repo root by the session-end completion path) as a codebase change, so a subsequent
+PRD-reuse check saw a spurious "codebase changed" and flipped reuse to update, suppressing
+the reuse disclosure. Those self-generated artifacts are now excluded from the signature.
+
 ## v7.128.2
 
 ### Fixed: cockpit fills the terminal + honest fleet (no stale-run zombies)
@@ -86,71 +154,3 @@ Five enhancements to the v7.126.0 cockpit, all dependency-free and honest:
   screen buffer with cursor save/restore and INT/TERM/EXIT cleanup traps, and
   redraws only when the focused run's state files change (mtime-driven) instead
   of blind interval polling.
-- E2 - richer rendered cockpit: the SVG now shows the RARV loop with the current
-  step highlighted from phase, per-reviewer council votes (name + model tier +
-  APPROVE/CONCERN/REJECT/pending), and the verify --explain gate rows
-  (gate / status / runner / evidence). Canvas height auto-fits content so no
-  section clips.
-- E3 - keyboard interactivity in `--follow`: Tab / arrows cycle repo focus across
-  the multi-repo fleet, e prints verify --explain for the focused run, s shows a
-  steering hint, q / Ctrl-C quits and restores the terminal. Skipped on non-TTY.
-- E4 - start-open plan preview + first-run delight: the handoff card shows a
-  3-line "what Loki will do" preview derived from the detected tier + spec (honest
-  "exploring the codebase" when there is no spec), with a warmer first-run touch
-  that teaches `loki cockpit`.
-- E5 - robustness + `loki doctor` cockpit report: graceful degradation for
-  no-bun / no-resvg / tiny terminal / huge fleet (fleet capped with a "+N more"
-  line), and a new doctor section reporting the detected inline-image protocol,
-  truecolor, bun, @resvg, and exactly which render path `loki cockpit` will use.
-
-Tests: test-cockpit-follow.sh (E1), cockpit.test.ts grew to 21 (E2 RARV +
-height now fail-when-broken, mutation-verified), test-cockpit-keys.sh (E3),
-test-start-handoff.sh grew to 33 (E4), test-cockpit-cmd.sh 16 (E5). Full bun
-suite 1185/0. `loki watch` and non-interactive `loki start` unchanged.
-
-## v7.126.0
-
-### Added: the Loki Cockpit (rec #6) - stare-worthy start, `loki cockpit`, dashboard identity
-
-A complete observability layer, built with zero new user-facing tooling (no chafa,
-no headless Chrome, nothing to install):
-
-- `loki start` now DETACHES to the background by default on an interactive TTY,
-  after a stare-worthy handoff: a crafted truecolor Autonomi banner (the real
-  purple squircle + white "A" + teal dot logo, "LOKI" wordmark) and a rich card
-  (spec, path, tier, provider, budget + breaker, log, dashboard URL) with a
-  choice - Both (default) / Dashboard / Watch (cockpit) / Detach / Stop - and an
-  8s auto-Both. The choice is remembered per project. CI / --bg / --yes /
-  non-interactive shells bypass it entirely and keep the exact prior foreground
-  behavior. Both opens the dashboard AND points at the cockpit.
-- `loki cockpit` (new command; `loki watch` is unchanged - it remains the PRD
-  auto-rerun watcher) renders live multi-repo status as an inline terminal image
-  on graphics-capable terminals (Kitty / iTerm2 / WezTerm / Ghostty), via a
-  dependency-free pipeline: state -> self-contained SVG -> PNG (optional
-  @resvg/resvg-js) -> pure-base64 Kitty/iTerm2 protocol, with capability
-  detection. On any other terminal it falls back HONESTLY to a text summary plus
-  the browser dashboard - it never claims an image rendered when it did not. The
-  multi-repo fleet is read from the existing registry (~/.loki/dashboard/
-  projects.json); per-run state from .loki/autonomy-state.json, .loki/verify/
-  evidence.json, and .loki/council/*.json.
-- The web dashboard is redesigned to the Autonomi identity (real logo, accent
-  #553de9, teal #1FC5A8, Fraunces / Inter / JetBrains Mono, light-grey ground
-  default with a dark toggle, multi-repo run switcher) so Both / Dashboard look
-  identical to the cockpit.
-
-The cockpit CLI ships as loki-ts/dist/cockpit.js (bundled) so it works on every
-npm/Docker/brew install, not just from source. Tests: tests/test-start-handoff.sh
-(27, incl. the truecolor banner + degradation), tests/test-cockpit-cmd.sh (8),
-tests/test-dashboard-identity.sh (9), loki-ts/tests/cockpit.test.ts (14, encoder
-byte-shape + capability matrix + honest fallback, all mutation-verified). No
-existing command changed behavior.
-
-## v7.125.0
-
-### Added: unified per-run isolation dial `--isolation none|worktree|docker` (rec #4)
-
-One canonical knob for how a run is isolated, replacing the fragmented flags with
-a single clear dial (zeroshot's none/worktree/docker model, the Loki way):
-
-- `--isolation none` (default) -- in-place, exactly today's behavior.
-- `--isolation worktree` -- git-worktree isolation (same mechanism as `--parallel`).
