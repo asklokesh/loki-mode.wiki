@@ -11,6 +11,24 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.129.2
+
+### Fixed: parallel multi-issue follow-ups (detached --pr reliability)
+
+Follow-up fixes found while validating v7.129.1 end to end.
+
+- **Nested-agent guard now propagates to detached runs.** The v7.129.1 guard
+  (auxiliary testing/docs sub-streams OFF when nested in another agent session)
+  never fired for `--detach`: the detached inner script inherits only a curated
+  `LOKI_*` env, so `CLAUDECODE` was invisible to it. It is now forwarded as
+  `LOKI_NESTED_AGENT`, so the sub-streams stay off when nested even after the fork.
+- **Post-completion auto-documentation is now time-bounded.** `loki docs generate`
+  runs after completion and before the detached `--pr` push/PR step and spawned a
+  provider call with no timeout; a hang there silently blocked the PR from ever
+  being created (verified work committed locally but never pushed). It is now
+  wrapped in a timeout (`LOKI_DOCS_TIMEOUT`, default 300s); docs are non-gating,
+  so on timeout the run warns and proceeds to push the PR.
+
 ## v7.129.1
 
 ### Fixed: reliable parallel work across multiple GitHub issues
@@ -136,21 +154,3 @@ encoder width scaling + fleet header (cockpit.test.ts, now 26). Full bun suite
 
 The v7.126.0 `loki start` handoff renders the Autonomi brand banner, but run.sh
 still printed its legacy ASCII "LOKI MODE" banner right after it, so an
-interactive `loki start` showed TWO banners back to back. cmd_start now exports
-`LOKI_BRAND_SHOWN=1` when the handoff runs, and run.sh skips the legacy banner in
-that case. The legacy banner is unchanged on the non-handoff path (CI / --bg /
---yes / non-interactive / direct run.sh). New test tests/test-start-banner-dedup.sh.
-
-## v7.128.0
-
-### Added: `loki cockpit` renders the inline image out of the box (bundled wasm)
-
-The cockpit now draws its full inline image on graphics-capable terminals
-(iTerm2 / Kitty / WezTerm / Ghostty) with NOTHING to install. The SVG-to-PNG
-rasterizer is a bundled, platform-independent WebAssembly build of resvg
-(`@resvg/resvg-wasm`, shipped as `loki-ts/data/resvg.wasm`), so there is no
-native compile step and no per-arch binary. Native `@resvg/resvg-js` is still
-used automatically if a user happens to have it (fastest path); otherwise the
-bundled wasm renders the frame. Only if both are somehow unavailable does the
-cockpit fall back honestly to the text summary + browser dashboard.
-
