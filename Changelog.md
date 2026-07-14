@@ -11,6 +11,36 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.129.3
+
+### Fixed: code_review gate on oversized / tracked-but-gitignored diffs
+
+A client hit the code_review quality gate returning NO_OUTPUT from all reviewers.
+Root cause: a directory (916 files / 11MB) was git-TRACKED before being added to
+`.gitignore`. Git keeps tracking files committed before the ignore rule, so the
+gate's throwaway-index `git add -A` staged the dir and it bloated every reviewer
+prompt past the model's limit, forcing empty output. The gate correctly BLOCKED
+(all-NO_OUTPUT is treated as INCONCLUSIVE, never a fake PASS), but the block was
+opaque -- no size, no cause. Three fixes (all in `run_code_review`):
+
+- **Filter tracked-but-gitignored paths from the review diff.** The gate now
+  computes the tracked files the target repo's `.gitignore` would ignore
+  (`git ls-files | git check-ignore --no-index --stdin`), reduces them to
+  top-level prefixes, and excludes each from the review diff -- even though they
+  are tracked. Byte-identical diff when nothing is tracked-but-ignored. Capped by
+  `LOKI_REVIEW_GITIGNORE_MAX_EXCLUDES` (default 200); opt out
+  `LOKI_REVIEW_GITIGNORE_FILTER=0`.
+- **Fail loud on an oversized diff.** When the review diff exceeds
+  `LOKI_REVIEW_MAX_DIFF_BYTES` (default 400000), the gate emits an explicit warning
+  naming the size, limit, biggest contributing dirs, and remedy, plus a
+  `code_review_diff_oversized` event. The all-NO_OUTPUT INCONCLUSIVE block now
+  references the oversize cause + fix, so a block is self-explanatory.
+- **Log per-reviewer prompt/diff size.** Each reviewer's prompt byte size is
+  logged and recorded to a per-review `sizes.tsv`, so a post-mortem is a one-line
+  read instead of repo archaeology.
+
+Immediate unblock on older versions: `git rm -r --cached <stale-tracked-dir>`.
+
 ## v7.129.2
 
 ### Fixed: parallel multi-issue follow-ups (detached --pr reliability)
@@ -124,33 +154,3 @@ PRD-reuse check saw a spurious "codebase changed" and flipped reuse to update, s
 the reuse disclosure. Those self-generated artifacts are now excluded from the signature.
 
 ## v7.128.2
-
-### Fixed: cockpit fills the terminal + honest fleet (no stale-run zombies)
-
-Three fixes that make `loki cockpit` genuinely useful instead of a tiny,
-noisy-looking frame:
-
-- Image scales to the terminal width. The inline image previously rendered at its
-  native pixel size, so it appeared small in a corner of a large window. The
-  encoder now sets the iTerm2 `width=<cols>` / Kitty `c=<cols>` from the terminal
-  width so the cockpit fills the pane.
-- Stale-run reconciliation. A reaped or crashed `loki start` left its registry
-  entry frozen at status "running"/"building" with a dead pid, so the fleet
-  accumulated 100+ zombie "BUILDING" entries. `get_fleet_runs` now reports a
-  dead-pid in-flight entry as "stale", and the new `registry.reconcile_stale_runs()`
-  (run opportunistically by the cockpit) marks them "stopped". The fleet header
-  now reads "FLEET (N active / M total)" (or "M total, none active") so a long
-  tail of finished runs is not alarming, and the list is ordered live-first.
-- A not-running fleet entry no longer displays a frozen in-flight phase; it shows
-  its reconciled status.
-
-Tests: registry reconcile (3 new, tests/dashboard/test_registry_prune.py),
-encoder width scaling + fleet header (cockpit.test.ts, now 26). Full bun suite
-1190/0.
-
-## v7.128.1
-
-### Fixed: duplicate banner on `loki start` (new handoff + legacy ASCII banner)
-
-The v7.126.0 `loki start` handoff renders the Autonomi brand banner, but run.sh
-still printed its legacy ASCII "LOKI MODE" banner right after it, so an
