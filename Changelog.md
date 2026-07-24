@@ -11,6 +11,22 @@ All notable changes to Loki Mode will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v7.129.4
+
+### Fixed: auto-doc-gen re-firing every iteration after a timeout
+
+A timed-out `loki docs generate` call never writes docs-manifest.json (the
+provider call is killed mid-write), so `needs_gen` stayed true forever and the
+full ~300s generation re-fired on every iteration with zero progress. Observed
+live: ~20 minutes burned across 4 iterations on one real build, with no gate
+benefit (doc_coverage already passes on the partial docs a timed-out attempt
+leaves behind).
+
+`auto_generate_docs_if_needed` (autonomy/run.sh) now writes a separate
+`.last-attempt-timed-out` marker so a killed attempt is remembered and not
+retried every iteration. A genuine completed manifest still drives the existing
+staleness-based regeneration path unchanged, and clears any stale marker.
+
 ## v7.129.3
 
 ### Fixed: code_review gate on oversized / tracked-but-gitignored diffs
@@ -138,19 +154,3 @@ a stable built-in reporter since Node 18; no behavior change on older Node.
 ### Fixed: verify tests-gate false BLOCKED when `timeout` is absent, and unittest zero-discovery
 
 The `loki verify` tests gate wrapped every test-runner invocation in a bare `timeout`,
-which exits 127 ("command not found") on a system without GNU `timeout`/`gtimeout` (bare
-macOS), and that was misread as a test failure -> spurious BLOCKED verdict. It now
-resolves a `timeout`/`gtimeout` prefix once and degrades to running without a wall-clock
-cap when neither is present. Separately, `python3 -m unittest` on a pytest-style suite of
-bare `def test_*` functions discovers zero `TestCase` tests and exits 5; that is now
-routed through the zero-tests guard as inconclusive (applicable-but-ran-no-tests) rather
-than fail.
-
-### Fixed: PRD-reuse mis-flagged by Loki's own session artifacts
-
-`compute_codebase_signature` counted `HANDOFF.md` / `USAGE.md` (written and committed to
-the repo root by the session-end completion path) as a codebase change, so a subsequent
-PRD-reuse check saw a spurious "codebase changed" and flipped reuse to update, suppressing
-the reuse disclosure. Those self-generated artifacts are now excluded from the signature.
-
-## v7.128.2
